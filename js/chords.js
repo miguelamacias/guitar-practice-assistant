@@ -105,6 +105,7 @@
                 degree: d + 1,
                 roman: roman,
                 name: spelled[0] + symbol,
+                root: spelled[0],
                 symbol: symbol,
                 quality: quality,
                 tones: spelled,
@@ -200,7 +201,12 @@
                 const tn = document.createElement('span');
                 tn.className = 'chord-tones'; tn.textContent = c.tones.join(' ');
                 card.appendChild(rn); card.appendChild(nm); card.appendChild(tn);
-                card.addEventListener('click', function () { playChordArp(c.pcs); });
+                card.addEventListener('click', function () {
+                    playChordArp(c.pcs);
+                    if (GPH.chordDiagrams && GPH.chordDiagrams.showChord) {
+                        GPH.chordDiagrams.showChord(c);
+                    }
+                });
                 grid.appendChild(card);
             });
         }

@@ -55,6 +55,29 @@
         { code: 'c34', label: '13 Flat 9 (13b9)', suffix: '_13b9' }
     ];
 
+    // Chord qualities produced by Chords in Key -> diagram quality code.
+    const QUALITY_BY_NAME = {
+        'major': 'c00',
+        'minor': 'c01',
+        'diminished': 'c07',
+        'augmented': 'c06',
+        'major 7th': 'c18',
+        'dominant 7th': 'c12',
+        'minor 7th': 'c14',
+        'half-diminished': 'c15',
+        'minor-major 7th': 'c20',
+        'augmented major 7th': 'c16'
+    };
+    const ROOT_VALUES = ['C', 'Cs', 'D', 'Ds', 'E', 'F', 'Fs', 'G', 'Gs', 'A', 'As', 'B'];
+
+    function rootValue(name) {
+        if (!name) return '';
+        if (GPH.chords && GPH.chords.pcOf) {
+            return ROOT_VALUES[GPH.chords.pcOf(name)] || '';
+        }
+        return 'C';
+    }
+
     function addOpt(sel, val, text) {
         const opt = document.createElement('option');
         opt.value = val;
@@ -91,12 +114,14 @@
             const qualObj = QUALITIES.find(q => q.code === qualCode) || QUALITIES[0];
             const rObj = ROOTS.find(r => r.value === root) || ROOTS[0];
             
-            const filenames = [
-                `./chords/${qualCode}_${rObj.value}${qualObj.suffix}.jpg`
-            ];
+            const filenames = [];
+            // Some roots only ship the flat spelling (e.g. A#/Bb Maj7 has
+            // c18_Bb_maj7.jpg but not c18_As_maj7.jpg). Try the alternate
+            // spelling first; the canonical name remains the fallback.
             if (rObj.alt) {
-                filenames.push(`./chords/${qualCode}_${rObj.alt}_${qualObj.suffix}.jpg`);
+                filenames.push(`./chords/${qualCode}_${rObj.alt}${qualObj.suffix}.jpg`);
             }
+            filenames.push(`./chords/${qualCode}_${rObj.value}${qualObj.suffix}.jpg`);
 
             try {
                 localStorage.setItem(SAVED_KEY, JSON.stringify({ root: root, quality: qualCode }));
@@ -148,9 +173,50 @@
         api(st);
     }
 
+    // Clear any stale diagram and explain why the clicked chord has no image.
+    function showUnavailable(text) {
+        const panel = document.getElementById('chordDiagramsPanel');
+        if (!panel) return;
+        const imgEl = panel.querySelector('.chord-diag-img');
+        const msgEl = panel.querySelector('.chord-diag-msg');
+        if (imgEl) {
+            imgEl.onload = null;
+            imgEl.onerror = null;
+            imgEl.hidden = true;
+            imgEl.removeAttribute('src');
+        }
+        if (msgEl) {
+            msgEl.hidden = false;
+            msgEl.textContent = text;
+        }
+    }
+
+    // Called from a Chords in Key card: open the diagrams panel when needed and
+    // load the matching root/quality before showing the diagram.
+    function showChord(chord) {
+        if (!chord) return false;
+        const root = rootValue(chord.root || (chord.tones && chord.tones[0]));
+        const quality = QUALITY_BY_NAME[chord.quality];
+        const section = document.getElementById('sub-fretboard-chord-diagrams');
+        if (section) {
+            const toggle = section.querySelector('.subfolder-toggle');
+            if (toggle && toggle.classList.contains('collapsed')) toggle.click();
+            setTimeout(function () {
+                section.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            }, 60);
+        }
+        if (!root || !quality) {
+            showUnavailable('No diagram available for ' + (chord.name || 'this chord') + '.');
+            return false;
+        }
+        setState({ root: root, quality: quality });
+        return true;
+    }
+
     GPH.chordDiagrams = {
         mount: mount,
         apply: setState,
+        showChord: showChord,
         ROOTS: ROOTS,
         QUALITIES: QUALITIES
     };
