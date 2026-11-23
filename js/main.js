@@ -155,12 +155,14 @@
         const q = '?t=' + Date.now() + (view ? '&view=' + encodeURIComponent(view) : '');
         fr.setAttribute('src', 'manager.html' + q);
         ov.classList.add('is-open');
+        document.body.classList.add('manager-open');
     }
     GPH.openManager = openManager;
 
     function closeManager() {
         const ov = document.getElementById('managerOverlay');
         if (ov) ov.classList.remove('is-open');
+        document.body.classList.remove('manager-open');
         refreshFromDb();
     }
 

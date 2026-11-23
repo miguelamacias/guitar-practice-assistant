@@ -171,11 +171,34 @@
 
     const SCALE_SHAPES_ORDER = ['all', 'C', 'A', 'G', 'E', 'D'];
     const THEORY_FRETS = 17;        // fixed: 3NPS can reach fret 17 in some keys
-    const DEFAULTS = { kind: 'scale', type: 'Ionian (major)', bg: 'Minor pentatonic', root: 0, labels: 'degrees', overlay: false, shape: 0, allNotes: false, scaleShape: 'all', shapeSystem: 'caged', npsPattern: 1 };
+    const TRIAD_TYPES = {
+        maj: { label: 'Major', intervals: [0, 4, 7] },
+        m: { label: 'Minor', intervals: [0, 3, 7] }
+    };
+    // Rows are high string -> low string, the same convention as the board:
+    // 1-2-3 = high E/B/G, 4-5-6 = D/A/low E.
+    const TRIAD_SETS = [
+        { label: '1-2-3', rows: [0, 1, 2] },
+        { label: '2-3-4', rows: [1, 2, 3] },
+        { label: '3-4-5', rows: [2, 3, 4] },
+        { label: '4-5-6', rows: [3, 4, 5] }
+    ];
+    // order is low string -> high string; the first note is the bass and
+    // therefore the inversion: root, third or fifth.
+    const TRIAD_FORMS = [
+        { key: 'root', label: 'Root', order: [0, 1, 2] },
+        { key: '1st', label: '1st inversion', order: [1, 2, 0] },
+        { key: '2nd', label: '2nd inversion', order: [2, 0, 1] }
+    ];
+    const DEFAULTS = { kind: 'scale', type: 'Ionian (major)', bg: 'Minor pentatonic',
+        root: 0, labels: 'degrees', overlay: false, shape: 0, allNotes: false,
+        scaleShape: 'all', shapeSystem: 'caged', npsPattern: 1,
+        triadSet: 0, triadForm: 'all' };
 
     let state = Object.assign({}, DEFAULTS);
     let built = false, bd = null;
-    let boardEl = null, rootSel = null, typeSel = null, notesChk = null;
+    let boardEl = null, rootSel = null, kindTabs = null, kindButtons = [], typeSel = null, notesChk = null;
+    let triadSetSel = null;
     let overlayChk = null, bgSel = null, shapesEl = null, legendEl = null, msgEl = null, allChk = null, systemSel = null;
 
     function loadState() {
@@ -190,6 +213,14 @@
         // fall back to the default so the selects are never left empty.
         function hasScale(k) { return Object.prototype.hasOwnProperty.call(SCALES, k); }
         if (state.kind === 'scale' && !hasScale(state.type)) state.type = DEFAULTS.type;
+        if (state.kind === 'triad') {
+            if (!Object.prototype.hasOwnProperty.call(TRIAD_TYPES, state.type)) state.type = 'maj';
+            state.allNotes = false;
+            if (!(state.triadSet >= 0 && state.triadSet < TRIAD_SETS.length)) state.triadSet = 0;
+            if (['all', 'root', '1st', '2nd'].indexOf(state.triadForm) < 0) state.triadForm = 'all';
+        } else if (state.kind !== 'scale' && !Object.prototype.hasOwnProperty.call(CHORDS, state.type)) {
+            state.type = Object.keys(CHORDS)[0];
+        }
         if (!hasScale(state.bg)) state.bg = DEFAULTS.bg;
         if (state.shapeSystem !== '3nps') state.shapeSystem = 'caged';
         if (!(state.npsPattern >= 1 && state.npsPattern <= 7)) state.npsPattern = 1;
@@ -454,6 +485,106 @@
         });
     }
 
+    // One compact voicing per inversion, on a chosen adjacent string set.
+    // All three inversions are independent shapes and are painted together by
+    // default; the chips can isolate one of them.
+    function triadFrets(row, pc) {
+        const out = [];
+        for (let f = 0; f <= bd.frets; f++) {
+            if (pcAt(row, f) === pc) out.push(f);
+        }
+        return out;
+    }
+
+    function triadVoicing(rootPc, type, setIndex, form) {
+        const cfg = TRIAD_TYPES[type];
+        const set = TRIAD_SETS[setIndex];
+        if (!cfg || !set) return null;
+        const rows = set.rows;                 // high -> low
+        const targets = form.order.map(function (i) {
+            return (rootPc + cfg.intervals[i]) % 12;
+        });
+        const lows = triadFrets(rows[2], targets[0]);
+        const mids = triadFrets(rows[1], targets[1]);
+        const highs = triadFrets(rows[0], targets[2]);
+        let best = null;
+        lows.forEach(function (fl) {
+            const ml = openMidi(rows[2]) + fl;
+            mids.forEach(function (fm) {
+                const mm = openMidi(rows[1]) + fm;
+                if (mm < ml) return;
+                highs.forEach(function (fh) {
+                    const mh = openMidi(rows[0]) + fh;
+                    if (mh < mm) return;
+                    const frets = [fl, fm, fh];
+                    const spread = Math.max.apply(null, frets) - Math.min.apply(null, frets);
+                    if (spread > 5) return;
+                    const score = [Math.max.apply(null, frets), spread, Math.min.apply(null, frets)];
+                    if (!best || score[0] < best.score[0] ||
+                            (score[0] === best.score[0] && score[1] < best.score[1]) ||
+                            (score[0] === best.score[0] && score[1] === best.score[1] &&
+                             score[2] < best.score[2])) {
+                        best = {
+                            score: score,
+                            notes: [
+                                { row: rows[2], fret: fl, semis: cfg.intervals[form.order[0]] },
+                                { row: rows[1], fret: fm, semis: cfg.intervals[form.order[1]] },
+                                { row: rows[0], fret: fh, semis: cfg.intervals[form.order[2]] }
+                            ]
+                        };
+                    }
+                });
+            });
+        });
+        return best;
+    }
+
+    function paintTriads(rootPc) {
+        const setIndex = Math.max(0, Math.min(TRIAD_SETS.length - 1, parseInt(state.triadSet, 10) || 0));
+        const forms = (state.triadForm === 'all')
+            ? TRIAD_FORMS
+            : TRIAD_FORMS.filter(function (form) { return form.key === state.triadForm; });
+        let painted = 0;
+        forms.forEach(function (form) {
+            const voicing = triadVoicing(rootPc, state.type, setIndex, form);
+            if (!voicing) return;
+            painted += 1;
+            voicing.notes.forEach(function (note) {
+                const pc = pcAt(note.row, note.fret);
+                const d = bd.addDot(note.row, note.fret,
+                    'th-dot d' + note.semis + ' th-triad-' + form.key);
+                const b = document.createElement('b');
+                b.textContent = degLabel(note.semis, pc);
+                d.appendChild(b);
+            });
+        });
+        if (!painted && msgEl) {
+            msgEl.textContent = 'That triad does not fit with the configured frets.';
+        }
+    }
+
+    function renderTriadShapes() {
+        if (!shapesEl) return;
+        shapesEl.innerHTML = '';
+        shapesEl.hidden = false;
+        if (systemSel) systemSel.hidden = true;
+        const forms = [{ key: 'all', label: 'All' }].concat(TRIAD_FORMS);
+        forms.forEach(function (form) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'th-chip' + (state.triadForm === form.key ? ' active' : '');
+            b.textContent = form.label;
+            b.title = form.key === 'all'
+                ? 'Show all three inversions'
+                : 'Show only the ' + form.label.toLowerCase();
+            b.addEventListener('click', function () {
+                state.triadForm = form.key;
+                saveState(); render();
+            });
+            shapesEl.appendChild(b);
+        });
+    }
+
     function renderLegend(ivals, rootPc, isChord) {
         if (!legendEl) return;
         legendEl.innerHTML = '';
@@ -476,6 +607,10 @@
 
     function renderShapes(rootPc) {
         if (!shapesEl) return;
+        if (state.kind === 'triad') {
+            renderTriadShapes();
+            return;
+        }
         shapesEl.innerHTML = '';
         const isChord = (state.kind === 'chord');
         const nps = npsAvailable();
@@ -555,13 +690,16 @@
         if (msgEl) msgEl.textContent = '';
         const rootPc = state.root;
         const kind = state.kind;
+        const isTriad = (kind === 'triad');
         const isChord = (kind === 'chord');
         const isArp = (kind === 'arp');
         const isChordLike = isChord || isArp;
-        const ivals = isChordLike
-            ? (CHORDS[state.type] || CHORDS.maj).ivals
-            : (SCALES[state.type] || SCALES['Ionian (major)']);
-        const all = !!state.allNotes;
+        const ivals = isTriad
+            ? TRIAD_TYPES[state.type].intervals
+            : (isChordLike
+                ? (CHORDS[state.type] || CHORDS.maj).ivals
+                : (SCALES[state.type] || SCALES['Ionian (major)']));
+        const all = !isTriad && !!state.allNotes;
         // CAGED shapes: scales derived from the major and arpeggios (an arpeggio only
         // lights up the chord degrees inside the shape). null = not applicable (chords).
         const shapeAnchor = shapeAnchorPc(rootPc, kind, state.type);
@@ -572,6 +710,9 @@
         if (all) {
             paintAllNotes();
             renderAllLegend();
+        } else if (isTriad) {
+            paintTriads(rootPc);
+            renderLegend(ivals, rootPc, false);
         } else {
             if (isChordLike && state.overlay) {
                 const bgIvals = SCALES[state.bg] || SCALES['Minor pentatonic'];
@@ -586,8 +727,16 @@
         }
         renderShapes(rootPc);
 
-        if (allChk) allChk.checked = all;
+        if (allChk) {
+            const allOpt = allChk.closest('.theory-opt');
+            if (allOpt) allOpt.hidden = isTriad;
+            allChk.checked = all;
+        }
+        if (triadSetSel) triadSetSel.hidden = !isTriad || all;
         if (rootSel) rootSel.disabled = all;
+        if (kindButtons.length) {
+            kindButtons.forEach(function (btn) { btn.disabled = all; });
+        }
         if (typeSel) typeSel.disabled = all;
         if (notesChk) {
             notesChk.closest('.theory-opt').hidden = all;
@@ -597,18 +746,61 @@
         if (bgSel) bgSel.hidden = all || !(isChordLike && state.overlay);
     }
 
-    function chordLabel(k, isArp) {
-        return (isArp ? 'Arp · ' : '') + NOTE[state.root] + ' ' + CHORDS[k].label;
+    function chordLabel(k) {
+        // The Arpeggios tab already gives the context; keeping "Arp ·" here
+        // would duplicate it. The Manager resource picker has its own prefix.
+        return NOTE[state.root] + ' ' + CHORDS[k].label;
     }
 
     function refreshChordLabels() {
         if (!typeSel) return;
         Object.keys(CHORDS).forEach(function (k) {
             const a = typeSel.querySelector('option[value="chord|' + k + '"]');
-            if (a) a.textContent = chordLabel(k, false);
+            if (a) a.textContent = chordLabel(k);
             const b = typeSel.querySelector('option[value="arp|' + k + '"]');
-            if (b) b.textContent = chordLabel(k, true);
+            if (b) b.textContent = chordLabel(k);
         });
+    }
+
+    function setKindTabs() {
+        if (!kindButtons.length) return;
+        kindButtons.forEach(function (btn) {
+            const on = btn.dataset.kind === state.kind;
+            btn.classList.toggle('is-active', on);
+            btn.setAttribute('aria-selected', on ? 'true' : 'false');
+            btn.tabIndex = on ? 0 : -1;
+        });
+    }
+
+    function setTheoryKind(value) {
+        const kind = (value === 'chord' || value === 'arp' || value === 'triad') ? value : 'scale';
+        state.kind = kind;
+        if (!typeExists(kind, state.type)) state.type = defaultType(kind);
+        if (kind === 'triad') state.allNotes = false;
+        state.shape = 0;
+        fillTypeOptions();
+        setKindTabs();
+        saveState(); render();
+    }
+
+    function fillTypeOptions() {
+        if (!typeSel) return;
+        const kind = (state.kind === 'chord' || state.kind === 'arp' || state.kind === 'triad') ? state.kind : 'scale';
+        state.kind = kind;
+        const keys = (kind === 'scale') ? Object.keys(SCALES)
+            : (kind === 'triad' ? Object.keys(TRIAD_TYPES) : Object.keys(CHORDS));
+        if (keys.indexOf(state.type) < 0) state.type = keys[0];
+        typeSel.innerHTML = '';
+        keys.forEach(function (k) {
+            const o = document.createElement('option');
+            o.value = kind + '|' + k;
+            o.textContent = (kind === 'scale') ? k
+                : (kind === 'triad' ? TRIAD_TYPES[k].label : chordLabel(k));
+            typeSel.appendChild(o);
+        });
+        typeSel.value = kind + '|' + state.type;
+        typeSel.title = kind === 'scale' ? 'Scale'
+            : (kind === 'chord' ? 'Chord' : (kind === 'triad' ? 'Triad quality' : 'Arpeggio'));
     }
 
     function fillControls() {
@@ -621,24 +813,10 @@
         });
         rootSel.value = String(state.root);
 
-        // type: scales / chords / arpeggios
-        typeSel.innerHTML = '';
-        const g1 = document.createElement('optgroup'); g1.label = 'Scales';
-        Object.keys(SCALES).forEach(function (k) {
-            const o = document.createElement('option'); o.value = 'scale|' + k; o.textContent = k; g1.appendChild(o);
-        });
-        const g2 = document.createElement('optgroup'); g2.label = 'Chords (CAGED)';
-        Object.keys(CHORDS).forEach(function (k) {
-            const o = document.createElement('option'); o.value = 'chord|' + k;
-            o.textContent = chordLabel(k, false); g2.appendChild(o);
-        });
-        const g3 = document.createElement('optgroup'); g3.label = 'Arpeggios';
-        Object.keys(CHORDS).forEach(function (k) {
-            const o = document.createElement('option'); o.value = 'arp|' + k;
-            o.textContent = chordLabel(k, true); g3.appendChild(o);
-        });
-        typeSel.appendChild(g1); typeSel.appendChild(g2); typeSel.appendChild(g3);
-        typeSel.value = state.kind + '|' + state.type;
+        // category + type: the two selectors split the old mixed list
+        setKindTabs();
+        fillTypeOptions();
+        if (triadSetSel) triadSetSel.value = String(state.triadSet);
         if (systemSel) systemSel.value = state.shapeSystem;
 
         // background scale
@@ -655,14 +833,39 @@
             refreshChordLabels();
             saveState(); render();
         });
+        if (kindTabs) {
+            kindButtons.forEach(function (btn) {
+                btn.addEventListener('click', function () { setTheoryKind(this.dataset.kind); });
+            });
+            kindTabs.addEventListener('keydown', function (e) {
+                const current = kindButtons.indexOf(document.activeElement);
+                if (current < 0) return;
+                let next = current;
+                if (e.key === 'ArrowRight') next = (current + 1) % kindButtons.length;
+                else if (e.key === 'ArrowLeft') next = (current - 1 + kindButtons.length) % kindButtons.length;
+                else if (e.key === 'Home') next = 0;
+                else if (e.key === 'End') next = kindButtons.length - 1;
+                else return;
+                e.preventDefault();
+                kindButtons[next].focus();
+                kindButtons[next].click();
+            });
+        }
         typeSel.addEventListener('change', function () {
             const parts = String(this.value).split('|');
             const k = parts[0];
-            state.kind = (k === 'chord' || k === 'arp') ? k : 'scale';
+            state.kind = (k === 'chord' || k === 'arp' || k === 'triad') ? k : 'scale';
             state.type = parts[1] || '';
             state.shape = 0;
             saveState(); render();
         });
+        if (triadSetSel) {
+            triadSetSel.addEventListener('change', function () {
+                state.triadSet = parseInt(this.value, 10) || 0;
+                state.shape = 0;
+                saveState(); render();
+            });
+        }
         if (systemSel) {
             systemSel.addEventListener('change', function () {
                 state.shapeSystem = (this.value === '3nps') ? '3nps' : 'caged';
@@ -689,7 +892,10 @@
         if (!wrap) return false;
         boardEl = wrap.querySelector('.theory-board');
         rootSel = wrap.querySelector('.theory-root');
+        kindTabs = wrap.querySelector('.theory-tabs');
+        kindButtons = kindTabs ? Array.prototype.slice.call(kindTabs.querySelectorAll('.theory-tab')) : [];
         typeSel = wrap.querySelector('.theory-type');
+        triadSetSel = wrap.querySelector('.theory-triad-set');
         notesChk = wrap.querySelector('.theory-notes');
         overlayChk = wrap.querySelector('.theory-overlay');
         bgSel = wrap.querySelector('.theory-bg');
@@ -698,7 +904,7 @@
         legendEl = wrap.querySelector('.theory-legend');
         msgEl = wrap.querySelector('.theory-msg');
         allChk = wrap.querySelector('.theory-all');
-        if (!boardEl || !rootSel || !typeSel) return false;
+        if (!boardEl || !rootSel || !kindTabs || !kindButtons.length || !typeSel) return false;
         loadState();
         fillControls();
         if (notesChk) notesChk.checked = (state.labels === 'notes');
@@ -745,29 +951,38 @@
         ]
     };
 
+    function defaultType(kind) {
+        if (kind === 'scale') return Object.keys(SCALES)[0];
+        if (kind === 'triad') return Object.keys(TRIAD_TYPES)[0];
+        return Object.keys(CHORDS)[0];
+    }
+
     function typeExists(kind, type) {
-        return (kind === 'scale')
-            ? Object.prototype.hasOwnProperty.call(SCALES, type)
-            : Object.prototype.hasOwnProperty.call(CHORDS, type);
+        if (kind === 'scale') return Object.prototype.hasOwnProperty.call(SCALES, type);
+        if (kind === 'triad') return Object.prototype.hasOwnProperty.call(TRIAD_TYPES, type);
+        return Object.prototype.hasOwnProperty.call(CHORDS, type);
     }
 
     // Applies { kind, type, root } programmatically (exercise resources).
     function apply(cfg) {
         if (!cfg) return;
-        const kind = (cfg.kind === 'chord' || cfg.kind === 'arp' || cfg.kind === 'scale') ? cfg.kind : state.kind;
+        const kind = (cfg.kind === 'chord' || cfg.kind === 'arp' || cfg.kind === 'triad' || cfg.kind === 'scale') ? cfg.kind : state.kind;
         let type = state.type;
         if (cfg.type && typeExists(kind, cfg.type)) type = cfg.type;
-        else if (!typeExists(kind, type)) type = (kind === 'scale') ? Object.keys(SCALES)[0] : Object.keys(CHORDS)[0];
+        else if (!typeExists(kind, type)) type = defaultType(kind);
         const n = parseInt(cfg.root, 10);
 
         state.kind = kind;
         state.type = type;
+        if (kind === 'triad') state.allNotes = false;
         if (!isNaN(n)) state.root = Math.max(0, Math.min(NOTE.length - 1, n));
         state.shape = 0;
         saveState();
         if (!built) return;
 
         if (rootSel) rootSel.value = String(state.root);
+        setKindTabs();
+        fillTypeOptions();
         if (typeSel) typeSel.value = state.kind + '|' + state.type;
         refreshChordLabels();
         render();

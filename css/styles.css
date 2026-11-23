@@ -180,7 +180,9 @@
         }
 
         .section-card:has(> h2.collapsed) { padding-bottom: 4px; }
-        .fretboard-section { margin-top: 16px; }
+        .fretboard-section {
+            margin-top: 16px;
+        }
         .fretboard-section h2 { color: var(--sec-color, #607d8b); border-bottom-color: var(--sec-color, #607d8b); }
         .fretboard-mount.collapsed { display: none; }
 
@@ -1977,6 +1979,7 @@ body.has-player .youtube-modal { bottom: 78px; }
     justify-content: center;
 }
 .manager-overlay.is-open { display: flex; }
+body.manager-open { overflow: hidden; }
 .manager-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.65); }
 .manager-panel {
     position: relative;
@@ -2169,6 +2172,16 @@ body.has-player .youtube-modal { bottom: 78px; }
 .fretboard-body.collapsed { display: none; }
 .theory-card { margin-top: 12px; --deg-0: var(--sec-color, var(--accent)); --deg-1: #c9c9c9; --deg-2: #9aa0a6; --deg-3: #7bd88f; --deg-4: #4fc3f7; --deg-5: #ffd54f; --deg-6: #8f8f8f; --deg-7: #64b5f6; --deg-8: #a0a0a0; --deg-9: #ba68c8; --deg-10: #ffb74d; --deg-11: #ff8a65; }
 .theory-card .link-list { margin: 0; }
+/* The inner panel of every Theory tool (Trainer, Scales, Chords, Diagrams)
+   matches the bordered boxes used by the Rhythm widgets. */
+.theory-card .fk-panel:not(.collapsed) {
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin-left: 10px;
+    margin-right: 5px;
+}
 .theory-card .subfolder-content:not(.collapsed) { max-height: 640px; overflow: visible; }
 /* The trainer panel (game + statistics) can be taller than the theory board:
    keep it inside its subfolder and scroll it instead of spilling over the next
@@ -2183,6 +2196,19 @@ body.has-player .youtube-modal { bottom: 78px; }
 .theory-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
 .theory-controls select { background: #1b1b1b; color: #eee; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; padding: 5px 8px; font-size: 0.85rem; }
 .theory-controls select:disabled { opacity: 0.32; cursor: not-allowed; border-color: rgba(255, 255, 255, 0.06); }
+.theory-tabs {
+    display: inline-flex; align-items: stretch; overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px;
+}
+.theory-tab {
+    background: #1b1b1b; color: #aaa; border: 0; border-right: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 5px 11px; font: inherit; font-size: 0.85rem; cursor: pointer;
+}
+.theory-tab:last-child { border-right: 0; }
+.theory-tab:hover { background: #2a2a2a; color: #eee; }
+.theory-tab.is-active { background: var(--sec-color, var(--accent)); color: #111; font-weight: 700; }
+.theory-tab:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.theory-tab:disabled { opacity: 0.32; cursor: not-allowed; }
 .theory-opt { display: inline-flex; align-items: center; gap: 5px; font-size: 0.8rem; color: #bbb; cursor: pointer; }
 .theory-opt[hidden] { display: none; }
 .theory-shapes { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }

@@ -57,6 +57,8 @@
     }
 
     function showView(which) {
+        document.body.classList.toggle('catalog-view', which === 'exercises');
+        document.documentElement.classList.toggle('catalog-view', which === 'exercises');
         const r = $('viewRoutines'), s = $('viewSections'), a = $('viewAbout');
         if (!r || !s) return;
         r.classList.toggle('view-hidden', which !== 'routines');

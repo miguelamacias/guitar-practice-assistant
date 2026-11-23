@@ -144,11 +144,13 @@
                 ? (show === 'archived' ? 'Nothing archived.' : 'Nothing matches the search.')
                 : 'No exercises yet.';
             wrap.appendChild(empty);
+            syncCatalogNav();
             return;
         }
         const grouped = $('catGroup') ? $('catGroup').value !== 'none' : true;
         if (!grouped) {
             list.forEach(function (it) { wrap.appendChild(catalogRow(it)); });
+            syncCatalogNav();
             return;
         }
         // A search must never hide its own matches behind a collapsed group.
@@ -195,6 +197,7 @@
             }
             body.appendChild(catalogRow(it));
         });
+        syncCatalogNav();
     }
 
     function catalogRow(it) {
@@ -210,6 +213,44 @@
         return row;
     }
 
+    function selectedInSorted() {
+        const list = sorted();
+        return { list: list, index: list.findIndex(function (it) { return it.id === selectedId; }) };
+    }
+
+    function syncCatalogNav() {
+        const prev = $('catPrevBtn');
+        const next = $('catNextBtn');
+        if (!prev && !next) return;
+        const at = selectedInSorted();
+        const has = at.index >= 0;
+        if (prev) prev.disabled = !has || at.index <= 0;
+        if (next) next.disabled = !has || at.index >= at.list.length - 1;
+    }
+
+    function catalogDirty() {
+        const save = $('saveCatalogBtn');
+        return !!(save && save.classList.contains('is-dirty'));
+    }
+
+    function ensureSelectedRowVisible() {
+        const panel = document.querySelector('#catPanelCatalog .catalog-list-panel');
+        const row = document.querySelector('#catalogList .cat-item.selected');
+        if (!panel || !row) return;
+        const pr = panel.getBoundingClientRect();
+        const rr = row.getBoundingClientRect();
+        if (rr.top < pr.top) panel.scrollTop -= (pr.top - rr.top) + 8;
+        else if (rr.bottom > pr.bottom) panel.scrollTop += (rr.bottom - pr.bottom) + 8;
+    }
+
+    async function goSibling(delta) {
+        const at = selectedInSorted();
+        const target = at.list[at.index + delta];
+        if (!target) return;
+        if (catalogDirty() && !confirm('Discard unsaved changes?')) return;
+        await select(target.id);
+    }
+
     function clearEditor() {
         current = null;
         if ($('catEmpty')) $('catEmpty').hidden = false;
@@ -217,6 +258,7 @@
         if ($('catResources')) $('catResources').innerHTML = '';
         resEditor = null;
         setDirty(false);
+        syncCatalogNav();
     }
 
     // Area select of the catalog editor (the areas panel is the source).
@@ -339,6 +381,8 @@
         setDirty(false);
         renderUsage();
         renderList();
+        ensureSelectedRowVisible();
+        syncCatalogNav();
     }
 
     async function newExercise() {
@@ -563,6 +607,8 @@
         bind('newCatalogBtn', newExercise);
         bind('saveCatalogBtn', saveExercise);
         bind('delCatalogBtn', deleteExercise);
+        bind('catPrevBtn', function () { goSibling(-1); });
+        bind('catNextBtn', function () { goSibling(1); });
         bind('catSearch', renderList, 'input');
         bind('catSort', renderList, 'change');
         bind('catFilter', renderList, 'change');

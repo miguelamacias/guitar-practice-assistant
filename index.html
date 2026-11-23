@@ -16,7 +16,7 @@
             }
         } catch (e) { /* private mode: the CSS default is the shipped one */ }
     </script>
-    <link rel="stylesheet" href="css/styles.css?v=150">
+    <link rel="stylesheet" href="css/styles.css?v=157">
 
     <!-- App modules (classic scripts, in dependency order) -->
     <!-- Debug dry-run + sandbox badge (?debug=1). Must load before the other modules
@@ -42,10 +42,10 @@
     <script defer src="js/guitarsWidget.js?v=7"></script>
     <script defer src="js/fretboardBoard.js?v=3"></script>
     <script defer src="js/fretboard.js?v=17"></script>
-    <script defer src="js/theory.js?v=23"></script>
+    <script defer src="js/theory.js?v=27"></script>
     <script defer src="js/sections.js?v=53"></script>
     <script defer src="js/sectionLayout.js?v=2"></script>
-    <script defer src="js/main.js?v=29"></script>
+    <script defer src="js/main.js?v=30"></script>
 </head>
 <body>
 
@@ -219,7 +219,23 @@
                             <div class="subfolder-content fk-panel collapsed">
                                 <div class="theory-controls">
                                     <select class="theory-root" title="Root note"></select>
-                                    <select class="theory-type" title="Scale or chord"></select>
+                                    <div class="theory-tabs" role="tablist" aria-label="Theory category">
+                                        <button type="button" class="theory-tab is-active" role="tab"
+                                                aria-selected="true" data-kind="scale">Scales</button>
+                                        <button type="button" class="theory-tab" role="tab"
+                                                aria-selected="false" data-kind="chord">Chords</button>
+                                        <button type="button" class="theory-tab" role="tab"
+                                                aria-selected="false" data-kind="arp">Arpeggios</button>
+                                        <button type="button" class="theory-tab" role="tab"
+                                                aria-selected="false" data-kind="triad">Triads</button>
+                                    </div>
+                                    <select class="theory-type" title="Item type"></select>
+                                    <select class="theory-triad-set" title="Adjacent string set" hidden>
+                                        <option value="0">Strings 1-2-3</option>
+                                        <option value="1">Strings 2-3-4</option>
+                                        <option value="2">Strings 3-4-5</option>
+                                        <option value="3">Strings 4-5-6</option>
+                                    </select>
                                     <select class="theory-system" title="Shape system" hidden>
                                         <option value="caged">CAGED</option>
                                         <option value="3nps">3NPS</option>

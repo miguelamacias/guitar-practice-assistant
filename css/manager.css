@@ -678,6 +678,54 @@ label.sub-check input { margin: 0; flex: 0 0 auto; }
 
 /* --------------------------- Exercise catalog -------------------------- */
 /* Catalog | Paths segment, above the two-column layout. */
+/* Exercise Catalog: one fixed Manager view, with only the two panels scrolling.
+   The Manager lives in an iframe, so keeping the document itself out of the
+   scroll chain is what prevents the browser/page scroll from stealing the wheel. */
+body.catalog-view {
+    display: flex; flex-direction: column;
+    height: 100vh; overflow: hidden;
+}
+html.catalog-view { overflow: hidden; }
+body.catalog-view #managerTopbar,
+body.catalog-view #viewExercises {
+    width: 100%; margin-left: 0; margin-right: 0;
+    box-sizing: border-box;
+}
+#managerTopbar { flex: 0 0 auto; }
+body.catalog-view #viewExercises {
+    flex: 1 1 auto; min-height: 0;
+    display: flex; flex-direction: column;
+}
+body.catalog-view #viewExercises .mgr-header,
+body.catalog-view #viewExercises .cat-tabs { flex: 0 0 auto; }
+body.catalog-view #catPanelCatalog {
+    flex: 1 1 auto; min-height: 0;
+    display: flex; flex-direction: column;
+}
+body.catalog-view #catPanelCatalog .layout {
+    flex: 1 1 auto; min-height: 0; height: auto;
+    align-items: stretch;
+}
+body.catalog-view #catPanelPaths {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto;
+}
+.catalog-list-panel,
+.catalog-editor-panel {
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+}
+body.catalog-view .catalog-list-panel,
+body.catalog-view .catalog-editor-panel {
+    max-height: none; height: 100%;
+}
+body.catalog-view .catalog-editor-panel {
+    position: static;
+}
+.cat-editor-nav {
+    display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 10px;
+}
+.cat-editor-nav .btn { min-width: 68px; }
 .cat-tabs {
     display: inline-flex; gap: 4px; padding: 3px; margin: 0 0 12px;
     background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08);
