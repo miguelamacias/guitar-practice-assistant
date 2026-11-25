@@ -2851,7 +2851,7 @@ def _apply_item(conn, sid, item):
 
     The telemetry columns (tempo, tool flags, attempt counters) are written only
     when they arrive in the payload: an old client keeps working and never
-    zeroes data written by a newer one.
+    zeroes data written by a newer one. `finished_at` follows the same rule.
     """
     state = item.get('state') or 'pending'
     if state not in SESSION_STATES:
@@ -2862,7 +2862,7 @@ def _apply_item(conn, sid, item):
     started = _iso_to_db(item.get('started_at'))
     row = conn.execute(
         'SELECT i.exercise_id, i.area_id, i.area_label, i.catalog_exercise_id,'
-        ' i.catalog_name, i.catalog_path_id,'
+        ' i.catalog_name, i.catalog_path_id, i.finished_at,'
         " COALESCE(s.kind, 'routine') AS kind, e.catalog_path_id AS slot_path_id"
         ' FROM routine_session_items i'
         ' JOIN routine_sessions s ON s.id = i.session_id'
@@ -2899,11 +2899,14 @@ def _apply_item(conn, sid, item):
         area_label = area_map(conn).get(area_id, '')
     if 'catalog_path_id' in item:
         path_id = _clean_path_id(conn, item.get('catalog_path_id'))
+    # A missing key keeps the stored value (a clock sync does not touch it); an
+    # explicit null still clears it, which is what Reset needs.
+    finished = _iso_to_db(item.get('finished_at')) if 'finished_at' in item else row['finished_at']
     cur = conn.execute(
         'UPDATE routine_session_items SET state=?, played_seconds=?, elapsed_seconds=?,'
         ' started_at=?, finished_at=?, area_id=?, area_label=?, catalog_exercise_id=?,'
         ' catalog_name=?, catalog_path_id=? WHERE session_id=? AND position=?',
-        (state, played, elapsed, started, _iso_to_db(item.get('finished_at')),
+        (state, played, elapsed, started, finished,
          area_id, area_label, cid, cname, path_id, sid, position))
     optional_keys = (
         'metro_bpm_start', 'metro_bpm_end', 'drums_bpm_start', 'drums_bpm_end',
@@ -3099,6 +3102,34 @@ def _insert_missing_item(conn, sid, item):
     return True
 
 
+def _apply_final_item(conn, sid, item):
+    """Finish-time write: the stored totals are a floor.
+
+    A client that reloads mid-session gets its in-memory clock back only from
+    the rows; if it still arrives without them (another browser, wiped storage),
+    it would report 0 or the planned time for exercises it played before. The
+    row already knows better, so the biggest figure wins. An explicit Reset
+    still works: it writes 0 through the normal item endpoint beforehand.
+    """
+    try:
+        position = int(item.get('position') or 0)
+    except (TypeError, ValueError):
+        position = 0
+    row = conn.execute(
+        'SELECT elapsed_seconds, played_seconds, started_at'
+        ' FROM routine_session_items WHERE session_id=? AND position=?',
+        (sid, position)).fetchone()
+    if row is not None:
+        item = dict(item)
+        item['elapsed_seconds'] = max(int(row['elapsed_seconds'] or 0),
+                                      max(0, int(item.get('elapsed_seconds') or 0)))
+        item['played_seconds'] = max(int(row['played_seconds'] or 0),
+                                     max(0, int(item.get('played_seconds') or 0)))
+        if not _iso_to_db(item.get('started_at')) and row['started_at']:
+            item['started_at'] = row['started_at']
+    return _apply_item(conn, sid, item)
+
+
 def finish_session(conn, sid, data):
     """Closes the session. The items sent here win (they are the final states)."""
     row = conn.execute('SELECT status FROM routine_sessions WHERE id=?', (sid,)).fetchone()
@@ -3107,8 +3138,8 @@ def finish_session(conn, sid, data):
     if row['status'] == 'finished':
         return _session_full(conn, sid)          # idempotent
     for item in (data.get('items') or []):
-        if not _apply_item(conn, sid, item) and _insert_missing_item(conn, sid, item):
-            _apply_item(conn, sid, item)
+        if not _apply_final_item(conn, sid, item) and _insert_missing_item(conn, sid, item):
+            _apply_final_item(conn, sid, item)
     # The note of a free session can still arrive with the last write.
     if 'note' in data:
         conn.execute('UPDATE routine_sessions SET note=? WHERE id=?',

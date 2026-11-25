@@ -1885,13 +1885,26 @@
         clockRunSince = null;
     }
 
+    // Small overruns are noise, not practice: an exercise only reports time
+    // beyond its plan from this point on. Free practice has no plan and counts
+    // the whole stopwatch.
+    const EXTRA_MIN_SECONDS = 59;
+
     // Seconds "real" for an exercise: the clock if it ran, otherwise a done
     // exercise declares its planned time and a skipped one declares nothing.
     function elapsedFor(idx, ex) {
         const running = (idx === currentExerciseIndex && clockRunSince !== null)
             ? (Date.now() - clockRunSince) / 1000 : 0;
         const clock = (clockSet[idx] || 0) + running;
-        if (clock > 0) return Math.round(clock);
+        if (clock > 0) {
+            const seconds = Math.round(clock);
+            const planned = (ex && ex.tiempo) || 0;
+            if (planned > 0 && seconds > planned &&
+                    seconds - planned < EXTRA_MIN_SECONDS) {
+                return planned;            // a few seconds over: no extra time
+            }
+            return seconds;
+        }
         return DONE_STATES[exerciseStates[idx]] ? ((ex && ex.tiempo) || 0) : 0;
     }
 
@@ -2960,6 +2973,11 @@
             bpmTargetSet[i] = it.bpm_target || 0;
             toolCfgSet[i] = it.tool_cfg || {};
             areaLabelSet[i] = it.area_label || '';
+            // The exercise clock only lives in memory. Without this, a reload
+            // made the next write fall back to the planned time and the extra
+            // time of every exercise played before it was lost.
+            if (it.elapsed_seconds) clockSet[i] = Math.max(clockSet[i] || 0, it.elapsed_seconds);
+            if (it.started_at && !clockStartedSet[i]) clockStartedSet[i] = it.started_at;
         });
         if (full && full.resume_count != null) sessionResumeCount = full.resume_count;
     }
@@ -3129,6 +3147,22 @@
         sessionPost('PUT', '/api/sessions/' + sessionId + '/item', body);
     }
 
+    // Only the clock columns of the current item. No telemetry and no
+    // finished_at: the server keeps what the row already has (see _apply_item),
+    // so a periodic write cannot move the "done" time of an exercise.
+    function sessionSyncClock(idx) {
+        if (!sessionId) return;
+        const ex = rActiva().ejercicios[idx];
+        if (!ex) return;
+        sessionPost('PUT', '/api/sessions/' + sessionId + '/item', {
+            position: idx,
+            state: exerciseStates[idx] || 'pending',
+            played_seconds: playedFor(idx, ex),
+            elapsed_seconds: elapsedFor(idx, ex),
+            started_at: clockStartedSet[idx] || null
+        });
+    }
+
     function sessionFinish() {
         if (!sessionId) return;
         const sid = sessionId;
@@ -3188,7 +3222,14 @@
 
         sessionId = full.id;
         try { localStorage.setItem(SESSION_ID_KEY, String(full.id)); } catch (e) {}
+        // This page starts with an empty clock and empty counters: reset them
+        // first so hydrateTelemetry() can rebuild everything from the rows.
         resetTelemetry();
+        exerciseStates = {};
+        playedSet = {};
+        clockSet = {};
+        clockStartedSet = {};
+        clockRunSince = null;
         hydrateTelemetry(full);
         sessionResumeCount = (full.resume_count || 0) + 1;
         if (GPH.stats) {
@@ -3196,11 +3237,6 @@
                 { value_num: sessionResumeCount });
         }
 
-        exerciseStates = {};
-        playedSet = {};
-        clockSet = {};
-        clockStartedSet = {};
-        clockRunSince = null;
         (full.items || []).forEach(function (it) {
             if (DONE_STATES[it.state] || it.state === 'skipped') exerciseStates[it.position] = it.state;
             if (it.played_seconds) playedSet[it.position] = it.played_seconds;
@@ -3365,8 +3401,22 @@
             .catch(function () {});
     }
 
+    // The exercise clock lives in memory, so it is written while it runs: a
+    // reload, a crash or a closed tab can only lose the last few seconds of
+    // extra time instead of the whole exercise.
+    const CLOCK_SYNC_MS = 20000;
+
+    function flushLiveClock() {
+        if (sessionId && clockRunSince !== null) sessionSyncClock(currentExerciseIndex);
+    }
+
+    // sessionPost uses keepalive, so the write leaves even while unloading.
+    window.addEventListener('pagehide', flushLiveClock);
+    setInterval(flushLiveClock, CLOCK_SYNC_MS);
+
     document.addEventListener('visibilitychange', function () {
         if (document.visibilityState === 'visible') revalidateSession();
+        else flushLiveClock();
     });
 
     function setExerciseState(idx, state) {
