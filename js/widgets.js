@@ -700,6 +700,16 @@
             });
         }
 
+        // Grow the chords box with its content so long progressions do not
+        // scroll inside a four-row box. scrollHeight ignores the borders, so
+        // they are added back (the box uses border-box).
+        function autoGrow() {
+            input.style.height = 'auto';
+            const cs = window.getComputedStyle(input);
+            const borders = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+            input.style.height = (input.scrollHeight + borders) + 'px';
+        }
+
         function renderCapo() {
             if (!input.value.trim()) {
                 capoEl.textContent = 'Enter chords to transpose.';
@@ -801,6 +811,7 @@
         }
 
         function render() {
+            autoGrow();
             value.textContent = transposeLabel(semitones);
             const outText = transposeText(input.value, semitones);
             const key = guessKey(outText);
@@ -823,6 +834,11 @@
         });
         if (reset) reset.addEventListener('click', function () { semitones = 0; render(); });
         input.addEventListener('input', render);
+        // Line wrapping depends on the pane width, so the height is remeasured
+        // when the window changes size (the widget may be gone already).
+        window.addEventListener('resize', function () {
+            if (input.isConnected) autoGrow();
+        });
         render();
     }
 
