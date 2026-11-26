@@ -472,6 +472,9 @@
         /* The guitar widget carries cards + two calendars; give it more room
            than a normal widget, while the inner lists keep their own pagination. */
         .subfolder-content-guitars { max-height: 680px; }
+        /* The transposer is a chord sheet: a little more room than a normal
+           widget so more lines fit before the panel scrolls. */
+        .subfolder-content-transposer { max-height: 480px; }
 
 		
         .subfolder-content.collapsed {

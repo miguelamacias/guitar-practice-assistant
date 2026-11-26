@@ -80,6 +80,7 @@
         let contentClass = 'subfolder-content';
         if (it.url === 'drums') contentClass = 'subfolder-content-drum-machine';
         else if (it.url === 'guitars') contentClass += ' subfolder-content-guitars';
+        else if (it.url === 'transposer') contentClass += ' subfolder-content-transposer';
         content.className = contentClass + ' collapsed';
         content.innerHTML = html;
         applySubState(tog, content, 'widget-' + it.url, loadSubCollapsed());

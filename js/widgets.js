@@ -702,9 +702,15 @@
 
         // Grow the chords box with its content so long progressions do not
         // scroll inside a four-row box. scrollHeight ignores the borders, so
-        // they are added back (the box uses border-box).
+        // they are added back (the box uses border-box). The widget is built
+        // before it reaches the document, where there is no layout to measure:
+        // the height is then left to CSS until the observer can measure it.
         function autoGrow() {
             input.style.height = 'auto';
+            if (!input.scrollHeight) {
+                input.style.height = '';
+                return;
+            }
             const cs = window.getComputedStyle(input);
             const borders = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
             input.style.height = (input.scrollHeight + borders) + 'px';
@@ -834,12 +840,24 @@
         });
         if (reset) reset.addEventListener('click', function () { semitones = 0; render(); });
         input.addEventListener('input', render);
-        // Line wrapping depends on the pane width, so the height is remeasured
-        // when the window changes size (the widget may be gone already).
+        // The first measure has no layout (the widget is still detached), so it
+        // is repeated once the box is on screen and every time its width
+        // changes: the pane width decides how many lines the text wraps into
+        // (expanding/collapsing the section, resizing the window).
+        if (window.ResizeObserver) {
+            let lastWidth = -1;
+            new ResizeObserver(function (entries) {
+                const w = entries[entries.length - 1].contentRect.width;
+                if (Math.abs(w - lastWidth) < 1) return;      // height-only change
+                lastWidth = w;
+                if (input.isConnected) autoGrow();
+            }).observe(input);
+        }
         window.addEventListener('resize', function () {
             if (input.isConnected) autoGrow();
         });
         render();
+        requestAnimationFrame(autoGrow);   // fallback without ResizeObserver
     }
 
     GPH.widgets = {
