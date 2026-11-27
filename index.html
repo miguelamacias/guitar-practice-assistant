@@ -16,7 +16,7 @@
             }
         } catch (e) { /* private mode: the CSS default is the shipped one */ }
     </script>
-    <link rel="stylesheet" href="css/styles.css?v=158">
+    <link rel="stylesheet" href="css/styles.css?v=160">
 
     <!-- App modules (classic scripts, in dependency order) -->
     <!-- Debug dry-run + sandbox badge (?debug=1). Must load before the other modules
@@ -93,16 +93,18 @@
                      exercise list, so switching between the two states only
                      changes what is inside the same frame. -->
                 <div id="welcomeCard" class="card-panel welcome-card">
-                    <aside class="welcome-aside">
+                    <!-- The whole strip is the shortcut to the practice log: the
+                         hover paints it with the accent and the click opens it. -->
+                    <a id="welcomeHistBtn" class="welcome-aside" href="manager.html?view=history"
+                       target="_blank" rel="noopener" title="Practice history"
+                       aria-label="Practice history">
                         <div class="welcome-aside-head">
-                            <!-- Discreet shortcut to the practice log -->
-                            <a id="welcomeHistBtn" class="welcome-hist" href="manager.html?view=history"
-                               target="_blank" title="Practice history" aria-label="Practice history">
+                            <span class="welcome-hist" aria-hidden="true">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
                                      stroke-linecap="round" aria-hidden="true">
                                     <path d="M5.5 20V11M12 20V4.5M18.5 20V14.5"></path>
                                 </svg>
-                            </a>
+                            </span>
                             <span class="welcome-aside-label">Last 7 days</span>
                         </div>
                         <div class="welcome-stats">
@@ -117,7 +119,7 @@
                                 <div id="welcomeMonth" class="welcome-month-grid"></div>
                             </div>
                         </div>
-                    </aside>
+                    </a>
                     <div class="welcome-main">
                         <div id="welcomeRoutineName" class="welcome-name">Loading routine...</div>
                         <div id="welcomeRoutineDesc" class="welcome-desc">Ready to start your practice routine?</div>
