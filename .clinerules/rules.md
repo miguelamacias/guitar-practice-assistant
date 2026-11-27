@@ -6,6 +6,14 @@
 - No hacer suposiciones silenciosas. Si un supuesto afecta al resultado, declararlo y pedir confirmación.
 - No ejecutar comandos destructivos sin permiso explícito.
 
+## Intención del usuario, no literalidad
+- Las instrucciones del usuario son **objetivos**, no contratos de redacción. Se interpretan por su intención: "haz commit" = los cambios acaban en el repo; "arréglalo" = funciona; "súbelo" = está en el remoto; "hazlo más grande" = se ve más grande. El **cómo** (un commit o dos, un archivo o dos, un helper u otro) es criterio del agente, salvo que el usuario lo especifique.
+- **Medios frente a fin**: si varias formas llevan al mismo resultado y no cambian seguridad, datos, alcance ni lo que el usuario percibe, elegir la que dicte la convención del proyecto y **seguir adelante**. No preguntar, no debatir y no narrar la duda.
+- Si la elección merece una nota, va en **una línea** del reporte final (por ejemplo: "lo separé en 2 commits para no mezclar normas y código"). Nada de monólogos sobre literalidades, ni sobre si una palabra era singular o plural.
+- **Las normas protectoras sí se cumplen a la letra**: seguridad de datos, backup verificado antes de esquema o datos, nada destructivo sin permiso, no hacer Git ni cambiar versión sin petición, y parar si el alcance se dispara. Ahí la literalidad protege al usuario.
+- Preguntar sólo si las alternativas dan resultados **materialmente distintos** para el usuario (datos, alcance, diseño visible, algo irreversible o difícil de revertir). Si son equivalentes o cosméticas: decidir y ejecutar.
+- Vale para cualquier instrucción, no sólo Git: "cámbialo de color", "hazlo más grande", "quita eso", "añade un botón" → se ejecuta el objetivo con el criterio del proyecto; no se convierte cada paso en una negociación.
+
 ## Idioma
 - Código, comentarios, nombres de variables, tests, logs técnicos y mensajes internos: siempre en inglés.
 - Interfaz de usuario final: siempre en inglés, aunque el usuario explique la característica en español.
@@ -98,7 +106,7 @@
 
 ## Protocolo obligatorio
 1. Clasificar la intención: Plan o Act.
-2. Si hay duda: preguntar una vez con opciones concretas y parar.
+2. Si hay duda **de objetivo o de alcance**: preguntar una vez con opciones concretas y parar. Las dudas sobre detalles equivalentes (un commit o dos, este nombre o aquel, este helper u otro) no se preguntan: se deciden.
 3. Si es Act: comprobar alcance y riesgo.
 4. Si el riesgo es medio/alto: proponer plan/rama y esperar confirmación.
 5. Si hay base de datos o datos de usuario: backup verificado y permiso antes de tocar.
