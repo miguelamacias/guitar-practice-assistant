@@ -61,13 +61,19 @@
 - Ante la más mínima posibilidad de perder datos: parar y consultar al usuario.
 
 ## Verificación proporcional al riesgo
-- La verificación se ajusta al riesgo del cambio, no al revés. Probar de más también cuesta tiempo del usuario.
+- La verificación se ajusta al riesgo del cambio, no al revés. Probar de más también cuesta tiempo y tokens del usuario.
+- **AJUSTES PEQUEÑOS SOBRE ALGO QUE YA EXISTE: PROHIBIDO MONTAR PRUEBAS.** Es un ajuste pequeño cambiar un color, un borde, un espaciado, un tamaño, un texto, una clase, un valor de CSS, una transición o un pequeño retoque de estilo/handler sobre una funcionalidad que ya funciona. No crea UI nueva, no añade controles, no cambia estructura ni flujo.
+  - Para estos cambios **no está permitido**: levantar servidores de prueba o sandbox, usar Edge/Chrome headless, CDP, Playwright, capturas de pantalla o cualquier arnés de navegador, montar fixtures, HTML temporales o BD de prueba, ni repetir pruebas ya pasadas.
+  - Basta con `node --check` / `python -m py_compile` si se tocó código. El usuario comprueba el resultado en la app abierta en segundos.
+  - No hay que "demostrar" con capturas lo que el usuario ve al instante: gastar ahí tiempo o tokens es un error, no una virtud.
+  - Las pruebas de navegador (headless o no), las capturas y los fixtures quedan **reservados a features nuevas o cambios medianos/grandes**: UI nueva, controles nuevos, cambios de layout o estructura, endpoints, datos, lógica compartida.
+  - Ante la duda entre pequeño y mediano: preguntar una vez. Nunca montar el arnés "por si acaso".
 - **Cambio sencillo / riesgo bajo**: 1–2 archivos, sólo HTML/CSS/textos, estilos, una etiqueta o un handler pequeño; sin tocar esquema, datos, endpoints ni lógica compartida (`db.py`, `server.py`, cálculos de estadísticas); reversible con el `revert` de un commit.
-  - Basta con: `node --check` o `py_compile` si se tocó código, y **una** comprobación (una captura, un vistazo en la app o un único smoke check).
+  - Basta con: `node --check` o `py_compile` si se tocó código. Como mucho, una comprobación mínima y no automatizada (abrir la app y mirar).
   - **No** hace falta montar fixtures headless, bases de datos temporales, ni repetir baterías de pruebas ya pasadas.
 - **Cambio medio/alto**: base de datos o datos de usuario, endpoints, lógica compartida, más de 2–3 archivos, o algo que el usuario notaría roto.
   - Verificación completa: fixtures y BD temporal cuando aplique, casos límite, y un repaso de regresión de lo tocado.
-- **Cualquier cambio de interfaz** (HTML, CSS o JS que pinte UI), aunque sea "sencillo":
+- **Cambio de interfaz mediano/grande** (UI nueva, controles nuevos, cambios de layout o estructura; **no** un ajuste de estilo sobre lo existente, que va en la norma de arriba):
   - La comprobación obligatoria es **visual**, no sólo de comportamiento: una captura de la zona afectada a resolución de PC (ver *Plataforma*) y **cero errores en consola** al abrir la página.
   - Un control sin estilo o un `ReferenceError` no rompen `node --check` ni las pruebas funcionales: pasan desapercibidos y los ve el usuario.
   - Si añades un `input`, `select` o `textarea`, comprueba que hereda el estilo del resto (no que tengas que añadirlo a mano a una lista de ids) y que un control vacío o deshabilitado también se ve bien.
@@ -84,6 +90,7 @@
 - No añadir dependencias nuevas sin preguntar.
 - No cambiar arquitectura sin plan previo y confirmación.
 - Ejecutar tests/build/lint si existen, con la intensidad que pide el riesgo (ver *Verificación proporcional*). Si no se puede, decirlo.
+- Ajustes pequeños (color, borde, espaciado, texto, una clase, un valor): **no** montar pruebas de navegador, capturas ni fixtures. Lo verifica el usuario en la app (ver *Verificación proporcional al riesgo*).
 - No repetir pruebas ya superadas sobre código que no ha cambiado.
 - Priorizar la solución correcta desde el punto de vista de ingeniería, aunque requiera más trabajo, para facilitar la expansión futura.
 - El código debe ser fácilmente mantenible por un usuario humano.
