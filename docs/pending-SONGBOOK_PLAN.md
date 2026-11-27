@@ -1,12 +1,26 @@
 # Songbook — Documento de diseño definitivo
 
-> **Estado:** pendiente de implementar (diseño cerrado).
+> **Estado:** listo para implementar por fases (diseño cerrado; decisiones y
+> micro-decisiones en §24).
 > **Fecha:** 2026-11-14  
 > **Ámbito:** nueva funcionalidad Songbook de Guitar Practice Hub.  
 > **Documento independiente:** no requiere leer los planes anteriores para implementarlo.
 >
 > **No hay implementación de la app en este momento.** (El mockup estático que
 > acompañaba a este plan se retiró en la 1.5.0.)
+>
+> **Revisión 2026-11-26 (v1.5.6):** documento contrastado con el código actual y
+> corregidas las referencias que habían quedado desfasadas:
+> pestañas reales del Manager (Routines | Exercises | Sections | Guitars |
+> History | Settings), recursos guardados en las tablas `resources` +
+> `catalog_exercise_resources` (ya no hay `exercises.resources_json`), el
+> reproductor local **ya tiene A-B, seek y loop** en la barra de audio, las
+> secciones fijas se controlan con `loadAssistantPref`/`loadFretboardFixed` y
+> `BroadcastChannel('gph')`, los checkboxes de Settings tienen ids propios
+> (`assistantEnabled`, `fbEnabled`, …) y este fichero es
+> `docs/pending-SONGBOOK_PLAN.md`. Las decisiones de la revisión están en la
+> sección 24; con ellas el documento no necesita más intervención del usuario
+> para implementarse (solo su OK para migrar la BD real y para commit/versión).
 
 ---
 
@@ -19,7 +33,7 @@
 | Backing tracks | Varios backings por canción, con **uno principal configurable**. Los demás quedan disponibles para escuchar (lead/rhythm, referencias, etc.). |
 | Canciones ocultas | Una canción oculta queda oculta **en todos los sitios**: lista principal, selector de recursos, búsquedas y accesos nuevos. |
 | Evaluación | **Un log por día** por canción. Se muestra el último; al añadir uno nuevo se precarga la interfaz del último. Hay histórico. |
-| Chord chart | Dos modos: **Lyrics** (acordes encima de la letra, nunca inline) y **Free**. Bars queda fuera de esta versión. |
+| Chord chart | Dos modos: **Lyrics** (acordes encima de la letra, nunca inline; con bloque global «Whole song» si tiene texto) y **Free**. Bars queda fuera de esta versión. |
 | YouTube | Solo previsualización rápida. **A-B y seek por secciones descartados** para YouTube. El foco son los backings locales. |
 | Sección principal | Sección fija y ancha en la página principal, como Practice Assistant o Theory. |
 | Manager | Pestaña propia **Songbook**. |
@@ -84,37 +98,66 @@ Debe permitir:
 
 ### 2.1 Secciones fijas
 
-La app ya tiene secciones fijas controladas por ajustes:
+La app tiene dos secciones fijas controladas por ajustes:
 
-- `assistant_enabled` → `.practice-assistant-section`
-- `fretboard_enabled` → `#fretboardSection`
-- Ajustes en `js/settings.js` y `js/main.js` (`loadFretboardFixed`, `loadAssistantPref`).
-- El Manager ya edita estos ajustes con `putSetting()` y `GPH.settings`.
+- `assistant_enabled` → `.practice-assistant-section` (visible por defecto;
+  `js/main.js::loadAssistantPref()` la oculta cuando el ajuste es `'0'`).
+- `fretboard_enabled` → `#fretboardSection` (`js/main.js::loadFretboardFixed()`);
+  el nodo nace con `style="display:none"` para no parpadear.
+- Los valores por defecto viven en `js/settings.js` (`DEFAULTS`), no en la BD.
+- El Manager los edita en la vista **Settings** (`#viewAbout`):
+  `js/manager.js::loadAssistantSettings()`/`bindAssistantSettings()` con los
+  checkboxes `assistantEnabled` y `audioCloseOnChange`, y
+  `loadFretboardSettings()`/`bindFretboardSettings()` con `fbEnabled`/`fbFrets`.
+- Los cambios se propagan entre pestañas con `BroadcastChannel('gph')`; al
+  recibir el mensaje, `initApp()` vuelve a llamar a `loadFretboardFixed()` y
+  `loadAssistantPref()`.
 
 El Songbook seguirá el mismo patrón:
 
 ```text
-settings.songbook_enabled = '1' | '0'
+settings.songbook_enabled = '1' | '0'      // default '1' en js/settings.js
 ```
 
-La sección se mostrará u ocultará sin borrar datos.
+- `js/main.js::loadSongbookPref()`: muestra/oculta `#songbookSection` y, si está
+  activa, inicializa `GPH.songbook`.
+- Checkbox `songbookEnabled` en `#viewAbout` con
+  `putSetting('songbook_enabled', '1' | '0')`.
+- La sección se muestra u oculta **sin borrar datos**.
+- El nodo fijo va en `index.html` dentro de `.layout-left`, **después de
+  `#fretboardSection`**. Esa columna mide 1200 px en escritorio y
+  `.grid-layout` es `display:block` en el caso base, así que la sección ocupa el
+  ancho de la columna sin `grid-column` (la regla `span 2` de
+  `.practice-assistant-section` es herencia del layout antiguo).
 
 ### 2.2 Manager
 
-Pestañas actuales:
+Pestañas actuales (`manager.html`, ids `tabRoutines`, `tabExercises`,
+`tabSections`, `tabGuitars`, `tabHistory`, `tabAbout` — esta última rotulada
+«Settings»):
 
 ```text
-Routines | Sections | History | Settings
+Routines | Exercises | Sections | Guitars | History | Settings
 ```
 
 Se añadirá:
 
 ```text
-Routines | Sections | Songbook | History | Settings
+Routines | Exercises | Sections | Songbook | Guitars | History | Settings
 ```
 
-La navegación se gestiona en `js/managerSections.js` (`showView`), pero la lógica
-del Songbook debe vivir en un módulo separado, por ejemplo `js/managerSongbook.js`.
+- Botón `#tabSongbook` + vista `#viewSongbook` (con `class="mgr view-hidden"`).
+- `js/managerSections.js::showView(which)` ya hace el patrón:
+  `viewSongbook.classList.toggle('view-hidden', which !== 'songbook')`,
+  `tabSongbook.classList.toggle('active', …)` y
+  `if (which === 'songbook' && GPH.songbookManager) GPH.songbookManager.show();`
+- El binding del clic está en el mismo fichero (`tabRoutines`, `tabSections`,
+  `tabGuitars`, … alrededor de la línea 767): añadir `tabSongbook` igual.
+- La lógica va en un módulo separado, `js/managerSongbook.js`, que expone
+  `GPH.songbookManager = { init, show, reload }` como `GPH.history`,
+  `GPH.exercises` o `GPH.guitarsManager`; no se sobrecarga `js/manager.js`.
+- `showView` exige que existan `#viewRoutines` y `#viewSections` (hace `return`
+  si faltan), así que la vista nueva no cambia esa condición.
 
 ### 2.3 Tabla `songs` existente
 
@@ -130,36 +173,68 @@ recursos de audio/song de las secciones. El Songbook es otra cosa.
 
 Las tablas nuevas usarán el prefijo `songbook_`.
 
-### 2.4 Recursos de ejercicios
+### 2.4 Recursos de ejercicios (modelo actual, normalizado)
 
-Los recursos actuales se guardan en `exercises.resources_json` como una lista de:
+Los recursos **no** viven en un `resources_json` del ejercicio. Desde el refactor
+de slots se guardan normalizados y compartidos:
 
-```json
-{
-  "kind": "metronome",
-  "url": "",
-  "bpm": 120,
-  "label": "Metronome",
-  "cfg": {}
-}
+```text
+resources(id, kind, url, bpm, label, cfg, created_at)
+catalog_exercise_resources(catalog_exercise_id, resource_id, position)
 ```
 
-Puntos importantes:
+- `db.py::_clean_resources(arr)` sanea el payload de la API y deja solo
+  `kind`, `url`, `bpm`, `label` y `cfg`: **cualquier clave desconocida se
+  descarta**.
+- `db.py::_clean_cfg(cfg)` acepta `cfg` plano: claves de ≤16 caracteres y
+  valores booleanos, numéricos o strings de ≤24 (lo demás se cae).
+- `db.py::set_exercise_resources(conn, cid, resources)` reemplaza la lista y
+  **comparte filas**: reutiliza un `resources` idéntico en
+  `kind+url+bpm+label+cfg` y limpia los huérfanos con `drop_orphan_resources`.
+- `db.py::_resource_rows(conn, cids)` devuelve
+  `{catalog_exercise_id: [{id, kind, url, bpm, label, cfg}]}` en una consulta, y
+  `db.py::_with_labels(resources, labels, short_labels)` refresca `label`
+  (con prefijo de sección) y `label_short` desde las secciones vivas, por URL.
+- `db.py::_exercise_payload(...)` añade `recursos` (y las claves legacy).
+- `js/manager.js::buildResources(sections)` construye el catálogo del selector y
+  `createResourcePicker(items, initialValue, opts)` lo pinta (buscable).
+- `js/practiceAssistant.js::resourcesOf(ex)` lee `ex.recursos` (o las claves
+  legacy) y `applyExerciseResource(ex)` los aplica al pulsar Play, con
+  `audioUsed`: **un solo audio/YouTube a la vez**.
 
-- `db.py::_clean_resources()` solo conserva `kind`, `url`, `bpm`, `label` y `cfg`.
-- `db.py::_with_labels()` actualiza la etiqueta desde las secciones vivas.
-- `js/manager.js::buildResources()` construye el catálogo del selector.
-- `js/practiceAssistant.js::applyExerciseResource()` aplica los recursos al pulsar Play.
-- Actualmente solo se permite **un audio/YouTube a la vez** (`audioUsed`).
+El recurso de canción encaja aquí **sin cambiar el esquema**:
 
-El recurso de canción debe encajar aquí sin romper la compatibilidad.
+- `kind = 'song'`, `url = 'songbook:<id>'` (identidad estable y resoluble en
+  `_with_labels`), `bpm = 0`, `label = '<Title> — <Artist>'`.
+- `cfg = { "song_id": <id>, "mode": "study" | "backing", "media_id": <id>? }`
+  (`media_id` ausente = usar el primary actual; `_clean_cfg` lo mantiene porque es
+  numérico).
+- La etiqueta viva se obtiene añadiendo un mapa `songbook:<id>` → título+artista
+  junto a los `labels`/`short_labels` que ya se construyen para las secciones.
+- `drop_orphan_resources` sigue funcionando: la fila se borra cuando ningún
+  ejercicio la referencia.
+- Consecuencia útil del índice de `resources`: dos ejercicios con la misma
+  canción y el mismo modo comparten fila; distinto `mode`/`media_id` → filas
+  distintas.
 
 ### 2.5 Reproductores
 
-- Audio local: `<audio id="audioPlayer">`, panel flotante, loop y seek.
-- `js/players.js` expone `playAudio`, `openYouTube`, `getYouTubeId`, `closeAudio`.
-- No expone todavía una API de `seek` ni de loop A-B.
-- YouTube usa un iframe con `?autoplay=1`; no usa la IFrame Player API.
+- Audio local: `<audio id="audioPlayer">` + barra flotante con **seek**,
+  **loop** (se activa solo en pistas de menos de `SHORT_TRACK_SECONDS`) y
+  **A-B** ya implementado (`abEnabled`, `markA`/`markB`, `startABLoop`,
+  `stopABLoop`; al activar A-B se apaga `player.loop` y al limpiarlo se
+  restaura `loopBeforeAB`).
+- `js/players.js` expone solo
+  `{ playAudio, openYouTube, closeYouTube, getYouTubeId, closeAudio, setContext }`.
+  **No hay API pública** para cargar un medio, hacer seek ni fijar el rango A-B:
+  el Songbook necesita un adapter (dentro de `players.js` o en
+  `js/songPlayer.js`) que maneje **el mismo** `<audio>` y la **misma barra**.
+- `setContext({ session_id, item_position, catalog_exercise_id })` atribuye lo
+  que suena a la sesión de rutina; el Songbook llamará con el contexto actual o
+  `null` fuera de sesión. Lo reproducido se registra como cualquier audio
+  (`/api/media/plays`) y pasa por el scrobbler (ver §24).
+- YouTube usa un iframe con `?autoplay=1`; no usa la IFrame Player API y el
+  modal es solo de previsualización.
 
 ### 2.6 Widgets
 
@@ -226,6 +301,9 @@ performance_ready
 `hidden` es un booleano independiente; una canción puede estar
 `performance_ready` y oculta, o `learning` y visible.
 
+- Etiquetas en la UI: `learning` → «Learning», `polishing` → «Polishing»,
+  `performance_ready` → «Ready». La BD conserva los valores técnicos.
+
 ### 3.2 Tonalidad y capo
 
 La UI debe mostrar y guardar por separado:
@@ -249,8 +327,9 @@ Si el usuario no usa capo, `key_concert` y `key_shapes` pueden coincidir.
 - `role = 'other'`.
 - Solo un backing puede tener `is_primary = 1`.
 - Puede haber varios backings; la UI permite cambiar el principal.
-- Si se elimina el principal, la app debe exigir elegir otro o dejar la canción
-  temporalmente sin backing.
+- Si se elimina el principal: se **promociona el primero por `position`** de los
+  que queden; si no queda ninguno, la canción se queda sin primary y la UI avisa
+  (no bloquea guardar).
 
 ### 3.4 Secciones
 
@@ -360,6 +439,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_songbook_media_primary
 - `kind='file'` se usa para documentos, no para audio.
 - El índice único garantiza un solo backing principal por canción.
 - Varios `role='backing'` son válidos; exactamente uno debe ser primary.
+- `meta_json` queda reservado y vacío por defecto; solo se usa para apoyos si se
+  guardan (ID3 `{artist,title}` o `{"yt": "<id>"}`).
 
 ### 4.3 `songbook_sections`
 
@@ -414,7 +495,7 @@ CREATE INDEX IF NOT EXISTS idx_songbook_logs_song_date
 
 - `practiced_on` en formato `YYYY-MM-DD`.
 - `0` en `feel_score`/`difficulty_score` significa “sin puntuar”.
-- `sections_json` es una lista de IDs de secciones.
+- `sections_json` guarda snapshots `{ "id": 4, "name": "Chorus" }` (ver §14.2).
 - `session_id` es opcional, para enlazar con una sesión de rutina.
 
 ### 4.5 Ajuste de visibilidad
@@ -554,7 +635,8 @@ Payload de escritura:
 - El servidor valida y sanea en una transacción.
 - Un PUT con `media`/`sections` reemplaza esas colecciones de forma completa;
   es válido para el tamaño de datos de esta app.
-- No cambiar el esquema de `resources_json` existente.
+- No cambiar el esquema de recursos (`resources` / `catalog_exercise_resources`):
+  el recurso de canción viaja en `cfg` (ver §2.4 y §6.2).
 
 ### 5.4 Visibilidad y borrado
 
@@ -622,52 +704,75 @@ y mostrar, al seleccionarla, un selector de modo:
 
 Esto evita duplicar la lista y mantiene el buscador útil.
 
-### 6.2 Payload guardado
+### 6.2 Payload guardado (dentro del modelo `resources`)
+
+La tabla `resources` no tiene columnas para la canción: lo específico viaja en
+`cfg` (ver §2.4).
 
 ```json
 {
   "kind": "song",
-  "song_id": 1,
-  "mode": "study",
-  "media_id": null,
   "url": "songbook:1",
   "bpm": 0,
   "label": "Everlong — Foo Fighters",
-  "cfg": {}
+  "cfg": { "song_id": 1, "mode": "study", "media_id": 4 }
 }
 ```
+
+- `cfg.song_id` y `cfg.mode` son obligatorios; `cfg.media_id` se **omite** cuando
+  se quiere el primary actual (así varios ejercicios comparten la misma fila de
+  `resources`).
+- `_clean_cfg` deja pasar los tres: `song_id`/`media_id` numéricos y `mode` como
+  string corto.
+- `label` es una foto al guardar; la etiqueta viva la pone `_with_labels`.
 
 Modos:
 
 - `study`: abre el workspace de la canción.
-- `backing`: carga directamente el backing principal; no abre el workspace.
-- `media_id`: opcional; si está definido, usa ese medio concreto. Si es `null`,
-  usa el primary actual.
+- `backing`: carga el primary (o el `media_id` fijado) sin abrir el workspace.
 
 ### 6.3 Cambios obligatorios
 
 En `db.py`:
 
-- `_clean_resources()` debe conservar `song_id`, `mode` y `media_id`.
-- `_exercise_resources()` debe devolverlos.
-- `_with_labels()` debe resolver la etiqueta viva de la canción.
-- La validación debe rechazar canciones ocultas en recursos nuevos.
+- `_clean_resources()` **no cambia**: ya conserva `cfg` y `_clean_cfg` deja pasar
+  `song_id`/`mode`/`media_id`.
+- `set_exercise_resources()` (y `create_catalog_exercise`/`update_catalog_exercise`):
+  validar que `cfg.song_id` existe y **rechazar canciones ocultas** al guardar un
+  recurso nuevo (los ya guardados se conservan, ver §6.4).
+- `_resource_labels(conn)`: añadir al map `full`/`short` las entradas
+  `songbook:<id>` → `"<Title> — <Artist>"` (una consulta a `songbook_songs`).
+  `_with_labels()` no cambia: trabaja por URL.
+- `_resource_rows()` / `_exercise_payload()` tampoco cambian: `cfg` ya viaja en
+  `recursos`.
 
-En `manager.js`:
+En `js/manager.js`:
 
-- `buildResources()` debe añadir canciones visibles al catálogo.
-- El editor del recurso debe mostrar el selector `study/backing`.
-- `collectExerciseRows()` debe guardar modo y `media_id`.
-- Las canciones ocultas no deben aparecer en el picker.
-- Reutilizar el **picker buscable ya existente** (`createResourcePicker`) para
-  el selector de recursos; no crear otro componente distinto.
+- `buildResources(sections)` (el catálogo del picker) añade las canciones
+  visibles como `{ kind: 'song', url: 'songbook:<id>', label: '<Title> — <Artist>' }`.
+  Cuidado: el `kind: 'song'` de los **ítems de sección** (archivos locales) se
+  sigue traduciendo a `kind: 'audio'`; esa rama no se toca.
+- `createResourceEditor()` / `collectResources()`: hoy solo emiten `cfg` para
+  metronome/drums, así que una canción **perdería** `song_id`/`mode`/`media_id`
+  al guardar. Hay que:
+  - mostrar un selector `study | backing` (y, opcionalmente, un selector de medio
+    cuando `mode = 'backing'`) al elegir una canción;
+  - emitir `item.cfg = { song_id, mode, media_id? }` en `collectResources()`;
+  - mantener el resto del comportamiento (`line._resCfg` ya conserva lo demás).
+- Las canciones ocultas no entran en el catálogo del picker.
 
-En `practiceAssistant.js`:
+En `js/managerExercises.js`:
 
-- Nuevo caso `kind === 'song'`.
-- `study`: abrir el workspace del Songbook y hacer scroll/expand.
-- `backing`: cargar el medio principal (local) o previsualizar YouTube.
-- Respetar la regla de un solo audio/YouTube a la vez.
+- Sin cambios: el editor es el compartido (`GPH.mgr.createResourceEditor`) y se
+  guarda con `PUT /api/catalog/:id { resources }`.
+
+En `js/practiceAssistant.js`:
+
+- Nuevo caso `kind === 'song'` en `applyExerciseResource()`.
+- `study`: revelar la sección Songbook y abrir la canción (expand + scroll).
+- `backing`: cargar el primary (o `cfg.media_id`) sin abrir el workspace.
+- Respetar `audioUsed` (un solo audio/YouTube a la vez) y
+  `stopCurrentExerciseResource()`.
 
 ### 6.4 Canciones ocultas y recursos existentes
 
@@ -678,6 +783,9 @@ En `practiceAssistant.js`:
   - el Manager debe marcarlo como recurso no disponible.
 - Esto evita que una canción oculta se pueda configurar de nuevo y que el
   ejercicio falle silenciosamente.
+- La comprobación se hace al aplicar el recurso: `GET /api/songbook/songs/:id`
+  devuelve 404 o `hidden: true` → aviso y no se abre. `_resource_labels` deja el
+  `label` guardado como respaldo cuando la canción ya no resuelve.
 
 ### 6.5 Cambio de backing
 
@@ -694,12 +802,19 @@ En `practiceAssistant.js`:
 Añadir en `manager.html`:
 
 ```text
-#tabSongbook
-#viewSongbook
+#tabSongbook      <button id="tabSongbook" class="tab">Songbook</button>
+#viewSongbook     <div class="mgr view-hidden" id="viewSongbook">…</div>
 ```
 
-`showView('songbook')` debe mostrar/ocultar la vista y activar la pestaña.
-La lógica nueva va en `js/managerSongbook.js`; no sobrecargar `manager.js`.
+- `js/managerSections.js::showView('songbook')`: `viewSongbook` en
+  `view-hidden` como las demás, `tabSongbook` en `active`, y
+  `if (GPH.songbookManager) GPH.songbookManager.show()`.
+- Añadir el binding del clic junto a los demás (mismo fichero, ~línea 767) y
+  registrar el script `js/managerSongbook.js` en `manager.html` después de
+  `managerSections.js`.
+- `js/managerSongbook.js` expone `GPH.songbookManager = { init, show, reload }`,
+  como `GPH.history` o `GPH.exercises`; su `init()` se llama desde el arranque
+  del Manager. No se sobrecarga `js/manager.js`.
 
 ### 7.2 Layout
 
@@ -780,8 +895,9 @@ Tabla/lista editable:
 #### Chart
 
 - Selector de modo `Lyrics / Free`.
-- En `Lyrics`, selector de sección y editor de bloque.
-- En `Free`, un textarea global.
+- En `Lyrics`, textarea «Whole song» (el chart global) **y** selector de sección
+  con su editor de bloque.
+- En `Free`, un único textarea global.
 - Preview en vivo.
 - No implementar `Bars`.
 - Aviso de que en `lyrics` se espera una línea de acordes sobre una línea de letra.
@@ -815,7 +931,8 @@ Tabla/lista editable:
 
 ### 8.1 Markup fijo
 
-Añadir una sección fija ancha en `index.html`:
+Añadir la sección fija en `index.html`, **dentro de `.layout-left` y después de
+`#fretboardSection`**:
 
 ```html
 <div class="section-card songbook-section" id="songbookSection" style="display:none">
@@ -824,7 +941,13 @@ Añadir una sección fija ancha en `index.html`:
 </div>
 ```
 
-Debe ocupar todo el ancho de la cuadrícula, como Practice Assistant/Theory.
+- Ocupa el ancho de `.layout-left` (1200 px en escritorio); no necesita
+  `grid-column` (ver §2.1).
+- Nace con `style="display:none"` como `#fretboardSection` y lo muestra
+  `loadSongbookPref()` cuando `songbook_enabled` está en `'1'` (así no parpadea
+  para quien lo tiene apagado).
+- El estado vacío se pinta dentro de `#songbookBody` («No songs yet…» con
+  indicación de abrir el Manager), no ocultando la sección.
 
 ### 8.2 Activación
 
@@ -852,15 +975,22 @@ Debe ocupar todo el ancho de la cuadrícula, como Practice Assistant/Theory.
 
 ### 8.4 Workspace
 
+**Decidido (2026-11-26):** la lista se **sustituye** por el workspace dentro de la
+misma sección fija (`#songbookBody` cambia de vista). Sin overlay ni columna
+doble.
+
 Al abrir una canción:
 
-- La lista se sustituye o se acompaña por el workspace.
-- Botón `Back to Songbook`.
+- Transición lista → workspace dentro de `#songbookBody` (clase `is-list` /
+  `is-workspace`), conservando la `<h2>Songbook</h2>` de la sección.
+- Botón `Back to Songbook`: vuelve a la lista con el filtro, la búsqueda y el
+  scroll anteriores (§8.5), sin recargar el listado (se refresca al guardar o
+  evaluar).
 - Cabecera con título, artista, estado, duración, tuning.
 - Metadatos BPM/Key/Capo/Duration y `Fill from FreqBlog`.
 - Reproductor local y selector de backing.
 - Timeline/lista de secciones.
-- Chord chart.
+- Chord chart (bloque «Whole song» + bloques de sección).
 - Acciones de tools.
 - Evaluación.
 - En una canción oculta no se puede entrar desde la app principal.
@@ -919,12 +1049,20 @@ Second line ...
 
 ### 9.3 Secciones y chart
 
-- En `lyrics`, cada sección tiene su propio `chart_text`.
+- En `lyrics`, cada sección tiene su propio `chart_text` **y** el chart global
+  (`songbook_songs.chart_text`) se muestra como bloque **«Whole song»** encima
+  del primer bloque de sección. Si el global está vacío, el bloque no aparece
+  (nada de cajas vacías).
+- Orden dentro del área de chart: `Whole song` (si hay texto) → bloques de
+  sección en el orden de la lista.
 - Clic en una sección:
-  - si tiene tiempos y hay backing local, hace seek;
-  - siempre puede hacer scroll al bloque de chart.
-- En `free`, el chart global de la canción es el que se muestra; las secciones
-  solo sirven para navegación/tiempos.
+  - si tiene tiempos y hay backing local, hace seek y **reproduce**;
+  - siempre hace scroll a su bloque de chart.
+- El bloque «Whole song» no es clicable para seek (no tiene tiempos).
+- En `free`, el chart global es el único que se muestra; las secciones solo
+  sirven para navegación/tiempos.
+- En el Manager, el editor de Chart en `lyrics` tiene dos zonas: «Whole song»
+  (el texto global) y el bloque de la sección seleccionada.
 
 ### 9.4 Transposición
 
@@ -957,29 +1095,36 @@ Otros medios:     [Guitar only] [Rhythm only] [YouTube reference]
 
 ### 10.2 Reproductor local
 
-Añadir al adapter de `players.js` (o crear `songPlayer.js`) una API mínima:
+La barra de audio **ya tiene** seek (`#apSeek`), loop (`#apLoop`) y A-B
+(`#apMarkA`, `#apMarkB`, `#apRange`) sobre el `<audio id="audioPlayer">`. El
+Songbook **no** crea un segundo reproductor: añade un adapter (en `players.js` o
+en `js/songPlayer.js`) que maneje ese mismo `<audio>` y **refleje** esos
+controles. API mínima:
 
 ```js
-loadMedia(media, { startAt: 0 })
+loadMedia(media, { startAt: 0 })   // /api/media?path=... en el <audio> de siempre
 play()
 pause()
 seek(seconds)
 getCurrentTime()
 getDuration()
-setLoopRange(start, end)   // null para desactivar
-clearLoopRange()
+setLoopRange(start, end)           // fija A y B con la maquinaria existente
+clearLoopRange()                   // equivale a limpiar A-B
 onTime(callback)
 ```
 
-- Usar el `<audio>` existente para no duplicar reproducción.
-- Mantener el loop nativo para tracks cortos, pero **A-B tiene prioridad**:
-  - si A-B está activo, desactivar `audio.loop`;
-  - al limpiar A-B, restaurar el estado anterior.
-- El seek de sección debe funcionar aunque el audio esté pausado.
-- Clic en sección:
-  - con tiempos → `seek(start)` y, si el usuario está en modo práctica, play;
-  - sin tiempos → scroll al chart.
-- El tiempo mostrado en la UI debe venir del adapter, no de un timer paralelo.
+- `setLoopRange()` debe usar el A-B que ya existe (`startABLoop`, `markA`/`markB`,
+  `loopBeforeAB`): **una sola autoridad de loop**. No se toca `player.loop` a
+  mano cuando A-B está activo.
+- Mantener el loop nativo para pistas cortas (`SHORT_TRACK_SECONDS`), pero A-B
+  manda mientras esté activo.
+- El seek de sección mueve `currentTime` y **arranca la reproducción** (autoplay),
+  también si el audio estaba pausado.
+- Clic en sección: carga el primary si hace falta, hace seek y **reproduce**. El
+  Play/Pause de la barra sigue mandando después.
+- Sin tiempos → solo scroll al chart.
+- El tiempo que pinta el workspace debe salir del adapter (`onTime`), nunca de un
+  timer paralelo; la barra y el workspace muestran el mismo valor.
 
 ### 10.3 A-B local
 
@@ -989,6 +1134,10 @@ onTime(callback)
 - UI: botón `A–B` en la sección y un indicador global.
 - Si el usuario cambia de backing, limpiar A-B.
 - Si el usuario cambia de canción, limpiar A-B.
+- La maquinaria **ya existe** en la barra: el Songbook fija `markA`/`markB` con
+  `setLoopRange()` (que llama al A-B existente) y muestra el mismo indicador; los
+  marks se persisten como los de cualquier pista. No se implementa un segundo
+  motor de loop.
 
 ### 10.4 YouTube
 
@@ -1028,7 +1177,9 @@ Dos vistas:
    - A–B.
 2. **Timeline**:
    - si no hay solapes: una fila proporcional;
-   - si hay solapes: lanes o barras superpuestas con transparencia.
+   - si hay solapes: **lanes** (una fila por carril de solape);
+   - si `duration_seconds` es 0 o desconocida, **no** se pinta: queda solo la
+     lista de secciones.
 
 ### 11.2 Validaciones
 
@@ -1041,10 +1192,11 @@ Dos vistas:
 
 ### 11.3 Colores
 
-- Paleta fija de tipos:
-  - intro; verse; chorus; solo; bridge; outro; custom.
-- El color se guarda por sección, con default según `kind`.
-- El color debe ser un hex validado o vacío.
+- Paleta fija de tipos (defaults guardados como hex):
+  - intro `#4fc3f7`; verse `#7bd88f`; chorus `#ff8040`; solo `#ffb74d`;
+    bridge `#ba68c8`; outro `#9a9a9a`; custom `#607d8b`.
+- El color se guarda por sección; si está vacío se usa el default de su `kind`.
+- El color debe ser un hex validado (`#rrggbb`) o vacío.
 
 ### 11.4 Chart y sección
 
@@ -1149,7 +1301,7 @@ GET /api/song/info?track=...&artist=...&isrc=...
 - `bpm` ← `bpm` o `bpm_snapped`.
 - `bpm_exact` ← `bpm_exact`.
 - `bpm_alt` ← `bpm_alt`.
-- `key_concert` ← `key`.
+- `key_concert` ← `key` (o `key_raw` si se quiere el valor sin formatear).
 - `metadata_confidence` ← `key_confidence`.
 - `duration_seconds` ← `matched.duration_ms / 1000`.
 - `title` / `artist` solo si el usuario lo confirma o si están vacíos.
@@ -1214,9 +1366,10 @@ Nov 10 · 145 BPM · ★★★☆☆
 - El historial es de solo lectura salvo editar el día actual.
 - Los logs antiguos se pueden consultar.
 - Mostrar el último log por defecto.
-- `sections_json` guarda IDs, pero la UI muestra nombres.
-- Si una sección se borra, el log histórico debe conservar el nombre o un
-  snapshot (`{"id":4,"name":"Chorus"}`); recomendar snapshot para no perder historia.
+- `sections_json` guarda snapshots `{ "id": 4, "name": "Chorus" }` (no solo IDs):
+  así el histórico conserva los nombres aunque la sección se borre después.
+- La UI muestra el nombre del snapshot; el `id` solo sirve para resaltar la
+  sección viva cuando todavía existe.
 
 ### 14.3 Relación con BPM
 
@@ -1229,8 +1382,9 @@ Nov 10 · 145 BPM · ★★★☆☆
 ### 14.4 Relación con una sesión de rutina
 
 - `session_id` opcional.
-- Si se abre la canción desde un recurso de ejercicio, se puede pasar el
-  `session_id` activo.
+- Se obtiene con `GPH.practiceAssistant.activeSessionId()` (getter nuevo que
+  devuelve el id de la sesión de rutina en curso o `null`); el Songbook lo pasa
+  al guardar el log si existe.
 - Si no existe, el log sigue siendo válido.
 - No bloquear el guardado por no tener sesión.
 
@@ -1286,36 +1440,37 @@ Nov 10 · 145 BPM · ★★★☆☆
 
 | Fichero | Cambio |
 |---|---|
-| `db.py` | Tablas `songbook_*`, CRUD, sanitización, consultas de listado/detalle, logs, label de recursos. |
+| `db.py` | Tablas `songbook_*`, CRUD, sanitización, consultas de listado/detalle, logs, validación del recurso `song` y `_resource_labels` con `songbook:<id>`. |
 | `server.py` | Rutas `/api/songbook/*`, validación de payloads, reutilización de FreqBlog y `/api/media`. |
 
 ### Manager
 
 | Fichero | Cambio |
 |---|---|
-| `manager.html` | Pestaña y vista Songbook, controles de Settings, scripts. |
-| `js/managerSongbook.js` | Nuevo módulo de lista/editor/media/secciones/chart/tools/logs. |
-| `js/managerSections.js` | `showView('songbook')`, activar pestaña. |
-| `js/manager.js` | Añadir canciones a `buildResources`, selector de modo, `collectExerciseRows`. |
-| `css/manager.css` | Estilos del editor y media/sections. |
+| `manager.html` | Pestaña `#tabSongbook`, vista `#viewSongbook`, checkbox `songbookEnabled` en `#viewAbout`, script nuevo. |
+| `js/managerSongbook.js` | Nuevo módulo; expone `GPH.songbookManager = { init, show, reload }` (lista, editor, media, secciones, chart, tools, logs). |
+| `js/managerSections.js` | `showView('songbook')` + toggle de la vista/pestaña + `GPH.songbookManager.show()` + binding del clic. |
+| `js/manager.js` | `buildResources()` con canciones visibles; `createResourceEditor()`/`collectResources()` con `cfg` de canción; `loadSongbookSettings()`/`bindSongbookSettings()` para el checkbox. |
+| `js/settings.js` | `DEFAULTS.songbook_enabled = '1'`. |
+| `css/manager.css` | Estilos del editor, media y secciones. |
 
 ### App principal
 
 | Fichero | Cambio |
 |---|---|
-| `index.html` | Sección fija `#songbookSection`, script. |
-| `js/songbook.js` | Lista, workspace, chart, secciones, evaluación y apertura desde recursos. |
-| `js/songPlayer.js` (opcional) | Adapter local; puede ir dentro de `songbook.js`. |
-| `js/main.js` | Cargar/ocultar la sección según `songbook_enabled`, inicializar. |
-| `js/practiceAssistant.js` | Aplicar recursos `kind='song'`. |
-| `js/players.js` | API de seek/loop local y, si se decide, adapter de YouTube (no en esta versión). |
+| `index.html` | Sección fija `#songbookSection` dentro de `.layout-left`, después de `#fretboardSection`; script nuevo. |
+| `js/songbook.js` | Lista, workspace, chart, secciones, evaluación y apertura desde recursos (`GPH.songbook`). |
+| `js/songPlayer.js` (opcional) | Adapter sobre el `<audio>`/barra existentes; puede vivir dentro de `songbook.js`. |
+| `js/main.js` | `loadSongbookPref()` + llamada en `initApp()` y en el `BroadcastChannel('gph')`. |
+| `js/practiceAssistant.js` | `applyExerciseResource()`: caso `kind === 'song'` (study/backing); getter `activeSessionId()` para la evaluación. |
+| `js/players.js` | Exponer el adapter (load/seek/loop A-B) sobre el reproductor que ya existe; YouTube sigue en preview. |
 | `css/styles.css` o `css/songbook.css` | Estilos del workspace. |
 
 ### Documentación
 
 | Fichero | Cambio |
 |---|---|
-| `docs/SONGBOOK_PLAN.md` | Este documento. |
+| `docs/pending-SONGBOOK_PLAN.md` | Este documento. Al implementar, renombrar a `docs/implemented-SONGBOOK_PLAN.md` (convención del repo). |
 
 ---
 
@@ -1361,8 +1516,8 @@ Songbook section → card
 Song workspace → click Section
   → load primary backing if needed
   → seek(start)
+  → play (autoplay)
   → scroll chart
-  → [optional] play
   → [A-B] set loop range
 ```
 
@@ -1423,7 +1578,7 @@ Manager → Songbook → Hide
 - [ ] Devolver `last_practiced_on` y `practice_count`.
 - [ ] Filtrar hidden por defecto.
 - [ ] Rechazar recursos a canciones ocultas al crear/editar un ejercicio.
-- [ ] Mantener compatibilidad con `resources_json` antiguos.
+- [ ] Mantener compatibles los recursos existentes (audio/youtube/metronome/drums/fretboard/theory) y el round-trip de su `cfg`.
 
 ### 18.2 Manager
 
@@ -1436,7 +1591,7 @@ Manager → Songbook → Hide
 - [ ] Media local/YouTube/externa.
 - [ ] Elegir primary.
 - [ ] Secciones con tiempos y solapes.
-- [ ] Chart preview con acordes encima.
+- [ ] Chart preview con acordes encima y bloque «Whole song» en Lyrics.
 - [ ] FreqBlog.
 - [ ] Logs.
 - [ ] Dirty state y guardado.
@@ -1476,8 +1631,11 @@ Manager → Songbook → Hide
 - Cambio **aditivo**: solo se crean tablas e índices nuevos.
 - No se renombra ni se modifica la tabla `songs` existente.
 - `init_db()` debe crear las tablas de forma idempotente (`IF NOT EXISTS`).
-- Confirmar que las conexiones SQLite usan `PRAGMA foreign_keys=ON` para que
-  los `ON DELETE CASCADE` funcionen.
+- `PRAGMA foreign_keys=ON` ya está: `db.py::db_connect()` lo ejecuta en cada
+  conexión, así que los `ON DELETE CASCADE` funcionan sin tocar nada.
+- Añadir `songbook_enabled: '1'` a `DEFAULTS` de `js/settings.js`, su checkbox
+  `songbookEnabled` en `#viewAbout` y `loadSongbookPref()` en `main.js`
+  (también al recibir el mensaje de `BroadcastChannel('gph')`).
 - Hacer una copia de `practice.db` antes de la primera prueba de migración.
 - Probar con `python server.py 8010 --sandbox` y borrar el sandbox al terminar.
 - No hace falta seed: las listas pueden estar vacías.
@@ -1500,7 +1658,7 @@ Manager → Songbook → Hide
 - `difficulty`: 0–5.
 - `start_seconds` / `end_seconds`: 0–86400; `end > start`.
 - `feel_score` / `difficulty_score`: 0–5.
-- `sections_json`: lista de IDs o snapshots, máximo razonable 50.
+- `sections_json`: lista de snapshots `{id, name}`, máximo razonable 50.
 - `media` y `sections`: máximo 100 por canción.
 - Todas las URLs y rutas locales se sanean antes de guardar.
 - Las rutas locales se validan con la allow-list existente (`/api/media`).
@@ -1557,7 +1715,8 @@ Manager → Songbook → Hide
 
 ### Fase 6 — Recursos de ejercicio
 
-- extensión de `_clean_resources`;
+- recurso `song` en el editor (picker + `cfg` study/backing) y validación de
+  existencia/estado;
 - canciones en `buildResources`;
 - modo study/backing;
 - `applyExerciseResource`;
@@ -1580,7 +1739,7 @@ Manager → Songbook → Hide
 | Riesgo | Impacto | Mitigación |
 |---|---|---|
 | Colisión con `songs` | Alto | `songbook_songs` |
-| `resources_json` pierde campos | Alto | Ampliar sanitización y tests de round-trip |
+| `collectResources` pierde el `cfg` de la canción | Alto | Emitir `cfg` en `collectResources` y test de round-trip |
 | Widgets singleton | Medio-alto | Reutilizar, no duplicar |
 | YouTube sin API | Medio | Preview only; no prometer seek/A-B |
 | A-B local y loop nativo | Medio | Una sola autoridad de loop en el adapter |
@@ -1680,3 +1839,35 @@ Al terminar, el guitarrista debe poder:
    - abrir el workspace para estudio;
    - o abrir solo el backing.
 10. Activar/desactivar la sección Songbook desde Settings.
+
+---
+
+## 24. Decisiones de la revisión 2026-11-26 (todas cerradas)
+
+Decisiones que el documento no cerraba; cerradas en esta revisión:
+
+1. **Presentación del workspace** (§8.4): **resuelta el 2026-11-26** — opción
+   (a): la lista se sustituye por el workspace dentro de la sección fija y se
+   vuelve con «Back to Songbook». Sin overlay ni columna doble.
+2. **Chart global en modo `lyrics`** (§9.3): **resuelta el 2026-11-26 — opción
+   (ii)**. El chart global (`songbook_songs.chart_text`) se muestra como bloque
+   **«Whole song»** encima de los bloques de sección; si está vacío no se pinta
+   nada. En `free` sigue siendo el único chart. (Descartadas: usarlo solo como
+   respaldo cuando no hay secciones, e ignorarlo en `lyrics`.)
+3. **Estadísticas y scrobbling de los backings** (§2.5 y §10): **resuelta el
+   2026-11-26** — se mantiene **siempre**, con las condiciones actuales: el play
+   pasa por el reproductor normal (`media_plays`) y por el scrobbler, sin
+   exclusiones para el Songbook.
+4. **Clic en sección** (§10.2): **resuelta el 2026-11-26** — seek **con
+   autoplay**; si no había backing cargado, se carga el primary antes del seek.
+5. **Micro-decisiones de implementación** (cerradas el 2026-11-26):
+   - borrar el primary → se promociona el primero por `position`; si no queda
+     ninguno, la canción se queda sin primary y la UI avisa (no bloquea guardar)
+     (§3.3);
+   - timeline sin `duration_seconds` → solo la lista de secciones; con solapes se
+     usan lanes (§11.1);
+   - `session_id` de la evaluación → getter
+     `GPH.practiceAssistant.activeSessionId()` (§14.4);
+   - etiquetas de estado: Learning / Polishing / Ready (§3.1);
+   - colores de sección: hex fijos por `kind` (§11.3);
+   - `songbook_media.meta_json`: vacío por defecto, solo apoyos (§4.2).
