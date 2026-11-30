@@ -20,6 +20,7 @@
     let dirty = false;
     let resources = [];
     let finishResources = [];
+    let songbookSongs = [];
     let finishPicker = null;
     let activeResourcePicker = null;
 
@@ -669,9 +670,33 @@
         return base + ' \u00b7 ' + text('ex-th-root') + ' ' + text('ex-th-quality');
     }
 
+    // Songbook resources: one entry per visible song, the same kind the API
+    // stores ('song' + url 'songbook:<id>'). Hidden songs never reach the
+    // picker; a resource that already points at one keeps its row instead.
+    function buildSongbookResources(songs) {
+        return (songs || []).map(function (song) {
+            return {
+                kind: 'song',
+                url: 'songbook:' + song.id,
+                label: 'Song: ' + (song.title || 'Untitled') +
+                    (song.artist ? ' \u2014 ' + song.artist : ''),
+                songId: song.id
+            };
+        });
+    }
+
+    function songIdOf(cfg, url) {
+        let id = cfg && cfg.song_id;
+        if (id == null) {
+            const match = /^songbook:(\d+)$/.exec(String(url || ''));
+            id = match ? match[1] : null;
+        }
+        return id == null ? null : Number(id);
+    }
+
     // Resource pickers: fixed widgets first, then the Theory subsections, then
-    // every item of the dynamic sections.
-    function buildResources(sections) {
+    // every item of the dynamic sections, and the songbook at the end.
+    function buildResources(sections, songs) {
         const out = [
             { kind: 'metronome', url: '', label: 'Metronome' },
             { kind: 'drums', url: '', label: 'Drum Machine' },
@@ -696,6 +721,7 @@
                 }
             });
         });
+        buildSongbookResources(songs).forEach(function (item) { out.push(item); });
         return out;
     }
 
@@ -780,6 +806,18 @@
                     : (res.kind === r.kind && (isFixed || r.url === res.url));
                 if (match) selVal = String(i);
             });
+            // A song that is hidden or gone is not in the picker: keep its
+            // reference on the row, marked, so saving never drops it silently.
+            let songMissing = false;
+            if (res && res.kind === 'song' && selVal === '' && res.url) {
+                resources.push({
+                    kind: 'song', url: res.url,
+                    label: (res.label || 'Song') + ' \u2014 unavailable',
+                    songId: songIdOf(res.cfg, res.url), missing: true
+                });
+                selVal = String(resources.length - 1);
+                songMissing = true;
+            }
             const picker = createResourcePicker(resources, selVal);
             const sel = picker.select;
 
@@ -903,6 +941,31 @@
             const thBox = document.createElement('div');
             thBox.className = 'ex-theory';
 
+            // Song resources carry their mode (open the workspace or just the
+            // backing). The media is left out on purpose: the app resolves the
+            // current primary, so several exercises share the same row.
+            const songBox = document.createElement('div');
+            songBox.className = 'ex-res-cfgbox';
+            const modeSel = makeSel('Song resource mode');
+            modeSel.className = 'ex-res-cfg-sel ex-res-song-mode';
+            [['study', 'mode: study'], ['backing', 'mode: backing']].forEach(function (pair) {
+                const opt = document.createElement('option');
+                opt.value = pair[0];
+                opt.textContent = pair[1];
+                modeSel.appendChild(opt);
+            });
+            modeSel.value = (line._resCfg.mode === 'backing') ? 'backing' : 'study';
+            // The wrapper (.ex-res-cfgbox) is display:contents, so hiding it is
+            // what keeps the selector out of the row until a song is chosen.
+            songBox.style.display = 'none';
+            songBox.appendChild(modeSel);
+            if (songMissing) {
+                const warn = document.createElement('span');
+                warn.className = 'ex-res-warn';
+                warn.textContent = 'Song hidden or deleted';
+                songBox.appendChild(warn);
+            }
+
             function sync() {
                 const r = sel.value !== '' ? resources[Number(sel.value)] : null;
                 const kind = r ? r.kind : '';
@@ -914,6 +977,14 @@
                 thBox.style.display = isTheory ? '' : 'none';
                 if (isTheory && thBox.dataset.view !== r.view) {
                     buildTheoryControls(thBox, r.view, (res && res.kind === 'theory') ? p : {});
+                }
+                const isSong = !!(r && r.kind === 'song');
+                songBox.style.display = isSong ? '' : 'none';
+                if (isSong && songBox.dataset.kind !== 'song') {
+                    modeSel.value = (line._resCfg.mode === 'backing') ? 'backing' : 'study';
+                    songBox.dataset.kind = 'song';
+                } else if (!isSong) {
+                    songBox.dataset.kind = '';
                 }
                 refreshAdd();
             }
@@ -937,6 +1008,7 @@
             line.appendChild(picker.root);
             line.appendChild(cfgBox);
             line.appendChild(thBox);
+            line.appendChild(songBox);
             line.appendChild(del);
             resList.appendChild(line);
             sync();
@@ -1001,6 +1073,13 @@
                     item.bpm = bpm;
                     // signature / pattern / preset / grid / swing ("auto" = not forced)
                     item.cfg = readLineCfg(line);
+                }
+                if (r.kind === 'song') {
+                    const mode = line.querySelector('.ex-res-song-mode');
+                    item.cfg = {
+                        song_id: r.songId != null ? r.songId : songIdOf(null, r.url),
+                        mode: (mode && mode.value === 'backing') ? 'backing' : 'study'
+                    };
                 }
                 out.push(item);
             });
@@ -1619,6 +1698,19 @@
         });
     }
 
+    // Rebuilds the resource catalog after the songbook changed (songs only: the
+    // sections and the finish list keep their own refresh).
+    function refreshSongResources() {
+        Promise.all([
+            api('GET', '/api/sections').catch(function () { return []; }),
+            api('GET', '/api/songbook/songs').catch(function () { return { songs: [] }; })
+        ]).then(function (res) {
+            songbookSongs = (res[1] && res[1].songs) || [];
+            resources = buildResources(res[0] || [], songbookSongs);
+            document.dispatchEvent(new CustomEvent('resources:ready'));
+        }).catch(function () { /* noop */ });
+    }
+
     function init() {
         bindDebugSetting();
         bindExports();
@@ -1668,10 +1760,20 @@
         document.addEventListener('paths:changed', function () {
             if (current && !dirty) renderEditor();
         });
+        // A song was added, edited or hidden in the Songbook tab: the resource
+        // picker of the exercise editor has to offer it without a reload.
+        document.addEventListener('songbook:changed', function () { refreshSongResources(); });
         GPH.mgr.loadMeta()
-            .then(function () { return api('GET', '/api/sections'); })
-            .then(function (secs) {
-                resources = buildResources(secs);
+            .then(function () {
+                return Promise.all([
+                    api('GET', '/api/sections'),
+                    api('GET', '/api/songbook/songs').catch(function () { return { songs: [] }; })
+                ]);
+            })
+            .then(function (res) {
+                const secs = res[0] || [];
+                songbookSongs = (res[1] && res[1].songs) || [];
+                resources = buildResources(secs, songbookSongs);
                 finishResources = buildFinishResources(secs);
                 populateFinishSelect();
                 // The exercise editor builds its resource picker from this list.

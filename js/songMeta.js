@@ -297,7 +297,7 @@
             root: root,
             focus: function () { query.focus(); query.select(); },
             setQuery: function (text) {
-                if (text) query.value = text;
+                query.value = text || '';
             },
             search: run
         };

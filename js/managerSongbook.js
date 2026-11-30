@@ -322,8 +322,13 @@
     }
 
     function mountFreqblog() {
-        if (fbPanel || !$('sbFreqblog') || !GPH.songMeta) return;
+        if (!$('sbFreqblog') || !GPH.songMeta) return;
+        if (fbPanel) {
+            fbPanel.setQuery(fbQuery());
+            return;
+        }
         fbPanel = GPH.songMeta.panel({
+            query: fbQuery(),
             onApply: applyMeta,
             onNeedKey: function () {
                 toast('Set the FreqBlog API key in Settings', true);
@@ -332,6 +337,12 @@
             }
         });
         $('sbFreqblog').appendChild(fbPanel.root);
+    }
+
+    // Song and artist, the query the plan documents for FreqBlog.
+    function fbQuery() {
+        if (!current) return '';
+        return [current.song.title, current.song.artist].filter(Boolean).join(' - ');
     }
 
     // Fills the editor (never the stored song: the user still presses Save).
@@ -1059,6 +1070,7 @@
             renderEditor();
             setDirty(false);
             await refreshList();
+            document.dispatchEvent(new CustomEvent('songbook:changed'));
             toast('Song saved');
         } catch (e) {
             toast('Error: ' + e.message, true);
@@ -1074,6 +1086,7 @@
             current.song.hidden = hidden;
             renderHead();
             await refreshList();
+            document.dispatchEvent(new CustomEvent('songbook:changed'));
             toast(hidden ? 'Song hidden' : 'Song visible again');
         } catch (e) {
             toast('Error: ' + e.message, true);
@@ -1097,6 +1110,7 @@
             selectedId = null;
             showEditor(false);
             await refreshList();
+            document.dispatchEvent(new CustomEvent('songbook:changed'));
             toast('Song deleted');
         } catch (e) {
             toast('Error: ' + e.message, true);

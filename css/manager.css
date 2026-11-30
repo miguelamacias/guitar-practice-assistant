@@ -1071,3 +1071,6 @@ body.catalog-view .catalog-editor-panel {
 .fb-bpm { border-color: rgba(233, 30, 99, 0.45); color: #fff; }
 .fb-note { font-size: 0.72rem; color: var(--muted, #8a8a8a); }
 .fb-note.is-warn { color: #ffb74d; }
+
+/* Song resource of an exercise: mode selector plus the unavailable warning */
+.ex-res-warn { flex: 0 0 auto; color: #ffb74d; font-size: 0.74rem; }

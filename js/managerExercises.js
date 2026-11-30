@@ -621,7 +621,7 @@
         // The resource picker list arrives with the sections; rebuild the editor
         // only if nothing has been edited yet, never on top of user changes.
         document.addEventListener('resources:ready', function () {
-            if (current && !dirty) renderResources();
+            if (current && !catalogDirty()) renderResources();
         });
         loadAreas();
     }

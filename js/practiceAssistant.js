@@ -2468,11 +2468,119 @@
         resourceAudioActive = false;
     }
 
+    // Songbook resource: kind 'song' with cfg { song_id, mode }. `study` opens
+    // the song inside the Songbook section; `backing` only loads its backing
+    // (the pinned media, or the current primary).
+    function songResourceId(res) {
+        const cfg = (res && res.cfg) || {};
+        let id = cfg.song_id;
+        if (id == null) {
+            const match = /^songbook:(\d+)$/.exec(String((res && res.url) || ''));
+            id = match ? match[1] : null;
+        }
+        return id == null ? null : Number(id);
+    }
+
+    function songBackingMedia(detail, mediaId) {
+        const list = ((detail && detail.media) || []).filter(function (m) { return !!m.url; });
+        if (mediaId != null) {
+            const pinned = list.filter(function (m) { return m.id === Number(mediaId); })[0];
+            if (pinned) return pinned;
+        }
+        const primary = list.filter(function (m) {
+            return m.role === 'backing' && m.is_primary;
+        })[0];
+        return primary || list.filter(function (m) { return m.role === 'backing'; })[0] || null;
+    }
+
+    function songNotice(text) {
+        if (GPH.songbook && GPH.songbook.notice) GPH.songbook.notice(text);
+    }
+
+    // Reveals the fixed section (and unfolds it) before showing its message.
+    function revealSongbook() {
+        const sec = document.getElementById('songbookSection');
+        if (!sec) return null;
+        sec.style.display = '';
+        const head = sec.querySelector('h2');
+        if (head && head.classList.contains('collapsed')) {
+            head.classList.remove('collapsed');
+            if (GPH.sections && GPH.sections.saveCollapsed) GPH.sections.saveCollapsed(head);
+            const body = head.nextElementSibling;
+            if (body) body.classList.remove('collapsed');
+        }
+        if (GPH.songbook && GPH.songbook.init) GPH.songbook.init();
+        return sec;
+    }
+
+    // A song may be hidden or deleted after the exercise saved it: warn, never
+    // fail silently, and never open it.
+    function applySongResource(res, ex, audioState) {
+        const songId = songResourceId(res);
+        if (!songId) return;
+        const cfg = res.cfg || {};
+        const mode = cfg.mode === 'backing' ? 'backing' : 'study';
+        fetch('/api/songbook/songs/' + songId, { cache: 'no-store' })
+            .then(function (response) {
+                if (!response.ok) throw new Error('not_found');
+                return response.json();
+            })
+            .then(function (detail) {
+                if (!detail || !detail.song) throw new Error('not_found');
+                if (detail.song.hidden) {
+                    revealSongbook();
+                    songNotice('Song hidden');
+                    return;
+                }
+                if (mode === 'study') {
+                    const sec = revealSongbook();
+                    if (GPH.songbook && GPH.songbook.open) {
+                        GPH.songbook.open(songId).then(function (ok) {
+                            if (ok && sec && GPH.ui && GPH.ui.revealInPage) {
+                                GPH.ui.revealInPage(sec);
+                            }
+                        });
+                    }
+                    return;
+                }
+                const media = songBackingMedia(detail, cfg.media_id);
+                if (!media) {
+                    revealSongbook();
+                    songNotice('This song has no backing track');
+                    return;
+                }
+                if (cfg.media_id != null && media.id !== Number(cfg.media_id)) {
+                    songNotice('That backing is gone: loading the primary one');
+                }
+                if (media.kind === 'youtube') {
+                    if (audioState.used) return;
+                    const id = (GPH.players && GPH.players.getYouTubeId)
+                        ? GPH.players.getYouTubeId(media.url) : null;
+                    if (!id) return;
+                    audioState.used = true;
+                    GPH.players.openYouTube(id, media.label || detail.song.title, media.url);
+                    markToolUsed('youtube');
+                    return;
+                }
+                if (audioState.used) return;
+                audioState.used = true;
+                if (GPH.players && GPH.players.playAudio) {
+                    resourceAudioActive = true;
+                    GPH.players.playAudio(media.url, media.label || detail.song.title);
+                    markToolUsed('audio');
+                }
+            })
+            .catch(function () {
+                revealSongbook();
+                songNotice('Song not available');
+            });
+    }
+
     function applyExerciseResource(ex) {
         if (!ex) return;
         const list = resourcesOf(ex);
         if (!list.length) return;
-        let audioUsed = false;                 // only one backing track at a time
+        const audioState = { used: false };      // only one backing track at a time
 
         list.forEach(function (res) {
             const kind = res.kind;
@@ -2480,8 +2588,8 @@
             const bpm = res.bpm || 0;
 
             if (kind === 'audio') {
-                if (audioUsed || !url) return;
-                audioUsed = true;
+                if (audioState.used || !url) return;
+                audioState.used = true;
                 if (GPH.players && GPH.players.playAudio) {
                     // The resource label is the track (section, tag and title);
                     // the slot name only describes the exercise. `label_short`
@@ -2492,8 +2600,8 @@
                     markToolUsed('audio');
                 }
             } else if (kind === 'youtube') {
-                if (audioUsed || !url) return;
-                audioUsed = true;
+                if (audioState.used || !url) return;
+                audioState.used = true;
                 if (GPH.players && GPH.players.getYouTubeId) {
                     const id = GPH.players.getYouTubeId(url);
                     if (id) {
@@ -2527,6 +2635,8 @@
                 if (GPH.fretboard && GPH.fretboard.startAuto) GPH.fretboard.startAuto();
             } else if (kind === 'theory') {
                 applyTheoryResource(url);
+            } else if (kind === 'song') {
+                applySongResource(res, ex, audioState);
             }
         });
     }

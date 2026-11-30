@@ -470,13 +470,19 @@
     function ensureFreqblogPanel() {
         if (fbPanel || !GPH.songMeta) return fbPanel;
         fbPanel = GPH.songMeta.panel({
-            query: [song.song.title, song.song.artist].filter(Boolean).join(' '),
+            query: freqblogQuery(),
             onApply: applyMeta,
             onNeedKey: function () {
                 if (GPH.openManager) GPH.openManager('about');
             }
         });
         return fbPanel;
+    }
+
+    // What the panel searches for: the song and the artist, the way the plan
+    // documents the FreqBlog query.
+    function freqblogQuery() {
+        return [song.song.title, song.song.artist].filter(Boolean).join(' - ');
     }
 
     function freqblogBlock() {
@@ -1146,6 +1152,9 @@
         load: load,
         open: open,
         close: close,
+        // Inline message of the section, used by the assistant for resources
+        // that cannot be opened (hidden song, no backing track...).
+        notice: function (text) { say(text); },
         reload: function () { return load(); }
     };
 })(window.GPH = window.GPH || {});
