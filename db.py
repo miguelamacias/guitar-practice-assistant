@@ -359,6 +359,91 @@ CREATE INDEX IF NOT EXISTS idx_sessions_kind ON routine_sessions(kind);
 CREATE INDEX IF NOT EXISTS idx_session_items_session ON routine_session_items(session_id);
 CREATE INDEX IF NOT EXISTS idx_session_items_name ON routine_session_items(name);
 CREATE INDEX IF NOT EXISTS idx_catalog_exercises_name ON catalog_exercises(name);
+-- Songbook: songs worked on as material (not the local `songs` index above).
+CREATE TABLE IF NOT EXISTS songbook_songs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL DEFAULT '',
+    artist TEXT NOT NULL DEFAULT '',
+    duration_seconds INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'learning'
+        CHECK (status IN ('learning', 'polishing', 'performance_ready')),
+    hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
+    bpm INTEGER NOT NULL DEFAULT 0,
+    bpm_exact REAL,
+    bpm_alt INTEGER,
+    bpm_target INTEGER NOT NULL DEFAULT 0,
+    bpm_current INTEGER NOT NULL DEFAULT 0,
+    key_concert TEXT NOT NULL DEFAULT '',
+    key_shapes TEXT NOT NULL DEFAULT '',
+    capo INTEGER NOT NULL DEFAULT 0,
+    tuning TEXT NOT NULL DEFAULT 'Standard',
+    time_signature TEXT NOT NULL DEFAULT '4/4',
+    difficulty INTEGER NOT NULL DEFAULT 0,
+    notes TEXT NOT NULL DEFAULT '',
+    chart_mode TEXT NOT NULL DEFAULT 'lyrics'
+        CHECK (chart_mode IN ('lyrics', 'free')),
+    chart_text TEXT NOT NULL DEFAULT '',
+    metronome_cfg_json TEXT NOT NULL DEFAULT '',
+    drums_cfg_json TEXT NOT NULL DEFAULT '',
+    metadata_source TEXT NOT NULL DEFAULT '',
+    metadata_confidence REAL,
+    created_at TEXT DEFAULT (datetime('now')),
+    updated_at TEXT DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS songbook_media (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    song_id INTEGER NOT NULL REFERENCES songbook_songs(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL DEFAULT 'audio'
+        CHECK (kind IN ('audio', 'youtube', 'external', 'file')),
+    role TEXT NOT NULL DEFAULT 'backing'
+        CHECK (role IN ('backing', 'reference', 'chart', 'other')),
+    url TEXT NOT NULL DEFAULT '',
+    label TEXT NOT NULL DEFAULT '',
+    duration_seconds INTEGER NOT NULL DEFAULT 0,
+    is_primary INTEGER NOT NULL DEFAULT 0 CHECK (is_primary IN (0, 1)),
+    position INTEGER NOT NULL DEFAULT 0,
+    meta_json TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_songbook_media_song
+    ON songbook_media(song_id, position, id);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_songbook_media_primary
+    ON songbook_media(song_id)
+    WHERE role = 'backing' AND is_primary = 1;
+CREATE TABLE IF NOT EXISTS songbook_sections (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    song_id INTEGER NOT NULL REFERENCES songbook_songs(id) ON DELETE CASCADE,
+    name TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT 'custom'
+        CHECK (kind IN ('intro', 'verse', 'chorus', 'solo',
+                        'bridge', 'outro', 'custom')),
+    position INTEGER NOT NULL DEFAULT 0,
+    start_seconds REAL,
+    end_seconds REAL,
+    color TEXT NOT NULL DEFAULT '',
+    chart_text TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    CHECK (start_seconds IS NULL OR start_seconds >= 0),
+    CHECK (end_seconds IS NULL OR end_seconds > start_seconds)
+);
+CREATE INDEX IF NOT EXISTS idx_songbook_sections_song
+    ON songbook_sections(song_id, position, id);
+CREATE TABLE IF NOT EXISTS songbook_practice_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    song_id INTEGER NOT NULL REFERENCES songbook_songs(id) ON DELETE CASCADE,
+    practiced_on TEXT NOT NULL,
+    bpm_achieved INTEGER NOT NULL DEFAULT 0,
+    feel_score INTEGER NOT NULL DEFAULT 0 CHECK (feel_score BETWEEN 0 AND 5),
+    difficulty_score INTEGER NOT NULL DEFAULT 0
+        CHECK (difficulty_score BETWEEN 0 AND 5),
+    sections_json TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    session_id INTEGER,
+    created_at TEXT DEFAULT (datetime('now')),
+    updated_at TEXT DEFAULT (datetime('now')),
+    UNIQUE(song_id, practiced_on)
+);
+CREATE INDEX IF NOT EXISTS idx_songbook_logs_song_date
+    ON songbook_practice_logs(song_id, practiced_on DESC);
 """
 
 
@@ -675,6 +760,19 @@ def _resource_labels(conn):
     The live section data wins, so already saved resources get the full title.
     """
     full, short = {}, {}
+    # Songbook songs own the `songbook:<id>` identity of their resources. They
+    # never collide with section URLs, and a hidden song still resolves: the
+    # resource shows its saved label instead of an empty line.
+    try:
+        for r in conn.execute('SELECT id, title, artist FROM songbook_songs').fetchall():
+            text = (r['title'] or '').strip() or SONGBOOK_DEFAULT_TEXT
+            artist = (r['artist'] or '').strip()
+            if artist:
+                text += ' \u2014 ' + artist
+            full['songbook:%d' % r['id']] = text
+            short['songbook:%d' % r['id']] = text
+    except Exception:  # noqa: BLE001
+        pass
     try:
         rows = conn.execute(
             'SELECT s.title AS sec_title, i.kind, i.label, i.tag, i.url '
@@ -1779,8 +1877,15 @@ def set_exercise_resources(conn, cid, resources):
     Rows are shared: an identical resource (same kind, url, bpm, label and
     settings) already in the table is reused, so two exercises pointing at the
     same backing track do not duplicate it.
+
+    Song resources are canonicalised (`songbook:<id>` + clean `cfg`) and
+    refused when they point at a missing song, a hidden one that is not already
+    referenced, or a media of another song. Nothing is written on error.
     """
-    clean = _clean_resources(resources)
+    clean = _canonical_song_resources(conn, _clean_resources(resources))
+    err = validate_song_resources(conn, cid, clean)
+    if err:
+        return {'error': err}
     conn.execute('DELETE FROM catalog_exercise_resources WHERE catalog_exercise_id=?', (cid,))
     for pos, res in enumerate(clean):
         cfg_text = _cfg_text(res.get('cfg'))
@@ -1958,6 +2063,10 @@ def create_catalog_exercise(conn, data):
     fields, err = _catalog_fields(conn, data)
     if err:
         return {'error': err}
+    if 'resources' in data:
+        err = validate_song_resources(conn, None, data.get('resources'))
+        if err:
+            return {'error': err}
     cur = conn.execute('INSERT INTO catalog_exercises(name, description, archived,'
                        ' area_id) VALUES(?, ?, ?, ?)',
                        (fields['name'], fields['description'],
@@ -1983,6 +2092,10 @@ def update_catalog_exercise(conn, cid, data):
     fields, err = _catalog_fields(conn, merged)
     if err:
         return {'error': err}
+    if 'resources' in data:
+        err = validate_song_resources(conn, cid, data.get('resources'))
+        if err:
+            return {'error': err}
     sets = ['name=?', 'description=?', "updated_at=datetime('now')"]
     args = [fields['name'], fields['description']]
     if 'archived' in fields:
@@ -3561,3 +3674,774 @@ def get_settings_prefix(conn, prefix):
         out[r['key']] = r['value']
     return out
 
+
+# ------------------------- Songbook (songs, media, sections, logs) --------
+#
+# A song is its own unit of work: metadata, media (with one primary backing),
+# timed sections, a chord chart, tool settings and one practice log per day.
+# Nothing here is shared with `songs`/`song_folders`, which index local files.
+# See docs/pending-SONGBOOK_PLAN.md.
+
+SONGBOOK_STATUSES = ('learning', 'polishing', 'performance_ready')
+SONGBOOK_CHART_MODES = ('lyrics', 'free')
+SONGBOOK_MEDIA_KINDS = ('audio', 'youtube', 'external', 'file')
+SONGBOOK_MEDIA_ROLES = ('backing', 'reference', 'chart', 'other')
+SONGBOOK_SECTION_KINDS = ('intro', 'verse', 'chorus', 'solo', 'bridge', 'outro', 'custom')
+SONGBOOK_SECTION_COLORS = {
+    'intro': '#4fc3f7', 'verse': '#7bd88f', 'chorus': '#ff8040', 'solo': '#ffb74d',
+    'bridge': '#ba68c8', 'outro': '#9a9a9a', 'custom': '#607d8b',
+}
+SONGBOOK_MAX_MEDIA = 100
+SONGBOOK_MAX_SECTIONS = 100
+SONGBOOK_MAX_LOG_SECTIONS = 50
+SONGBOOK_MAX_SECONDS = 86400          # a section longer than a day is a typo
+SONGBOOK_MAX_BPM = 400                # the metronome itself still caps at 240
+SONGBOOK_MAX_CHART = 50000
+SONGBOOK_DEFAULT_TEXT = 'Untitled'    # a section without a name is still a block
+
+# Columns of a song, in the order `create_songbook_song` writes them.
+SONGBOOK_SONG_COLUMNS = (
+    'title', 'artist', 'duration_seconds', 'status', 'hidden', 'bpm', 'bpm_exact',
+    'bpm_alt', 'bpm_target', 'key_concert', 'key_shapes', 'capo', 'tuning',
+    'time_signature', 'difficulty', 'notes', 'chart_mode', 'chart_text',
+    'metronome_cfg_json', 'drums_cfg_json', 'metadata_source', 'metadata_confidence',
+)
+
+_SB_HEX_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
+_SB_DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+
+
+def _json_dict(text):
+    """JSON object stored in a TEXT column -> dict (never raises)."""
+    if not text:
+        return {}
+    try:
+        value = json.loads(text)
+    except (TypeError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _json_list(text):
+    """JSON array stored in a TEXT column -> list (never raises)."""
+    if not text:
+        return []
+    try:
+        value = json.loads(text)
+    except (TypeError, ValueError):
+        return []
+    return value if isinstance(value, list) else []
+
+
+def _sb_bounded_int(value, low, high):
+    """(value, ok): an integer inside the range; (0, False) when invalid."""
+    try:
+        number = int(round(float(value)))
+    except (TypeError, ValueError):
+        return 0, False
+    if number < low or number > high:
+        return 0, False
+    return number, True
+
+
+def _sb_optional_int(value, low, high):
+    """(value, ok): a nullable integer inside the range."""
+    if value is None or value == '':
+        return None, True
+    number, ok = _sb_bounded_int(value, low, high)
+    return (number, True) if ok else (None, False)
+
+
+def _sb_optional_float(value, low, high):
+    """(value, ok): a nullable float inside the range."""
+    if value is None or value == '':
+        return None, True
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None, False
+    if number < low or number > high:
+        return None, False
+    return number, True
+
+
+def _sb_seconds(value):
+    """(seconds, ok) for a nullable section boundary."""
+    if value is None or value == '':
+        return None, True
+    try:
+        number = round(float(value), 3)
+    except (TypeError, ValueError):
+        return None, False
+    if number < 0 or number > SONGBOOK_MAX_SECONDS:
+        return None, False
+    return number, True
+
+
+def _sb_widget_cfg(value):
+    """Widget settings of the song, stored like a resource `cfg`."""
+    if isinstance(value, str):
+        value = _json_dict(value) or None
+    return _cfg_text(value)
+
+
+def _sb_song_fields(data):
+    """Validated `songbook_songs` columns from a write payload -> (fields, error).
+
+    Only the keys present in the payload come back, so a partial update never
+    touches the rest. `bpm_current` is not accepted: it is derived from the
+    practice logs (`bpm_achieved`).
+    """
+    if not isinstance(data, dict):
+        return None, 'invalid_payload'
+    out = {}
+
+    if 'title' in data:
+        title = str(data.get('title') or '').strip()
+        if not title or len(title) > 200:
+            return None, 'invalid_title'
+        out['title'] = title
+    for key, limit in (('artist', 200), ('tuning', 40), ('key_concert', 12),
+                       ('key_shapes', 12), ('time_signature', 12),
+                       ('metadata_source', 40)):
+        if key in data:
+            value = str(data.get(key) or '').strip()
+            if len(value) > limit:
+                return None, 'invalid_' + key
+            out[key] = value
+    if 'notes' in data:
+        notes = str(data.get('notes') or '')
+        if len(notes) > 5000:
+            return None, 'invalid_notes'
+        out['notes'] = notes
+    if 'chart_text' in data:
+        chart = str(data.get('chart_text') or '')
+        if len(chart) > SONGBOOK_MAX_CHART:
+            return None, 'invalid_chart_text'
+        out['chart_text'] = chart
+    for key, low, high in (('duration_seconds', 0, SONGBOOK_MAX_SECONDS),
+                           ('bpm', 0, SONGBOOK_MAX_BPM),
+                           ('bpm_target', 0, SONGBOOK_MAX_BPM),
+                           ('capo', 0, 12), ('difficulty', 0, 5)):
+        if key in data:
+            number, ok = _sb_bounded_int(data.get(key), low, high)
+            if not ok:
+                return None, 'invalid_' + key
+            out[key] = number
+    for key, low, high, nullable in (('bpm_alt', 1, SONGBOOK_MAX_BPM, True),
+                                     ('bpm_exact', 0, SONGBOOK_MAX_BPM, True)):
+        if key in data:
+            parser = _sb_optional_int if key == 'bpm_alt' else _sb_optional_float
+            number, ok = parser(data.get(key), low, high)
+            if not ok:
+                return None, 'invalid_' + key
+            out[key] = number
+    if 'metadata_confidence' in data:
+        number, ok = _sb_optional_float(data.get('metadata_confidence'), 0, 1)
+        if not ok:
+            return None, 'invalid_metadata_confidence'
+        out['metadata_confidence'] = number
+    if 'status' in data:
+        status = str(data.get('status') or '').strip()
+        if status not in SONGBOOK_STATUSES:
+            return None, 'invalid_status'
+        out['status'] = status
+    if 'hidden' in data:
+        out['hidden'] = 1 if data.get('hidden') else 0
+    if 'chart_mode' in data:
+        chart_mode = str(data.get('chart_mode') or '').strip()
+        if chart_mode not in SONGBOOK_CHART_MODES:
+            return None, 'invalid_chart_mode'
+        out['chart_mode'] = chart_mode
+    for key, column in (('metronome_cfg', 'metronome_cfg_json'),
+                        ('drums_cfg', 'drums_cfg_json')):
+        if key in data:
+            out[column] = _sb_widget_cfg(data.get(key))
+    return out, None
+
+
+def _sb_media_items(data):
+    """Validated media list of a write payload -> (items, error).
+
+    One backing may be primary. When the payload leaves them all unmarked, the
+    first backing with a URL takes over: deleting the primary promotes the next
+    one instead of leaving the song without a backing.
+    """
+    if 'media' not in data:
+        return None, None
+    raw = data.get('media')
+    if raw is None:
+        raw = []
+    if not isinstance(raw, list) or len(raw) > SONGBOOK_MAX_MEDIA:
+        return None, 'invalid_media'
+    items = []
+    for it in raw:
+        if not isinstance(it, dict):
+            return None, 'invalid_media'
+        kind = str(it.get('kind') or 'audio').strip().lower()
+        if kind not in SONGBOOK_MEDIA_KINDS:
+            return None, 'invalid_media_kind'
+        role = str(it.get('role') or 'backing').strip().lower()
+        if role not in SONGBOOK_MEDIA_ROLES:
+            return None, 'invalid_media_role'
+        url = str(it.get('url') or '').strip()
+        if len(url) > 2000:
+            return None, 'invalid_media_url'
+        label = str(it.get('label') or '').strip()[:200]
+        duration, ok = _sb_bounded_int(it.get('duration_seconds') or 0, 0,
+                                       SONGBOOK_MAX_SECONDS)
+        if not ok:
+            return None, 'invalid_media_duration'
+        primary = 1 if it.get('is_primary') else 0
+        if primary and role != 'backing':
+            return None, 'invalid_primary_role'
+        if primary and not url:
+            return None, 'primary_requires_url'
+        items.append({'kind': kind, 'role': role, 'url': url, 'label': label,
+                      'duration_seconds': duration, 'is_primary': primary,
+                      'meta_json': _sb_widget_cfg(it.get('meta'))})
+    backings = [i for i in items if i['role'] == 'backing']
+    if sum(1 for i in backings if i['is_primary']) > 1:
+        return None, 'multiple_primary'
+    if backings and not any(i['is_primary'] for i in backings):
+        for item in backings:
+            if item['url']:
+                item['is_primary'] = 1
+                break
+    return items, None
+
+
+def _sb_section_items(data):
+    """Validated section list of a write payload -> (items, error).
+
+    Overlaps are allowed on purpose: two sections may share time, so the only
+    range rule is that `end` is after `start` when both exist.
+    """
+    if 'sections' not in data:
+        return None, None
+    raw = data.get('sections')
+    if raw is None:
+        raw = []
+    if not isinstance(raw, list) or len(raw) > SONGBOOK_MAX_SECTIONS:
+        return None, 'invalid_sections'
+    items = []
+    for it in raw:
+        if not isinstance(it, dict):
+            return None, 'invalid_sections'
+        kind = str(it.get('kind') or 'custom').strip().lower()
+        if kind not in SONGBOOK_SECTION_KINDS:
+            return None, 'invalid_section_kind'
+        name = str(it.get('name') or '').strip()[:200] or SONGBOOK_DEFAULT_TEXT
+        start, ok = _sb_seconds(it.get('start_seconds'))
+        if not ok:
+            return None, 'invalid_section_start'
+        end, ok = _sb_seconds(it.get('end_seconds'))
+        if not ok:
+            return None, 'invalid_section_end'
+        if start is not None and end is not None and end <= start:
+            return None, 'invalid_section_range'
+        color = str(it.get('color') or '').strip()
+        if color and not _SB_HEX_RE.match(color):
+            return None, 'invalid_section_color'
+        chart = str(it.get('chart_text') or '')
+        if len(chart) > SONGBOOK_MAX_CHART:
+            return None, 'invalid_section_chart'
+        notes = str(it.get('notes') or '')
+        if len(notes) > 5000:
+            return None, 'invalid_section_notes'
+        items.append({'name': name, 'kind': kind, 'start_seconds': start,
+                      'end_seconds': end, 'color': color,
+                      'chart_text': chart, 'notes': notes})
+    return items, None
+
+
+def _sb_song_dict(row):
+    """One `songbook_songs` row as the API object (no collections)."""
+    return {
+        'id': row['id'],
+        'title': row['title'] or '',
+        'artist': row['artist'] or '',
+        'duration_seconds': row['duration_seconds'] or 0,
+        'status': row['status'] or 'learning',
+        'hidden': bool(row['hidden']),
+        'bpm': row['bpm'] or 0,
+        'bpm_exact': row['bpm_exact'],
+        'bpm_alt': row['bpm_alt'],
+        'bpm_target': row['bpm_target'] or 0,
+        'bpm_current': row['bpm_current'] or 0,
+        'key_concert': row['key_concert'] or '',
+        'key_shapes': row['key_shapes'] or '',
+        'capo': row['capo'] or 0,
+        'tuning': row['tuning'] or '',
+        'time_signature': row['time_signature'] or '',
+        'difficulty': row['difficulty'] or 0,
+        'notes': row['notes'] or '',
+        'chart_mode': row['chart_mode'] or 'lyrics',
+        'chart_text': row['chart_text'] or '',
+        'metronome_cfg': _json_dict(row['metronome_cfg_json']),
+        'drums_cfg': _json_dict(row['drums_cfg_json']),
+        'metadata_source': row['metadata_source'] or '',
+        'metadata_confidence': row['metadata_confidence'],
+        'created_at': row['created_at'],
+        'updated_at': row['updated_at'],
+    }
+
+
+def _sb_media_dict(row):
+    return {
+        'id': row['id'], 'song_id': row['song_id'],
+        'kind': row['kind'] or 'audio', 'role': row['role'] or 'backing',
+        'url': row['url'] or '', 'label': row['label'] or '',
+        'duration_seconds': row['duration_seconds'] or 0,
+        'is_primary': bool(row['is_primary']),
+        'position': row['position'] or 0,
+        'meta': _json_dict(row['meta_json']),
+    }
+
+
+def _sb_section_dict(row):
+    kind = row['kind'] or 'custom'
+    return {
+        'id': row['id'], 'song_id': row['song_id'],
+        'name': row['name'] or '', 'kind': kind,
+        'position': row['position'] or 0,
+        'start_seconds': row['start_seconds'],
+        'end_seconds': row['end_seconds'],
+        'color': row['color'] or '',
+        'color_default': SONGBOOK_SECTION_COLORS.get(
+            kind, SONGBOOK_SECTION_COLORS['custom']),
+        'chart_text': row['chart_text'] or '',
+        'notes': row['notes'] or '',
+    }
+
+
+def _sb_log_dict(row):
+    """One practice log; `sections` keeps the names of the day they were saved."""
+    snapshots = []
+    for it in _json_list(row['sections_json']):
+        if not isinstance(it, dict):
+            continue
+        sid, ok = _sb_bounded_int(it.get('id'), 0, 2 ** 31)
+        snapshots.append({'id': sid if ok else 0,
+                          'name': str(it.get('name') or '')[:200]})
+    return {
+        'id': row['id'], 'song_id': row['song_id'],
+        'practiced_on': row['practiced_on'],
+        'bpm_achieved': row['bpm_achieved'] or 0,
+        'feel_score': row['feel_score'] or 0,
+        'difficulty_score': row['difficulty_score'] or 0,
+        'sections': snapshots,
+        'notes': row['notes'] or '',
+        'session_id': row['session_id'],
+        'created_at': row['created_at'],
+        'updated_at': row['updated_at'],
+    }
+
+
+def songbook_song_exists(conn, sid):
+    return conn.execute('SELECT 1 FROM songbook_songs WHERE id=?',
+                        (sid,)).fetchone() is not None
+
+
+def _sb_primary_media_map(conn):
+    """{song_id: {id, kind, label}} with the primary backing (first as fallback)."""
+    out = {}
+    for r in conn.execute(
+            "SELECT id, song_id, kind, label FROM songbook_media"
+            " WHERE role = 'backing'"
+            ' ORDER BY song_id, is_primary DESC, position, id').fetchall():
+        out.setdefault(r['song_id'], {'id': r['id'], 'kind': r['kind'] or '',
+                                      'label': r['label'] or ''})
+    return out
+
+
+def _sb_backings_count_map(conn):
+    out = {}
+    for r in conn.execute(
+            "SELECT song_id, COUNT(*) n FROM songbook_media WHERE role = 'backing'"
+            ' GROUP BY song_id').fetchall():
+        out[r['song_id']] = r['n']
+    return out
+
+
+def list_songbook_songs(conn, include_hidden=False, status='', q=''):
+    """Cards of the songbook; practice data is derived from the logs."""
+    query = (q or '').strip()
+    like = '%' + query + '%'
+    if status not in SONGBOOK_STATUSES:
+        status = ''
+    rows = conn.execute(
+        'SELECT s.*,'
+        ' (SELECT COUNT(*) FROM songbook_practice_logs l WHERE l.song_id = s.id)'
+        '   AS practice_count,'
+        ' (SELECT MAX(l.practiced_on) FROM songbook_practice_logs l'
+        '   WHERE l.song_id = s.id) AS last_practiced_on'
+        ' FROM songbook_songs s'
+        ' WHERE (? = 1 OR s.hidden = 0)'
+        "   AND (? = '' OR s.status = ?)"
+        "   AND (? = '' OR s.title LIKE ? OR s.artist LIKE ?)"
+        ' ORDER BY s.hidden, s.title COLLATE NOCASE, s.id',
+        (1 if include_hidden else 0, status, status, query, like, like)).fetchall()
+    primaries = _sb_primary_media_map(conn)
+    backings = _sb_backings_count_map(conn)
+    return [_sb_card_dict(row, primaries.get(row['id']), backings.get(row['id'], 0))
+            for row in rows]
+
+
+def _sb_card_dict(row, primary, backings_count):
+    """One song as the listing/card shape (also the response summary)."""
+    return {
+        'id': row['id'],
+        'title': row['title'] or '',
+        'artist': row['artist'] or '',
+        'duration_seconds': row['duration_seconds'] or 0,
+        'status': row['status'] or 'learning',
+        'hidden': bool(row['hidden']),
+        'bpm': row['bpm'] or 0,
+        'bpm_target': row['bpm_target'] or 0,
+        'bpm_current': row['bpm_current'] or 0,
+        'key_concert': row['key_concert'] or '',
+        'key_shapes': row['key_shapes'] or '',
+        'capo': row['capo'] or 0,
+        'tuning': row['tuning'] or '',
+        'primary_media': primary,
+        'backings_count': backings_count,
+        'last_practiced_on': row['last_practiced_on'],
+        'practice_count': row['practice_count'] or 0,
+    }
+
+
+def _sb_card(conn, sid):
+    """The listing row of one song (summaries of the log endpoints)."""
+    row = conn.execute(
+        'SELECT s.*, (SELECT COUNT(*) FROM songbook_practice_logs l'
+        '   WHERE l.song_id = s.id) AS practice_count,'
+        ' (SELECT MAX(l.practiced_on) FROM songbook_practice_logs l'
+        '   WHERE l.song_id = s.id) AS last_practiced_on'
+        ' FROM songbook_songs s WHERE s.id=?', (sid,)).fetchone()
+    if row is None:
+        return None
+    return _sb_card_dict(row, _sb_primary_media_map(conn).get(sid),
+                         _sb_backings_count_map(conn).get(sid, 0))
+
+
+def songbook_song_logs(conn, sid, limit=50):
+    """Logs of one song, newest first."""
+    lim = max(1, min(200, int(limit or 50)))
+    rows = conn.execute(
+        'SELECT * FROM songbook_practice_logs WHERE song_id=?'
+        ' ORDER BY practiced_on DESC, id DESC LIMIT ?', (sid, lim)).fetchall()
+    return [_sb_log_dict(r) for r in rows]
+
+
+def songbook_song_usage(conn, sid):
+    """Catalog exercises whose resources point at this song (delete warning)."""
+    out = []
+    rows = conn.execute(
+        "SELECT c.id AS cid, c.name AS name, r.url, r.cfg FROM resources r"
+        ' JOIN catalog_exercise_resources l ON l.resource_id = r.id'
+        ' JOIN catalog_exercises c ON c.id = l.catalog_exercise_id'
+        " WHERE r.kind = 'song' ORDER BY c.name COLLATE NOCASE, c.id").fetchall()
+    seen = set()
+    for r in rows:
+        song_id, _media_id = _song_resource_ids(
+            {'kind': 'song', 'url': r['url'], 'cfg': _json_dict(r['cfg'])})
+        if song_id != sid or r['cid'] in seen:
+            continue
+        seen.add(r['cid'])
+        out.append({'catalog_exercise_id': r['cid'], 'name': r['name'] or ''})
+    return out
+
+
+def songbook_song_detail(conn, sid):
+    """Full song: metadata, media, sections, logs and the exercises using it."""
+    row = conn.execute('SELECT * FROM songbook_songs WHERE id=?', (sid,)).fetchone()
+    if row is None:
+        return None
+    song = _sb_song_dict(row)
+    song['practice_count'] = conn.execute(
+        'SELECT COUNT(*) c FROM songbook_practice_logs WHERE song_id=?',
+        (sid,)).fetchone()['c']
+    logs = songbook_song_logs(conn, sid)
+    song['last_practiced_on'] = logs[0]['practiced_on'] if logs else None
+    media = [_sb_media_dict(r) for r in conn.execute(
+        'SELECT * FROM songbook_media WHERE song_id=?'
+        ' ORDER BY position, id', (sid,)).fetchall()]
+    sections = [_sb_section_dict(r) for r in conn.execute(
+        'SELECT * FROM songbook_sections WHERE song_id=?'
+        ' ORDER BY position, id', (sid,)).fetchall()]
+    return {
+        'song': song,
+        'media': media,
+        'sections': sections,
+        'latest_log': logs[0] if logs else None,
+        'logs': logs,
+        'used_in': songbook_song_usage(conn, sid),
+    }
+
+
+def _sb_replace_media(conn, sid, items):
+    conn.execute('DELETE FROM songbook_media WHERE song_id=?', (sid,))
+    for pos, it in enumerate(items or []):
+        conn.execute(
+            'INSERT INTO songbook_media(song_id, kind, role, url, label,'
+            ' duration_seconds, is_primary, position, meta_json)'
+            ' VALUES(?,?,?,?,?,?,?,?,?)',
+            (sid, it['kind'], it['role'], it['url'], it['label'],
+             it['duration_seconds'], it['is_primary'], pos, it['meta_json']))
+
+
+def _sb_replace_sections(conn, sid, items):
+    conn.execute('DELETE FROM songbook_sections WHERE song_id=?', (sid,))
+    for pos, it in enumerate(items or []):
+        conn.execute(
+            'INSERT INTO songbook_sections(song_id, name, kind, position,'
+            ' start_seconds, end_seconds, color, chart_text, notes)'
+            ' VALUES(?,?,?,?,?,?,?,?,?)',
+            (sid, it['name'], it['kind'], pos, it['start_seconds'],
+             it['end_seconds'], it['color'], it['chart_text'], it['notes']))
+
+
+def create_songbook_song(conn, data):
+    """New song (title required) plus its media and sections in one transaction."""
+    fields, err = _sb_song_fields(data)
+    if err:
+        return {'error': err}
+    if not fields.get('title'):
+        return {'error': 'invalid_title'}
+    media, err = _sb_media_items(data)
+    if err:
+        return {'error': err}
+    sections, err = _sb_section_items(data)
+    if err:
+        return {'error': err}
+    cols = [c for c in SONGBOOK_SONG_COLUMNS if c in fields]
+    sid = conn.execute(
+        'INSERT INTO songbook_songs(%s) VALUES(%s)'
+        % (', '.join(cols), ', '.join('?' * len(cols))),
+        [fields[c] for c in cols]).lastrowid
+    _sb_replace_media(conn, sid, media)
+    _sb_replace_sections(conn, sid, sections)
+    conn.commit()
+    return songbook_song_detail(conn, sid)
+
+
+def update_songbook_song(conn, sid, data):
+    """Partial update: `media`/`sections` are replaced only when present."""
+    if not songbook_song_exists(conn, sid):
+        return None
+    fields, err = _sb_song_fields(data)
+    if err:
+        return {'error': err}
+    media, err = _sb_media_items(data)
+    if err:
+        return {'error': err}
+    sections, err = _sb_section_items(data)
+    if err:
+        return {'error': err}
+    cols = [c for c in SONGBOOK_SONG_COLUMNS if c in fields]
+    sets = ['%s=?' % c for c in cols]
+    sets.append("updated_at=datetime('now')")
+    conn.execute('UPDATE songbook_songs SET %s WHERE id=?' % ', '.join(sets),
+                 [fields[c] for c in cols] + [sid])
+    if media is not None:
+        _sb_replace_media(conn, sid, media)
+    if sections is not None:
+        _sb_replace_sections(conn, sid, sections)
+    conn.commit()
+    return songbook_song_detail(conn, sid)
+
+
+def set_songbook_song_visibility(conn, sid, hidden):
+    """Hide/unhide a song. Reversible: nothing is deleted."""
+    if not songbook_song_exists(conn, sid):
+        return None
+    hidden = 1 if hidden else 0
+    conn.execute("UPDATE songbook_songs SET hidden=?, updated_at=datetime('now')"
+                 ' WHERE id=?', (hidden, sid))
+    conn.commit()
+    return {'id': sid, 'hidden': bool(hidden)}
+
+
+def delete_songbook_song(conn, sid):
+    """Delete a song: media, sections and logs go with it (ON DELETE CASCADE).
+
+    Resources of catalog exercises that pointed at it are kept on purpose: the
+    exercise has to show the reference as unavailable instead of losing it
+    silently.
+    """
+    if not songbook_song_exists(conn, sid):
+        return None
+    used_in = songbook_song_usage(conn, sid)
+    conn.execute('DELETE FROM songbook_songs WHERE id=?', (sid,))
+    conn.commit()
+    return {'deleted': sid, 'used_in': used_in}
+
+
+def _sb_log_sections(conn, sid, value):
+    """(snapshots, error) for the `sections` of a log: ids or {id, name}."""
+    if value is None:
+        return [], None
+    if not isinstance(value, list) or len(value) > SONGBOOK_MAX_LOG_SECTIONS:
+        return None, 'invalid_log_sections'
+    names = {r['id']: (r['name'] or '') for r in conn.execute(
+        'SELECT id, name FROM songbook_sections WHERE song_id=?', (sid,)).fetchall()}
+    out = []
+    for it in value:
+        raw = it.get('id') if isinstance(it, dict) else it
+        section_id, ok = _sb_bounded_int(raw, 0, 2 ** 31)
+        if not ok:
+            return None, 'invalid_log_sections'
+        name = str(it.get('name') or '') if isinstance(it, dict) else ''
+        out.append({'id': section_id,
+                    'name': (name or names.get(section_id, ''))[:200]})
+    return out, None
+
+
+def upsert_songbook_song_log(conn, sid, data):
+    """One log per day: saving the same date edits that row instead of adding."""
+    if not songbook_song_exists(conn, sid):
+        return None
+    if not isinstance(data, dict):
+        return {'error': 'invalid_payload'}
+    practiced_on = str(data.get('practiced_on') or '').strip()[:10]
+    if not _SB_DATE_RE.match(practiced_on):
+        return {'error': 'invalid_practiced_on'}
+    try:
+        datetime.strptime(practiced_on, '%Y-%m-%d')
+    except ValueError:
+        return {'error': 'invalid_practiced_on'}
+    bpm, ok = _sb_bounded_int(data.get('bpm_achieved') or 0, 0, SONGBOOK_MAX_BPM)
+    if not ok:
+        return {'error': 'invalid_bpm_achieved'}
+    feel, ok = _sb_bounded_int(data.get('feel_score') or 0, 0, 5)
+    if not ok:
+        return {'error': 'invalid_feel_score'}
+    difficulty, ok = _sb_bounded_int(data.get('difficulty_score') or 0, 0, 5)
+    if not ok:
+        return {'error': 'invalid_difficulty_score'}
+    sections, err = _sb_log_sections(conn, sid, data.get('sections'))
+    if err:
+        return {'error': err}
+    notes = str(data.get('notes') or '')
+    if len(notes) > 5000:
+        return {'error': 'invalid_notes'}
+    session_id, ok = _sb_optional_int(data.get('session_id'), 1, 2 ** 31)
+    if not ok:
+        return {'error': 'invalid_session_id'}
+    conn.execute(
+        'INSERT INTO songbook_practice_logs(song_id, practiced_on, bpm_achieved,'
+        ' feel_score, difficulty_score, sections_json, notes, session_id)'
+        ' VALUES(?,?,?,?,?,?,?,?)'
+        ' ON CONFLICT(song_id, practiced_on) DO UPDATE SET'
+        ' bpm_achieved=excluded.bpm_achieved, feel_score=excluded.feel_score,'
+        ' difficulty_score=excluded.difficulty_score,'
+        ' sections_json=excluded.sections_json, notes=excluded.notes,'
+        " session_id=excluded.session_id, updated_at=datetime('now')",
+        (sid, practiced_on, bpm, feel, difficulty,
+         json.dumps(sections, ensure_ascii=False) if sections else '',
+         notes, session_id))
+    # `bpm_current` mirrors the last achieved tempo; the log stays the history.
+    if bpm > 0:
+        conn.execute("UPDATE songbook_songs SET bpm_current=?,"
+                     " updated_at=datetime('now') WHERE id=?", (bpm, sid))
+    conn.commit()
+    logs = songbook_song_logs(conn, sid)
+    row = conn.execute(
+        'SELECT * FROM songbook_practice_logs WHERE song_id=? AND practiced_on=?',
+        (sid, practiced_on)).fetchone()
+    return {'log': _sb_log_dict(row),
+            'latest_log': logs[0] if logs else None,
+            'logs': logs,
+            'song': _sb_card(conn, sid)}
+
+
+# ------------------------- Song resources of catalog exercises ------------
+#
+# A song is offered as one resource per mode (`cfg.mode` = study | backing):
+# kind 'song', url 'songbook:<id>' and cfg {song_id, mode, media_id?}.
+# `media_id` is omitted when the current primary is meant, so two exercises
+# pointing at the same song and mode share one `resources` row.
+
+def _song_resource_ids(res):
+    """(song_id, media_id) of a `song` resource -> (None, None) when not one."""
+    if not isinstance(res, dict) or (res.get('kind') or '').strip() != 'song':
+        return None, None
+    cfg = res.get('cfg')
+    cfg = _json_dict(cfg) if isinstance(cfg, str) else (cfg if isinstance(cfg, dict) else {})
+    raw_sid = cfg.get('song_id')
+    if raw_sid is None:
+        url = (res.get('url') or '').strip()
+        if url.startswith('songbook:'):
+            raw_sid = url[len('songbook:'):]
+    sid, ok = _sb_bounded_int(raw_sid, 1, 2 ** 31)
+    if not ok:
+        return None, None
+    mid, _ok = _sb_optional_int(cfg.get('media_id'), 1, 2 ** 31)
+    return sid, mid
+
+
+def _song_resource_pairs(conn, cid):
+    """{(song_id, media_id)} already saved on a catalog exercise."""
+    pairs = set()
+    for r in conn.execute(
+            'SELECT r.url, r.cfg FROM catalog_exercise_resources l'
+            ' JOIN resources r ON r.id = l.resource_id'
+            " WHERE l.catalog_exercise_id=? AND r.kind='song'", (cid,)).fetchall():
+        sid, mid = _song_resource_ids(
+            {'kind': 'song', 'url': r['url'], 'cfg': _json_dict(r['cfg'])})
+        if sid is not None:
+            pairs.add((sid, mid))
+    return pairs
+
+
+def validate_song_resources(conn, cid, resources):
+    """Error code for a song resource that points nowhere (None when fine).
+
+    Resources already saved on the exercise are exempt: hiding a song (or
+    deleting one of its media) must never make an existing exercise impossible
+    to save again; the reference is kept and shown as unavailable instead.
+    """
+    saved = _song_resource_pairs(conn, cid) if cid is not None else set()
+    for res in _clean_resources(resources):
+        sid, mid = _song_resource_ids(res)
+        if sid is None:
+            continue
+        existing = any(pair[0] == sid for pair in saved)
+        row = conn.execute('SELECT hidden FROM songbook_songs WHERE id=?',
+                           (sid,)).fetchone()
+        if row is None:
+            return 'song_not_found'
+        if row['hidden'] and not existing:
+            return 'song_hidden'
+        if mid is not None and not existing:
+            owned = conn.execute(
+                'SELECT 1 FROM songbook_media WHERE id=? AND song_id=?',
+                (mid, sid)).fetchone()
+            if owned is None:
+                return 'invalid_song_media'
+    return None
+
+
+def _canonical_song_resources(conn, resources):
+    """Song resources get a stable identity: `songbook:<id>` plus a clean `cfg`."""
+    out = []
+    for res in resources:
+        sid, mid = _song_resource_ids(res)
+        if sid is None:
+            out.append(res)
+            continue
+        row = conn.execute('SELECT title, artist FROM songbook_songs WHERE id=?',
+                           (sid,)).fetchone()
+        label = (res.get('label') or '').strip()
+        if not label and row is not None:
+            label = (row['title'] or '').strip() or SONGBOOK_DEFAULT_TEXT
+            if (row['artist'] or '').strip():
+                label += ' \u2014 ' + row['artist'].strip()
+        mode = str((res.get('cfg') or {}).get('mode') or '').strip()
+        cfg = {'song_id': sid, 'mode': 'backing' if mode == 'backing' else 'study'}
+        if mid is not None:
+            cfg['media_id'] = mid
+        out.append({'kind': 'song', 'url': 'songbook:%d' % sid,
+                    'bpm': 0, 'label': label, 'cfg': _clean_cfg(cfg)})
+    return out

@@ -37,6 +37,10 @@ from db import (
     list_guitars, get_guitar, create_guitar, update_guitar, delete_guitar,
     add_string_change, update_string_change, delete_string_change,
     list_string_changes, list_string_models,
+    list_songbook_songs, songbook_song_detail, songbook_song_exists,
+    create_songbook_song, update_songbook_song, delete_songbook_song,
+    set_songbook_song_visibility, songbook_song_logs,
+    upsert_songbook_song_log,
 )
 import db as dbmod
 import lastfm
@@ -402,6 +406,30 @@ class Handler(SimpleHTTPRequestHandler):
                                     'detail': _fb_detail(body)}, 401)
         return self._send_json({'ok': False, 'error': 'upstream', 'status': status,
                                 'detail': _fb_detail(body)}, 502)
+
+    def _songbook_media_error(self, conn, data):
+        """Validate the local paths of a songbook media payload (None when fine).
+
+        Files are stored as `/api/media?path=...` URLs, so the media server's
+        allow-list is exactly the check that decides what can be played later.
+        """
+        media = (data or {}).get('media')
+        if media is None:
+            return None
+        if not isinstance(media, list):
+            return 'invalid_media'
+        for it in media:
+            if not isinstance(it, dict):
+                continue
+            url = str(it.get('url') or '')
+            if not url.startswith('/api/media?'):
+                continue
+            target = (parse_qs(urlparse(url).query).get('path') or [''])[0]
+            if not target:
+                return 'invalid_media_url'
+            if not _is_media_allowed(conn, target):
+                return 'forbidden_media_path'
+        return None
 
     def end_headers(self):
         # Evita que el navegador cachee JS/CSS/HTML/API (el audio si puede cachearse)
@@ -875,6 +903,70 @@ class Handler(SimpleHTTPRequestHandler):
             if m and method == 'POST':
                 r = duplicate_routine(conn, int(m.group(1)))
                 return self._send_json(r if r else {'error': 'not_found'}, 200 if r else 404)
+
+            # ---- Songbook --------------------------------------------------
+            if path == '/api/songbook/songs':
+                if method == 'GET':
+                    qs = parse_qs(urlparse(self.path).query)
+                    include_hidden = (qs.get('include_hidden') or ['0'])[0] \
+                        in ('1', 'true', 'yes')
+                    return self._send_json({'songs': list_songbook_songs(
+                        conn, include_hidden=include_hidden,
+                        status=(qs.get('status') or [''])[0],
+                        q=(qs.get('q') or [''])[0])})
+                if method == 'POST':
+                    err = self._songbook_media_error(conn, data)
+                    if err:
+                        return self._send_json({'error': err}, 422)
+                    r = create_songbook_song(conn, data)
+                    if 'error' in r:
+                        return self._send_json(r, 422)
+                    return self._send_json(r, 201)
+            m = re.fullmatch(r'/api/songbook/songs/(\d+)', path)
+            if m:
+                sid = int(m.group(1))
+                if method == 'GET':
+                    r = songbook_song_detail(conn, sid)
+                    return self._send_json(r if r else {'error': 'not_found'},
+                                           200 if r else 404)
+                if method == 'PUT':
+                    err = self._songbook_media_error(conn, data)
+                    if err:
+                        return self._send_json({'error': err}, 422)
+                    r = update_songbook_song(conn, sid, data)
+                    if r is None:
+                        return self._send_json({'error': 'not_found'}, 404)
+                    if 'error' in r:
+                        return self._send_json(r, 422)
+                    return self._send_json(r)
+                if method == 'DELETE':
+                    r = delete_songbook_song(conn, sid)
+                    return self._send_json(r if r else {'error': 'not_found'},
+                                           200 if r else 404)
+            m = re.fullmatch(r'/api/songbook/songs/(\d+)/visibility', path)
+            if m and method == 'POST':
+                r = set_songbook_song_visibility(conn, int(m.group(1)),
+                                                 (data or {}).get('hidden'))
+                return self._send_json(r if r else {'error': 'not_found'},
+                                       200 if r else 404)
+            m = re.fullmatch(r'/api/songbook/songs/(\d+)/logs', path)
+            if m:
+                sid = int(m.group(1))
+                if method == 'GET':
+                    if not songbook_song_exists(conn, sid):
+                        return self._send_json({'error': 'not_found'}, 404)
+                    qs = parse_qs(urlparse(self.path).query)
+                    logs = songbook_song_logs(conn, sid,
+                                              int((qs.get('limit') or ['50'])[0] or 50))
+                    return self._send_json({'logs': logs,
+                                            'latest_log': logs[0] if logs else None})
+                if method == 'POST':
+                    r = upsert_songbook_song_log(conn, sid, data)
+                    if r is None:
+                        return self._send_json({'error': 'not_found'}, 404)
+                    if 'error' in r:
+                        return self._send_json(r, 422)
+                    return self._send_json(r)
 
             if path == '/api/song/search' and method == 'GET':
                 return self._song_search(conn)
