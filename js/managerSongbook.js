@@ -32,6 +32,12 @@
     let chartTexts = {};
     let chartKey = null;
     let newKeySeq = 0;
+    // Metadata provenance, kept in memory so a save does not lose it.
+    let metaSource = '';
+    let metaConfidence = null;
+    let metaExact = null;
+    let metaAlt = null;
+    let fbPanel = null;
 
     function setDirty(v) {
         dirty = GPH.mgr.setDirty('sbSaveBtn', v, 'Save this song');
@@ -290,17 +296,80 @@
         $('sbKeyShapes').value = song.key_shapes || '';
         $('sbTuning').value = song.tuning || '';
         $('sbTimeSignature').value = song.time_signature || '';
+        metaSource = song.metadata_source || '';
+        metaConfidence = (song.metadata_confidence === null || song.metadata_confidence === undefined)
+            ? null : song.metadata_confidence;
+        metaExact = (song.bpm_exact === null || song.bpm_exact === undefined) ? null : song.bpm_exact;
+        metaAlt = song.bpm_alt || null;
+        paintMetaSource();
+        mountFreqblog();
+    }
+
+    function paintMetaSource() {
         const meta = $('sbMetaSource');
-        if (song.metadata_source) {
+        if (!meta) return;
+        if (metaSource) {
             meta.hidden = false;
-            meta.textContent = 'Metadata source: ' + song.metadata_source +
-                (song.metadata_confidence != null
-                    ? ' (key confidence ' + Math.round(song.metadata_confidence * 100) + '%)'
-                    : '');
+            meta.textContent = 'Metadata source: ' + metaSource +
+                (metaConfidence != null
+                    ? ' (key confidence ' + Math.round(metaConfidence * 100) + '%)'
+                    : '') +
+                (metaAlt ? ' \u00b7 alternate BPM ' + metaAlt : '');
         } else {
             meta.hidden = true;
             meta.textContent = '';
         }
+    }
+
+    function mountFreqblog() {
+        if (fbPanel || !$('sbFreqblog') || !GPH.songMeta) return;
+        fbPanel = GPH.songMeta.panel({
+            onApply: applyMeta,
+            onNeedKey: function () {
+                toast('Set the FreqBlog API key in Settings', true);
+                const tab = $('tabAbout');
+                if (tab) tab.click();
+            }
+        });
+        $('sbFreqblog').appendChild(fbPanel.root);
+    }
+
+    // Fills the editor (never the stored song: the user still presses Save).
+    // Empty fields take the value silently; anything already written needs a
+    // confirmation, as the plan requires.
+    function applyMeta(values) {
+        if (!current || !values) return;
+        const plan = [
+            ['sbBpm', values.bpm ? String(values.bpm) : '', 'BPM'],
+            ['sbKeyConcert', values.key || '', 'Key (concert)'],
+            ['sbDuration', values.duration_seconds ? fmtDuration(values.duration_seconds) : '',
+                'Duration']
+        ];
+        if (!current.song.title) plan.push(['sbTitle', values.title || '', 'Title']);
+        if (!current.song.artist) plan.push(['sbArtist', values.artist || '', 'Artist']);
+        const changes = plan.filter(function (item) {
+            const input = $(item[0]);
+            return input && item[1] && input.value.trim() !== item[1];
+        });
+        if (!changes.length) {
+            toast('Nothing to fill: the song already has those values', true);
+            return;
+        }
+        const overwrite = changes.filter(function (item) {
+            return !!$(item[0]).value.trim();
+        });
+        if (overwrite.length && !confirm('Overwrite ' + overwrite.map(function (item) {
+            return item[2];
+        }).join(', ') + ' with the FreqBlog values?')) return;
+
+        changes.forEach(function (item) { $(item[0]).value = item[1]; });
+        metaSource = 'freqblog';
+        metaConfidence = values.key_confidence;
+        metaExact = values.bpm_exact;
+        metaAlt = values.bpm_alt;
+        paintMetaSource();
+        setDirty(true);
+        toast('Metadata filled \u2014 review it and save the song');
     }
 
     // ---- media ----
@@ -954,6 +1023,8 @@
             difficulty: num($('sbDifficulty').value, 0, 5),
             notes: $('sbNotes').value,
             bpm: num($('sbBpm').value, 0, 400),
+            bpm_exact: metaExact,
+            bpm_alt: metaAlt,
             bpm_target: num($('sbBpmTarget').value, 0, 400),
             key_concert: $('sbKeyConcert').value.trim(),
             key_shapes: $('sbKeyShapes').value.trim(),
@@ -962,6 +1033,8 @@
             time_signature: $('sbTimeSignature').value.trim(),
             chart_mode: $('sbChartMode').value,
             chart_text: $('sbChartText').value,
+            metadata_source: metaSource,
+            metadata_confidence: metaConfidence,
             metronome_cfg: collectMetronome(),
             drums_cfg: collectDrums(),
             media: collectMedia(),
