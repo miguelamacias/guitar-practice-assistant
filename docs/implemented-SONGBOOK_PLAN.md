@@ -1889,7 +1889,9 @@ Decisiones que el documento no cerraba; cerradas en esta revisión:
 > transporte es la barra global del reproductor. Y en el pulido final: el tipo
 > de sección **`pre_chorus`** (migración que recrea `songbook_sections` con el
 > CHECK nuevo, copiando las filas 1:1) y la timeline más alta, con el nombre en
-> cada bloque solo cuando cabe.
+> cada bloque solo cuando cabe. La transposición del chart **abre en el capo**
+> de la canción (capo 2 → −2 semitonos sobre el texto escrito) y el botón
+> central vuelve a ese valor por defecto, no a 0.
 
 ### 25.1 Ficheros
 

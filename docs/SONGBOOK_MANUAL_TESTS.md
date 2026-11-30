@@ -170,8 +170,10 @@ acción exacta y lo que viste (§ *Cómo reportar*).
   lista.
 - [ ] En **Chord chart**, con el botón `−` / `+` / valor central: los acordes
   cambian de tono (D → E con +2) manteniendo las columnas, y la letra no se
-  toca. El valor central vuelve a 0. Recarga: el chart vuelve al tono escrito
-  (la transposición es solo una vista).
+  toca. El valor central vuelve al **valor por defecto, que es el capo de la
+  canción** (capo 2 → `-2`, D Bm se ve C Am). Recarga: el chart vuelve a ese
+  valor por defecto (la transposición es solo una vista, el texto guardado no
+  cambia).
 - [ ] En modo *Free* no aparecen los botones de transposición.
 
 ## 10. App — YouTube y documentos

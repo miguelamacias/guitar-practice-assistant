@@ -801,6 +801,18 @@
         }
     }
 
+    // The chart is written in the sounding key, so the shapes played with a capo
+    // are that key minus the capo: capo 2 -> transpose -2 by default.
+    function defaultChartShift() {
+        if (!song || !song.song) return 0;
+        const capo = (Number(song.song.capo) || 0) % 12;
+        return capo ? -capo : 0;
+    }
+
+    function shiftLabel(value) {
+        return value > 0 ? '+' + value : String(value);
+    }
+
     function transposeControls() {
         const box = el('div', 'sb-transpose');
         box.setAttribute('role', 'group');
@@ -810,12 +822,12 @@
         down.title = 'Transpose down a semitone';
         down.setAttribute('aria-label', 'Transpose down a semitone');
         down.addEventListener('click', function () { setChartShift(chartShift - 1); });
-        const value = el('button', 'sb-transpose-value',
-            chartShift > 0 ? '+' + chartShift : String(chartShift));
+        const value = el('button', 'sb-transpose-value', shiftLabel(chartShift));
         value.type = 'button';
-        value.title = 'Semitones over the written key (click to reset)';
-        value.setAttribute('aria-label', 'Transposition: ' + chartShift + ' semitones, click to reset');
-        value.addEventListener('click', function () { setChartShift(0); });
+        value.title = 'Semitones over the written chart (click to go back to the capo default)';
+        value.setAttribute('aria-label',
+            'Transposition: ' + chartShift + ' semitones, click to go back to the default');
+        value.addEventListener('click', function () { setChartShift(defaultChartShift()); });
         const up = el('button', 'sb-transpose-step', '+');
         up.type = 'button';
         up.title = 'Transpose up a semitone';
@@ -839,9 +851,9 @@
         }
         const label = document.querySelector('.sb-transpose-value');
         if (label) {
-            label.textContent = chartShift > 0 ? '+' + chartShift : String(chartShift);
+            label.textContent = shiftLabel(chartShift);
             label.setAttribute('aria-label',
-                'Transposition: ' + chartShift + ' semitones, click to reset');
+                'Transposition: ' + chartShift + ' semitones, click to go back to the default');
         }
     }
 
@@ -1195,7 +1207,7 @@
             if (changed) {
                 mediaId = null;
                 loopSectionId = null;
-                chartShift = 0;
+                chartShift = defaultChartShift();
                 const api = playerApi();
                 if (api) api.clearLoopRange();   // a new song never inherits A-B
                 formOpen = false;
