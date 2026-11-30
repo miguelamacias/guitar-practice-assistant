@@ -76,8 +76,10 @@ acción exacta y lo que viste (§ *Cómo reportar*).
 ## 4. Manager — Structure y Chart
 
 - [ ] **Structure** > **+ Add section**: el **inicio viene relleno** con el fin de
-  la sección anterior + 1 s (la primera empieza en `0:00`). Pon nombre "Intro",
-  tipo *Intro*, fin `0:14`, color y notas.
+  la sección anterior + 1 s (la primera empieza en `0:00`). Elige tipo *Intro*:
+  si el nombre está vacío se rellena solo con "Intro" (y si cambias el tipo
+  vuelve a seguirlo hasta que escribas un nombre propio). Fin `0:14`, color y
+  notas.
 - [ ] Añade "Verse 1" → inicio `0:15` automático; escribe el fin **`145`** y
   comprueba que se formatea solo a **`1:45`** mientras escribes. Añade "Chorus"
   (inicio `1:46` automático) y una sin tiempos.

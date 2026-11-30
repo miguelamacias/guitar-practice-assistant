@@ -688,8 +688,16 @@
 
         kind.addEventListener('change', function () {
             color.value = SECTION_COLORS[kind.value] || SECTION_COLORS.custom;
+            // The kind names the section: an empty name takes its label (and a
+            // name that came from here keeps following it until it is edited).
+            if (!name.value.trim() || name.dataset.auto === '1') {
+                name.value = kind.options[kind.selectedIndex].textContent;
+                name.dataset.auto = '1';
+                updatePreview();
+            }
             setDirty(true);
         });
+        name.addEventListener('input', function () { name.dataset.auto = ''; });
         name.addEventListener('input', updatePreview);
         start.addEventListener('input', function () { formatTimeInput(start); });
         end.addEventListener('input', function () { formatTimeInput(end); });
