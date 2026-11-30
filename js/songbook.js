@@ -216,43 +216,23 @@
         paintLoopState();
     }
 
-    // Everything the transport shows comes from the shared player state; the
-    // workspace never keeps a parallel clock.
+    // The workspace only mirrors the A-B range: the transport (play, seek,
+    // time, loop) is the shared bar at the bottom of the app.
     function paintPlayer() {
         if (!playerRefs) return;
         const media = activeMedia();
         const api = playerApi();
         const mine = !!(api && media && api.currentSrc() === media.url && isLocalAudio(media));
-        const time = mine && pstate ? pstate.time : 0;
-        const duration = (mine && pstate && pstate.duration) ? pstate.duration
-            : (song.song.duration_seconds || 0);
-        const playing = !!(mine && pstate && pstate.playing);
-
-        playerRefs.time.textContent = fmtTime(time) + ' / ' + (duration ? fmtTime(duration) : '\u2014');
-        const pct = duration ? Math.max(0, Math.min(100, (time / duration) * 100)) : 0;
-        playerRefs.fill.style.width = pct + '%';
-        playerRefs.progress.setAttribute('aria-valuenow', String(Math.round(pct)));
-        playerRefs.progress.setAttribute('aria-valuetext',
-            fmtTime(time) + (duration ? ' of ' + fmtTime(duration) : ''));
-        playerRefs.progress.classList.toggle('is-live', mine);
-        if (playerRefs.button) {
-            const isYoutube = !!(media && media.kind === 'youtube');
-            playerRefs.button.textContent = isYoutube
-                ? 'Preview on YouTube'
-                : (playing ? '\u23f8 Pause' : '\u25b6 Play');
-            playerRefs.button.disabled = !media;
-        }
         const range = (mine && pstate) ? pstate.range : null;
-        if (playerRefs.range) {
-            if (range && range.end > range.start) {
-                playerRefs.range.hidden = false;
-                playerRefs.rangeText.textContent = 'A\u2013B ' + fmtTime(range.start) +
-                    ' \u2013 ' + fmtTime(range.end);
-                playerRefs.range.classList.toggle('is-on', !!range.on);
-                playerRefs.range.setAttribute('aria-pressed', range.on ? 'true' : 'false');
-            } else {
-                playerRefs.range.hidden = true;
-            }
+        if (!playerRefs.range) return;
+        if (range && range.end > range.start) {
+            playerRefs.range.hidden = false;
+            playerRefs.rangeText.textContent = 'A–B ' + fmtTime(range.start) +
+                ' – ' + fmtTime(range.end);
+            playerRefs.range.classList.toggle('is-on', !!range.on);
+            playerRefs.range.setAttribute('aria-pressed', range.on ? 'true' : 'false');
+        } else {
+            playerRefs.range.hidden = true;
         }
     }
 
@@ -292,22 +272,6 @@
         if (api.currentSrc() === media.url) return true;
         api.load(media.url, mediaTitle(media));
         return true;
-    }
-
-    function togglePlayback() {
-        const api = playerApi();
-        const media = activeMedia();
-        if (!api || !media) return;
-        if (media.kind === 'youtube') {
-            selectMedia(media);
-            return;
-        }
-        if (api.currentSrc() !== media.url) {
-            ensureLoaded();          // loading a backing starts it
-            return;
-        }
-        if (pstate && pstate.playing) api.pause();
-        else api.play();
     }
 
     // Section click: reach its chart block and, with a local backing, seek and
@@ -379,75 +343,54 @@
         });
     }
 
-    function backingBlock() {
-        const box = el('div', 'sb-ws-block sb-player');
-        const head = el('div', 'sb-ws-block-head');
-        head.appendChild(el('h3', null, 'Backing'));
+    // The backing lives in the shared player bar, so the workspace only needs
+    // the selector (which medium is loaded) plus the A-B chip of the range the
+    // songbook set. Keeping it here would be an empty player.
+    function backingBar() {
+        const bar = el('div', 'sb-backing-bar');
         const media = playableMedia();
         const active = activeMedia();
         if (!media.length) {
-            head.appendChild(el('span', 'sb-ws-note', 'Add a backing track in the Manager'));
-            box.appendChild(head);
             const docs = (song.media || []).filter(function (item) { return item.url; });
             if (!docs.length) {
-                box.appendChild(el('div', 'sb-empty', 'No media yet.'));
-                return box;
+                bar.appendChild(el('span', 'sb-ws-note', 'No backing track yet'));
+                return bar;
             }
-            box.appendChild(mediaChips(docs));
-            return box;
+            bar.appendChild(el('span', 'sb-ws-note', 'No backing track, other media:'));
+            bar.appendChild(mediaChips(docs, false));
+            return bar;
         }
-        head.appendChild(el('span', 'sb-ws-note', active && active.kind === 'youtube'
-            ? 'YouTube preview only' : 'Plays in the player bar'));
-        box.appendChild(head);
 
-        const row = el('div', 'sb-player-row');
+        bar.appendChild(el('span', 'sb-backing-label', 'Backing'));
         const picker = document.createElement('select');
-        picker.className = 'sb-player-select';
-        picker.setAttribute('aria-label', 'Backing');
+        picker.className = 'sb-backing-select';
+        picker.setAttribute('aria-label', 'Backing track');
         media.forEach(function (item) {
             const opt = document.createElement('option');
             opt.value = String(item.id);
-            opt.textContent = mediaTitle(item) + (item.is_primary ? ' \u00b7 primary' : '');
+            opt.textContent = mediaTitle(item) + (item.is_primary ? ' · primary' : '');
             picker.appendChild(opt);
         });
         picker.value = active ? String(active.id) : '';
         picker.addEventListener('change', function () {
-            const chosen = media.filter(function (item) { return String(item.id) === this.value; }.bind(this))[0];
+            const chosen = media.filter(function (item) {
+                return String(item.id) === this.value;
+            }.bind(this))[0];
             if (chosen) selectMedia(chosen);
         });
+        bar.appendChild(picker);
+        if (active && active.kind === 'youtube') {
+            bar.appendChild(el('span', 'sb-ws-note', 'YouTube preview only'));
+        }
 
-        const button = el('button', 'sb-btn is-primary sb-player-toggle');
-        button.type = 'button';
-        button.addEventListener('click', togglePlayback);
-
-        const progress = el('div', 'sb-player-progress');
-        progress.title = 'Click to seek';
-        progress.setAttribute('role', 'progressbar');
-        progress.setAttribute('aria-label', 'Playback progress');
-        progress.setAttribute('aria-valuemin', '0');
-        progress.setAttribute('aria-valuemax', '100');
-        const fill = el('span', 'sb-player-fill');
-        progress.appendChild(fill);
-        progress.addEventListener('click', function (event) {
-            const api = playerApi();
-            if (!api || !isLocalAudio(active)) return;
-            ensureLoaded();
-            const rect = progress.getBoundingClientRect();
-            if (!rect.width) return;
-            const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-            const duration = (pstate && pstate.duration) || song.song.duration_seconds || 0;
-            if (duration) api.seek(ratio * duration, false);
-        });
-
-        const time = el('span', 'sb-player-time', '0:00 / \u2014');
-        const range = el('button', 'sb-player-range');
+        const range = el('button', 'sb-ab-chip');
         range.type = 'button';
         range.hidden = true;
         range.setAttribute('aria-pressed', 'false');
-        range.setAttribute('aria-label', 'A-B loop of this section');
+        range.setAttribute('aria-label', 'A-B loop of this section, click to clear');
         const rangeText = el('span', null, '');
         range.appendChild(rangeText);
-        const clear = el('span', 'sb-player-range-x', '\u2715');
+        const clear = el('span', 'sb-ab-chip-x', '✕');
         clear.title = 'Clear the A-B loop';
         range.appendChild(clear);
         range.addEventListener('click', function () {
@@ -457,28 +400,21 @@
             api.clearLoopRange();
             paintLoopState();
         });
-
-        row.appendChild(picker);
-        row.appendChild(button);
-        row.appendChild(progress);
-        row.appendChild(time);
-        row.appendChild(range);
-        box.appendChild(row);
+        bar.appendChild(range);
 
         const others = (song.media || []).filter(function (item) {
             return media.indexOf(item) < 0;
         });
-        if (others.length) box.appendChild(mediaChips(others));
+        if (others.length) bar.appendChild(mediaChips(others));
 
-        playerRefs = { button: button, progress: progress, fill: fill, time: time,
-            range: range, rangeText: rangeText };
+        playerRefs = { range: range, rangeText: rangeText };
         paintPlayer();
-        return box;
+        return bar;
     }
 
-    function mediaChips(items) {
-        const chips = el('div', 'sb-player-chips');
-        chips.appendChild(el('span', 'sb-ws-note', 'Other media'));
+    function mediaChips(items, withLabel) {
+        const chips = el('div', 'sb-media-chips');
+        if (withLabel !== false) chips.appendChild(el('span', 'sb-ws-note', 'Other media'));
         items.forEach(function (item) {
             const chip = el('button', 'sb-chip is-media', mediaTitle(item));
             chip.type = 'button';
@@ -1182,7 +1118,7 @@
         wrap.appendChild(head);
 
         wrap.appendChild(metaStrip());
-        wrap.appendChild(backingBlock());
+        wrap.appendChild(backingBar());
         wrap.appendChild(structureBlock());
         // The chart needs the full width (monospaced columns); the evaluation
         // sits under it, ready to share the row with the practice tools.

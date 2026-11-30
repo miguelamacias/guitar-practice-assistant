@@ -75,9 +75,13 @@ acción exacta y lo que viste (§ *Cómo reportar*).
 
 ## 4. Manager — Structure y Chart
 
-- [ ] **Structure** > **+ Add section**: nombre "Intro", tipo *Intro*, inicio
-  `0:00`, fin `0:14`, color y notas. Añade "Verse 1" `0:14–0:45`, "Chorus"
-  `0:45–1:18` y una sin tiempos.
+- [ ] **Structure** > **+ Add section**: el **inicio viene relleno** con el fin de
+  la sección anterior + 1 s (la primera empieza en `0:00`). Pon nombre "Intro",
+  tipo *Intro*, fin `0:14`, color y notas.
+- [ ] Añade "Verse 1" → inicio `0:15` automático; escribe el fin **`145`** y
+  comprueba que se formatea solo a **`1:45`** mientras escribes. Añade "Chorus"
+  (inicio `1:46` automático) y una sin tiempos.
+- [ ] El campo **Duration** de Details hace lo mismo: escribir `241` deja `2:41`.
 - [ ] Fin menor o igual que el inicio (`1:00`–`0:30`) → al guardar avisa, no
   guarda.
 - [ ] Solapes: pon Chorus `0:45–1:30` → aparece el aviso ámbar "Overlapping
@@ -129,20 +133,22 @@ acción exacta y lo que viste (§ *Cómo reportar*).
 ## 8. App — workspace, backing y A-B
 
 - [ ] **Open** → la lista se sustituye por el workspace (sin overlay): título,
-  artista, estado, chips de metadatos, **Backing**, Structure, Chord chart y
-  Evaluation. Aquí **no** hay FreqBlog: los metadatos se rellenan desde el
-  Manager al crear la canción.
-- [ ] **Backing**: el selector trae los medios reproducibles con el primary
-  marcado. **▶ Play** → suena en la barra inferior (la de siempre), el tiempo del
-  workspace avanza y el botón pasa a Pausa. La barra y el workspace muestran el
-  mismo tiempo.
-- [ ] Clic en una sección con tiempos → salta a su inicio y **reproduce**; su
-  bloque del chart se resalta. Una sección sin tiempos solo hace scroll.
+  artista, estado, chips de metadatos, **selector de backing**, Structure, Chord
+  chart y Evaluation. Aquí **no** hay FreqBlog: los metadatos se rellenan desde
+  el Manager al crear la canción.
+- [ ] **Backing**: el workspace **no tiene reproductor propio**; solo la línea
+  `BACKING [selector]` con los medios reproducibles (primary marcado) y, al
+  lado, los demás medios como chips (un PDF abre otra pestaña). Todo el
+  transporte (play, seek, tiempo, loop) es la barra inferior de la app.
+- [ ] Clic en una sección con tiempos → salta a su inicio y **reproduce** en la
+  barra; su bloque del chart se resalta. Una sección sin tiempos solo hace
+  scroll.
 - [ ] Botón **A–B** de una sección → el rango de la barra queda en los límites de
-  esa sección y el loop se cierra al llegar al final (se oye el salto al
-  inicio). El chip "A–B a–b" del backing aparece y la ✕ lo quita.
-- [ ] Cambia de backing en el selector → se carga el otro y **se limpia** el A-B.
-  Vuelve a la lista y abre otra canción → tampoco arrastra el A-B.
+  esa sección, el loop se cierra al llegar al final (se oye el salto al inicio)
+  y aparece el chip `A–B a–b` junto al selector; la ✕ lo quita.
+- [ ] Cambia de backing en el selector → se carga el otro (suena en la barra) y
+  **se limpia** el A-B. Vuelve a la lista y abre otra canción → tampoco arrastra
+  el A-B.
 - [ ] **← Back to Songbook** → lista con el buscador y el filtro que tuvieras.
 - [ ] Reload (F5) con una canción abierta → se reabre esa canción.
 

@@ -1882,7 +1882,11 @@ Decisiones que el documento no cerraba; cerradas en esta revisión:
 > al crear la canción. En el Manager, cambiar el **Capo** recalcula
 > **Key (shapes)** a partir de **Key (concert)** cuando esta última tiene valor
 > (capo N = shapes N semitonos por debajo de concert); con la tonalidad de
-> concierto vacía no se toca.
+> concierto vacía no se toca. Además: al añadir una sección su inicio se
+> rellena con el fin de la anterior + 1 s, los campos de tiempo (`m:ss`) se
+> formatean solos al escribir (`245` → `2:45`) y la ficha de la app **no lleva
+> reproductor propio**: solo el selector de backing y el chip A–B, porque el
+> transporte es la barra global del reproductor.
 
 ### 25.1 Ficheros
 

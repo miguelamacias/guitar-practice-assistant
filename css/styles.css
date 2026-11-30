@@ -2675,34 +2675,31 @@ body.manager-open { overflow: hidden; }
 .sb-ab-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
 .sb-ab-btn.is-on { color: #111; background: var(--accent); font-weight: 700; }
 
-/* Backing: the shared player reflected here, never a second one. */
-.sb-player-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.sb-player-select {
-    flex: 0 1 260px; min-width: 160px;
+/* Backing: only the selector and the A-B chip; the transport is the shared
+   player bar of the app, so the workspace does not repeat it. */
+.sb-backing-bar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin: 0 0 12px; min-height: 32px;
+}
+.sb-backing-label {
+    font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.6px;
+    color: var(--muted, #8a8a8a);
+}
+.sb-backing-select {
+    flex: 0 1 260px; min-width: 150px;
     background: #111; color: var(--text); border: 1px solid #333; border-radius: 6px;
-    padding: 6px 9px; font-family: inherit; font-size: 0.84rem;
+    padding: 5px 8px; font-family: inherit; font-size: 0.82rem;
 }
-.sb-player-toggle { flex: 0 0 auto; min-width: 96px; }
-.sb-player-progress {
-    flex: 1 1 200px; min-width: 120px; height: 8px; border-radius: 999px;
-    background: rgba(255, 255, 255, 0.10); overflow: hidden; cursor: pointer;
-}
-.sb-player-progress.is-live { background: rgba(255, 255, 255, 0.16); }
-.sb-player-fill { display: block; height: 100%; width: 0; background: var(--accent); }
-.sb-player-time {
-    flex: 0 0 auto; color: var(--muted, #8a8a8a); font-size: 0.78rem;
-    font-variant-numeric: tabular-nums;
-}
-.sb-player-range {
+.sb-backing-select:focus { outline: none; border-color: var(--accent); }
+.sb-ab-chip {
     flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
-    background: rgba(255, 255, 255, 0.06); border: 1px solid #444;
-    border-radius: 999px; padding: 3px 9px; color: #ddd;
-    font-family: inherit; font-size: 0.74rem; cursor: pointer;
+    background: rgba(255, 255, 255, 0.06); border: 1px solid #444; border-radius: 999px;
+    padding: 3px 9px; color: #ddd; font-family: inherit; font-size: 0.74rem; cursor: pointer;
 }
-.sb-player-range[hidden] { display: none; }
-.sb-player-range.is-on { border-color: var(--accent); color: #fff; }
-.sb-player-range-x { color: var(--muted, #8a8a8a); }
-.sb-player-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.sb-ab-chip[hidden] { display: none; }
+.sb-ab-chip.is-on { border-color: var(--accent); color: #fff; }
+.sb-ab-chip-x { color: var(--muted, #8a8a8a); }
+.sb-media-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .sb-chip.is-media { cursor: pointer; background: transparent; font-family: inherit; }
 .sb-chip.is-media:hover { border-color: var(--accent); color: #fff; }
 
@@ -2814,7 +2811,7 @@ body.manager-open { overflow: hidden; }
 /* Keyboard focus stays visible on the new controls. */
 .sb-btn:focus-visible, .sb-chip.is-toggle:focus-visible, .sb-ab-btn:focus-visible,
 .sb-star:focus-visible, .sb-transpose-step:focus-visible, .sb-transpose-value:focus-visible,
-.sb-structure-main:focus-visible, .sb-timeline-bar:focus-visible, .sb-player-toggle:focus-visible {
+.sb-structure-main:focus-visible, .sb-timeline-bar:focus-visible, .sb-ab-chip:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
 }

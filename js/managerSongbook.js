@@ -71,6 +71,39 @@
         return NaN;
     }
 
+    // "245" becomes "2:45" while typing: the last two digits are the seconds.
+    // A value that already carries a colon is only cleaned, so typing "2:45"
+    // by hand works the same way.
+    function formatTimeInput(input) {
+        const value = String(input.value || '');
+        if (value.indexOf(':') >= 0) {
+            const parts = value.split(':');
+            const minutes = parts[0].replace(/\D+/g, '');
+            const seconds = parts.slice(1).join('').replace(/\D+/g, '').slice(0, 2);
+            const next = minutes + ':' + seconds;
+            if (next !== value) input.value = next;
+            return;
+        }
+        const digits = value.replace(/\D+/g, '');
+        if (!digits) {
+            input.value = '';
+            return;
+        }
+        if (digits.length > 2) {
+            input.value = digits.slice(0, -2) + ':' + digits.slice(-2);
+            try { input.setSelectionRange(input.value.length, input.value.length); } catch (e) { /* noop */ }
+        }
+    }
+
+    // Start for a new section: one second after the end of the previous one.
+    function nextSectionStart() {
+        const rows = readSectionRows();
+        for (let i = rows.length - 1; i >= 0; i--) {
+            if (rows[i].end != null && !isNaN(rows[i].end)) return rows[i].end + 1;
+        }
+        return 0;
+    }
+
     function fmtDuration(sec) {
         const total = Math.round(Number(sec) || 0);
         if (!total) return '';
@@ -656,6 +689,8 @@
             setDirty(true);
         });
         name.addEventListener('input', updatePreview);
+        start.addEventListener('input', function () { formatTimeInput(start); });
+        end.addEventListener('input', function () { formatTimeInput(end); });
         start.addEventListener('input', updateOverlapNote);
         end.addEventListener('input', updateOverlapNote);
         name.addEventListener('input', updateOverlapNote);
@@ -1209,7 +1244,7 @@
 
         $('sbAddSectionBtn').addEventListener('click', function () {
             const list = $('sbSectionList');
-            const row = sectionRow({ name: '', kind: 'custom' });
+            const row = sectionRow({ name: '', kind: 'custom', start_seconds: nextSectionStart() });
             list.appendChild(row);
             refreshSectionEmpty();
             refreshChartSections();
@@ -1217,6 +1252,11 @@
             const name = row.querySelector('.sb-sec-name');
             if (name) name.focus();
         });
+
+        const duration = $('sbDuration');
+        if (duration) {
+            duration.addEventListener('input', function () { formatTimeInput(duration); });
+        }
 
         const capo = $('sbCapo');
         if (capo) {
