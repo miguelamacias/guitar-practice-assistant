@@ -263,13 +263,26 @@
         paintLoopState();
     }
 
-    // The workspace only mirrors the A-B range: the transport (play, seek,
-    // time, loop) is the shared bar at the bottom of the app.
+    // The workspace mirrors the play state of its backing and the A-B range;
+    // the rest of the transport (seek, time, loop) is the shared bar at the
+    // bottom of the app.
     function paintPlayer() {
         if (!playerRefs) return;
         const media = activeMedia();
         const api = playerApi();
         const mine = !!(api && media && api.currentSrc() === media.url && isLocalAudio(media));
+        const playing = !!(mine && pstate && pstate.playing);
+        if (playerRefs.play) {
+            const local = isLocalAudio(media);
+            playerRefs.play.hidden = !local;
+            if (local) {
+                playerRefs.play.classList.toggle('is-playing', playing);
+                playerRefs.play.setAttribute('aria-pressed', playing ? 'true' : 'false');
+                playerRefs.play.title = playing ? 'Pause the backing' : 'Play the backing';
+                playerRefs.play.setAttribute('aria-label',
+                    playing ? 'Pause the backing' : 'Play the backing');
+            }
+        }
         const range = (mine && pstate) ? pstate.range : null;
         if (!playerRefs.range) return;
         if (range && range.end > range.start) {
@@ -309,6 +322,22 @@
             api.load(media.url, mediaTitle(media));
         }
         render();
+    }
+
+    // Play/pause of the backing the workspace shows, on the shared player. It
+    // is what starts a backing the selector is already showing: with one medium
+    // there is nothing to change, so no `change` event would ever load it.
+    function toggleBacking() {
+        const api = playerApi();
+        const media = activeMedia();
+        if (!api || !isLocalAudio(media)) return;
+        if (api.currentSrc() !== media.url) {
+            api.load(media.url, mediaTitle(media));   // the shared bar autoplays
+            return;
+        }
+        const state = api.state();
+        if (state && state.playing) api.pause();
+        else api.play();
     }
 
     // Loads the active backing if it is not the one in the shared player.
@@ -430,6 +459,14 @@
             bar.appendChild(el('span', 'sb-ws-note', 'YouTube preview only'));
         }
 
+        // Same round button and icons as the shared bar: the workspace starts
+        // what the selector shows without a second transport.
+        const play = el('button', 'ap-play sb-backing-play');
+        play.type = 'button';
+        play.setAttribute('aria-pressed', 'false');
+        play.addEventListener('click', toggleBacking);
+        bar.appendChild(play);
+
         const range = el('button', 'sb-ab-chip');
         range.type = 'button';
         range.hidden = true;
@@ -454,7 +491,7 @@
         });
         if (others.length) bar.appendChild(mediaChips(others));
 
-        playerRefs = { range: range, rangeText: rangeText };
+        playerRefs = { play: play, range: range, rangeText: rangeText };
         paintPlayer();
         return bar;
     }

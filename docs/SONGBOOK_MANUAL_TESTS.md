@@ -145,10 +145,13 @@ acción exacta y lo que viste (§ *Cómo reportar*).
   estado **en una misma línea**, chips de metadatos, **selector de backing**,
   Structure, Chord chart y Evaluation. Aquí **no** hay FreqBlog: los metadatos
   se rellenan desde el Manager al crear la canción.
-- [ ] **Backing**: el workspace **no tiene reproductor propio**; solo la línea
-  `BACKING [selector]` con los medios reproducibles (primary marcado) y, al
-  lado, los demás medios como chips (un PDF abre otra pestaña). Todo el
-  transporte (play, seek, tiempo, loop) es la barra inferior de la app.
+- [ ] **Backing**: la línea `BACKING [selector] [▶]` con los medios reproducibles
+  (primary marcado) y, al lado, los demás medios como chips (un PDF abre otra
+  pestaña). El botón **▶** arranca el backing que muestra el selector y cambia a
+  **❚❚** mientras suena; también refleja el play/pausa hecho desde la barra.
+  **Cambiar** de backing en el selector ya lo carga y lo pone a sonar. El
+  selector es ancho de sobra y su flecha no tapa el texto más largo. El resto
+  del transporte (seek, tiempo, loop, A-B) sigue en la barra inferior de la app.
 - [ ] Clic en una sección con tiempos → salta a su inicio y **reproduce** en la
   barra; su bloque del chart se resalta. Una sección sin tiempos solo hace
   scroll.

@@ -1894,8 +1894,10 @@ Decisiones que el documento no cerraba; cerradas en esta revisión:
 > concierto vacía no se toca. Además: al añadir una sección su inicio se
 > rellena con el fin de la anterior + 1 s, los campos de tiempo (`m:ss`) se
 > formatean solos al escribir (`245` → `2:45`) y la ficha de la app **no lleva
-> reproductor propio**: solo el selector de backing y el chip A–B, porque el
-> transporte es la barra global del reproductor. Y en el pulido final: el tipo
+> reproductor propio**: solo el selector de backing con su botón play/pause —que
+> arranca ese backing en la barra global, nunca en un segundo reproductor— y el
+> chip A–B, porque el transporte es la barra global del reproductor.
+> Y en el pulido final: el tipo
 > de sección **`pre_chorus`** (migración que recrea `songbook_sections` con el
 > CHECK nuevo, copiando las filas 1:1) y la timeline más alta, con el nombre en
 > cada bloque solo cuando cabe. La transposición del chart **abre en el capo**
@@ -1932,6 +1934,7 @@ Decisiones que el documento no cerraba; cerradas en esta revisión:
 | 6 | Recursos | 30 comprobaciones (picker, round-trip de `cfg`, `study`/`backing`, oculta, sin backing) y 5 del cambio de query. |
 | 7 | Pulido | Timeline con lanes, transposición de la letra, gráfica de BPM, accesibilidad y rendimiento. |
 | 8 | Retoque de FreqBlog | 24 comprobaciones en Edge headless con la API simulada: botón único, un resultado que rellena, menú con varios candidatos que queda dentro del panel del editor, cierre al elegir / al cambiar de canción / con Escape, sin key y sin resultados; cero errores de consola. |
+| 9 | Play del backing | 16 comprobaciones en Edge headless sobre el sandbox: botón junto al selector, etiqueta más larga que cabe antes de la flecha, arranque del medio en la barra compartida (con la barra abierta), botón en pausa y reflejo del pausa; capturas de los tres estados y cero errores de consola. |
 
 ### 25.3 Desviaciones aceptadas
 
