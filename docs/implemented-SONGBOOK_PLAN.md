@@ -13,8 +13,8 @@
 > - Sección fija **Songbook** en la app (`js/songbook.js`) con tarjetas y
 >   workspace (backing, estructura + timeline, chart, evaluación).
 > - Reproductor compartido: la barra de siempre, con adapter en `players.js`.
-> - Recurso `song` en ejercicios (`study` / `backing`) y FreqBlog
->   (`js/songMeta.js`, compartido por Manager y app).
+> - Recurso `song` en ejercicios (`study` / `backing`) y FreqBlog en el Manager
+>   (`js/songMeta.js`; la sección de práctica no lo usa).
 >
 > **Desviaciones y límites conocidos** (ver §25.3): sin selector de medio
 > concreto por recurso, sin Bars, YouTube solo en preview y el scroll exacto del
@@ -1296,6 +1296,14 @@ GET /api/song/info?track=...&artist=...&isrc=...
 [Apply] → rellena solo los campos elegidos
 ```
 
+> **Cómo quedó al implementarlo (2026-11-30):** el editor tiene **un solo botón
+> `Fill from FreqBlog`**, sin buscador propio. La consulta sale del título y el
+> artista ya escritos; 1 resultado se aplica directo, varios abren un menú de
+> candidatos bajo el botón y 0 muestran un aviso. No hay pantalla de preview con
+> `÷2`/`×2` ni `Apply`: la procedencia (`metadata_source`, confianza de la
+> tonalidad y BPM alternativo) se ve luego en Theory, y lo que ya estaba escrito
+> sólo se sobrescribe tras confirmar.
+
 ### 13.2 Campos que se rellenan
 
 - `bpm` ← `bpm` o `bpm_snapped`.
@@ -1876,10 +1884,11 @@ Decisiones que el documento no cerraba; cerradas en esta revisión:
 
 ## 25. Implementación (2026-11-30)
 
-> **Ajustes posteriores al diseño:** el panel de FreqBlog del Manager está en la
-> cabecera del editor (debajo de Title/Artist), **no** dentro de Theory, y la
-> sección de práctica de la app **no** lleva FreqBlog: los metadatos se rellenan
-> al crear la canción. En el Manager, cambiar el **Capo** recalcula
+> **Ajustes posteriores al diseño:** FreqBlog vive en la cabecera del editor —hoy
+> un solo botón **Fill from FreqBlog** a la derecha de Title/Artist, sin buscador
+> propio: sustituye al panel con buscador, candidatos y preview—, **no** dentro de
+> Theory, y la sección de práctica de la app **no** lleva FreqBlog: los metadatos
+> se rellenan al crear la canción. En el Manager, cambiar el **Capo** recalcula
 > **Key (shapes)** a partir de **Key (concert)** cuando esta última tiene valor
 > (capo N = shapes N semitonos por debajo de concert); con la tonalidad de
 > concierto vacía no se toca. Además: al añadir una sección su inicio se
@@ -1902,14 +1911,14 @@ Decisiones que el documento no cerraba; cerradas en esta revisión:
 |---|---|
 | `db.py` | Tablas `songbook_*`, CRUD y validación, logs, `_resource_labels` con `songbook:<id>` y validación del recurso `song`. |
 | `server.py` | `/api/songbook/songs` (listado, alta, detalle, edición, borrado), `/visibility`, `/logs` y la comprobación de rutas locales de los medios. |
-| `manager.html`, `js/managerSongbook.js` | Pestaña y editor: lista, filtros, `Show hidden`, Details, Theory (con FreqBlog), Media, Structure, Chart, Tools, Evaluation. |
+| `manager.html`, `js/managerSongbook.js` | Pestaña y editor: lista, filtros, `Show hidden`, cabecera con `Fill from FreqBlog`, Details, Theory, Media, Structure, Chart, Tools, Evaluation. |
 | `js/manager.js` | Canciones en el picker de recursos, `cfg` del recurso `song`, aviso de canción oculta y refresco del picker al cambiar el Songbook. |
 | `js/songbook.js` | Sección fija: tarjetas, workspace, backing, estructura + timeline, chart (con transposición), evaluación e histórico. |
-| `js/songMeta.js` | Cliente y panel de FreqBlog compartido por Manager y app. |
+| `js/songMeta.js` | Cliente de FreqBlog del Manager (`search`, `lookup`, `values`, `describe`); sin UI. |
 | `js/players.js` | Adapter `GPH.players.songbook` sobre el `<audio>` y el A-B existentes. |
 | `js/practiceAssistant.js` | Recurso `song`: `study` abre el workspace, `backing` carga el primary; avisos de canción oculta/borrada/sin backing. |
 | `js/main.js`, `js/settings.js` | `loadSongbookPref()` y `songbook_enabled` (por defecto `'1'`). |
-| `css/styles.css`, `css/manager.css` | Estilos de la sección, del editor y del panel de FreqBlog. |
+| `css/styles.css`, `css/manager.css` | Estilos de la sección, del editor, del botón/menú de FreqBlog y del aviso de canción no disponible. |
 
 ### 25.2 Fases y verificación
 
@@ -1922,6 +1931,7 @@ Decisiones que el documento no cerraba; cerradas en esta revisión:
 | 5 | FreqBlog | 49 comprobaciones con la API simulada en el navegador (candidatos, 202, caché, baja confianza, sin key, aplicar). |
 | 6 | Recursos | 30 comprobaciones (picker, round-trip de `cfg`, `study`/`backing`, oculta, sin backing) y 5 del cambio de query. |
 | 7 | Pulido | Timeline con lanes, transposición de la letra, gráfica de BPM, accesibilidad y rendimiento. |
+| 8 | Retoque de FreqBlog | 24 comprobaciones en Edge headless con la API simulada: botón único, un resultado que rellena, menú con varios candidatos que queda dentro del panel del editor, cierre al elegir / al cambiar de canción / con Escape, sin key y sin resultados; cero errores de consola. |
 
 ### 25.3 Desviaciones aceptadas
 

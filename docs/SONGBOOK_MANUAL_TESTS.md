@@ -39,19 +39,23 @@ acción exacta y lo que viste (§ *Cómo reportar*).
 
 ## 2. Manager — FreqBlog (cabecera) y Theory
 
-- [ ] **Fill from FreqBlog** está en la cabecera del editor, justo debajo de
-  *Title* / *Artist* (no dentro de Theory), con el buscador ya relleno como
-  "Título - Artista".
-  - Sin API key en Settings → mensaje "No FreqBlog API key saved yet" y botón
-    **Open Settings** que lleva a la pestaña Settings.
-  - Con API key: **Search** → candidatos; elige uno → preview con BPM (y `÷2` /
-    `×2`), tonalidad con su % de confianza, duración, `cached` cuando toque y
-    *Low confidence* si la confianza < 80%.
-  - **Apply to the song** con campos vacíos → los rellena sin preguntar; con
-    campos ya escritos → **pregunta** antes de sobrescribir. Cancelar no cambia
-    nada.
-  - Guarda la canción: la línea "Metadata source: freqblog (key confidence …)"
-    aparece en Theory.
+- [ ] **Fill from FreqBlog** es un solo botón a la derecha de *Title* / *Artist*
+  (no dentro de Theory) y **no hay buscador aparte**: la consulta es el título y
+  el artista ya escritos ("Título - Artista").
+  - Sin título ni artista → aviso "Write a title and an artist first".
+  - Sin API key en Settings → aviso "No FreqBlog API key saved yet" y salta a la
+    pestaña Settings.
+  - Con un único resultado → rellena BPM, tonalidad (concert) y duración y avisa
+    "Metadata filled — review it and save the song"; el botón recupera su texto.
+  - Con varios resultados → se abre un **menú bajo el botón** con
+    `track — artista · álbum`; elegir uno lo rellena y el menú se cierra. Clicar
+    fuera del menú o pulsar Escape también lo cierra. El menú queda **dentro**
+    del panel (no se corta por la derecha).
+  - Sin resultados → "Not found in FreqBlog — check the title and the artist".
+  - Con BPM / tonalidad / duración ya escritos → **pregunta** antes de
+    sobrescribir; cancelar no cambia nada. Si todo coincide → "Nothing to fill".
+  - Guarda la canción: en Theory aparece "Metadata source: freqblog (key
+    confidence …) · alternate BPM …".
 - [ ] Pestaña **Theory**: BPM, BPM target, Key (concert), Key (shapes), Capo,
   Tuning y Time signature.
 - [ ] **Capo → Key (shapes)**: con Key (concert) = `A`, pon Capo 2 → Key (shapes)

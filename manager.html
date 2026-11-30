@@ -15,7 +15,7 @@
         } catch (e) { /* private mode: the CSS default is the shipped one */ }
     </script>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>%F0%9F%8E%B8</text></svg>">
-    <link rel="stylesheet" href="css/manager.css?v=87">
+    <link rel="stylesheet" href="css/manager.css?v=89">
 </head>
 <body>
 <div class="mgr" id="managerTopbar">
@@ -262,9 +262,10 @@
                         <label for="sbArtist">Artist</label>
                         <input type="text" id="sbArtist" maxlength="200" autocomplete="off">
                     </div>
-                    <div class="field sb-fb-field">
-                        <label>Fill from FreqBlog <span class="sub">(BPM, key and duration)</span></label>
-                        <div id="sbFreqblog"></div>
+                    <div class="sb-fb-wrap">
+                        <button id="sbFreqblogBtn" class="btn small sb-fb-btn" type="button"
+                                title="Search FreqBlog with the title and artist and fill BPM, key and duration">Fill from FreqBlog</button>
+                        <div id="sbFreqblogMenu" class="sb-fb-menu" hidden></div>
                     </div>
                 </div>
                 <div class="editor-actions">
@@ -986,8 +987,8 @@
 <script src="js/managerPaths.js?v=3"></script>
 <script src="js/managerSections.js?v=30"></script>
 <script src="js/managerGuitars.js?v=3"></script>
-<script src="js/songMeta.js?v=2"></script>
-<script src="js/managerSongbook.js?v=6"></script>
+<script src="js/songMeta.js?v=3"></script>
+<script src="js/managerSongbook.js?v=8"></script>
 <script src="js/managerHistory.js?v=43"></script>
 </body>
 </html>

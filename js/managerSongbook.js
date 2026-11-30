@@ -39,7 +39,7 @@
     let metaConfidence = null;
     let metaExact = null;
     let metaAlt = null;
-    let fbPanel = null;
+    let fbBusy = false;
     let lastCapo = 0;
 
     function setDirty(v) {
@@ -312,7 +312,6 @@
         $('sbHideBtn').title = song.hidden
             ? 'Make this song visible in the app again'
             : 'Hide this song everywhere without deleting its data';
-        mountFreqblog();
         const used = current.used_in || [];
         $('sbUsage').textContent = used.length
             ? 'Used by ' + used.length + (used.length === 1 ? ' exercise' : ' exercises') +
@@ -401,28 +400,99 @@
         }
     }
 
-    function mountFreqblog() {
-        if (!$('sbFreqblog') || !GPH.songMeta) return;
-        if (fbPanel) {
-            fbPanel.setQuery(fbQuery());
-            return;
-        }
-        fbPanel = GPH.songMeta.panel({
-            query: fbQuery(),
-            onApply: applyMeta,
-            onNeedKey: function () {
-                toast('Set the FreqBlog API key in Settings', true);
-                const tab = $('tabAbout');
-                if (tab) tab.click();
-            }
-        });
-        $('sbFreqblog').appendChild(fbPanel.root);
+    // One button: it searches with the title and artist already written and
+    // fills the metadata with the first match (or asks which one when there
+    // are several). No extra search box.
+    function fbQuery() {
+        const title = $('sbTitle') ? $('sbTitle').value.trim() : '';
+        const artist = $('sbArtist') ? $('sbArtist').value.trim() : '';
+        return [title, artist].filter(Boolean).join(' - ');
     }
 
-    // Song and artist, the query the plan documents for FreqBlog.
-    function fbQuery() {
-        if (!current) return '';
-        return [current.song.title, current.song.artist].filter(Boolean).join(' - ');
+    function fbButtonLabel(text) {
+        const button = $('sbFreqblogBtn');
+        if (button) button.textContent = text;
+    }
+
+    function closeFbMenu() {
+        const menu = $('sbFreqblogMenu');
+        if (!menu) return;
+        menu.hidden = true;
+        menu.innerHTML = '';
+    }
+
+    function renderFbMenu(list) {
+        const menu = $('sbFreqblogMenu');
+        if (!menu) return;
+        menu.innerHTML = '';
+        list.forEach(function (candidate) {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.className = 'sb-fb-item';
+            item.textContent = (candidate.track || 'Unknown track') +
+                (candidate.artist ? ' \u2014 ' + candidate.artist : '') +
+                (candidate.album ? '  \u00b7  ' + candidate.album : '');
+            item.addEventListener('click', function () {
+                closeFbMenu();
+                loadCandidate(candidate);
+            });
+            menu.appendChild(item);
+        });
+        menu.hidden = false;
+    }
+
+    function freqblogError(error) {
+        const info = GPH.songMeta ? GPH.songMeta.describe(error) : { text: 'FreqBlog error', needKey: false };
+        toast(info.text, true);
+        if (info.needKey) {
+            const tab = $('tabAbout');
+            if (tab) tab.click();
+        }
+    }
+
+    async function loadCandidate(candidate) {
+        const songId = current ? current.song.id : null;
+        fbButtonLabel('Analysing\u2026');
+        try {
+            const payload = await GPH.songMeta.lookup(candidate);
+            // The user may have opened another song while FreqBlog answered.
+            if (!current || current.song.id !== songId) return;
+            applyMeta(GPH.songMeta.values(payload));
+        } catch (error) {
+            freqblogError(error);
+        } finally {
+            fbButtonLabel('Fill from FreqBlog');
+        }
+    }
+
+    async function runFreqblog() {
+        if (!current || !GPH.songMeta || fbBusy) return;
+        const query = fbQuery();
+        if (!query) {
+            toast('Write a title and an artist first', true);
+            return;
+        }
+        closeFbMenu();
+        fbBusy = true;
+        fbButtonLabel('Searching\u2026');
+        const button = $('sbFreqblogBtn');
+        if (button) button.disabled = true;
+        try {
+            const list = await GPH.songMeta.search(query);
+            if (!list.length) {
+                toast('Not found in FreqBlog \u2014 check the title and the artist', true);
+            } else if (list.length === 1) {
+                await loadCandidate(list[0]);
+            } else {
+                renderFbMenu(list);
+            }
+        } catch (error) {
+            freqblogError(error);
+        } finally {
+            fbBusy = false;
+            if (button) button.disabled = false;
+            fbButtonLabel('Fill from FreqBlog');
+        }
     }
 
     // Fills the editor (never the stored song: the user still presses Save).
@@ -1053,6 +1123,7 @@
     }
 
     async function openDetail(id) {
+        closeFbMenu();
         current = await api('GET', '/api/songbook/songs/' + id);
         selectedId = id;
         renderList();
@@ -1261,6 +1332,18 @@
             setDirty(true);
             const name = row.querySelector('.sb-sec-name');
             if (name) name.focus();
+        });
+
+        const fbButton = $('sbFreqblogBtn');
+        if (fbButton) fbButton.addEventListener('click', runFreqblog);
+        document.addEventListener('mousedown', function (event) {
+            const menu = $('sbFreqblogMenu');
+            if (!menu || menu.hidden) return;
+            if (event.target.closest && event.target.closest('.sb-fb-wrap')) return;
+            closeFbMenu();
+        });
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') closeFbMenu();
         });
 
         const duration = $('sbDuration');
