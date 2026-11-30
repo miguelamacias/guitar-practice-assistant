@@ -1,26 +1,26 @@
 # Songbook — Documento de diseño definitivo
 
-> **Estado:** listo para implementar por fases (diseño cerrado; decisiones y
-> micro-decisiones en §24).
-> **Fecha:** 2026-11-14  
-> **Ámbito:** nueva funcionalidad Songbook de Guitar Practice Hub.  
-> **Documento independiente:** no requiere leer los planes anteriores para implementarlo.
+> **Estado:** implementado (fases 1-7 completas en la rama `feature/songbook`).
+> **Fecha del diseño:** 2026-11-14
+> **Implementado:** 2026-11-30
+> **Ámbito:** nueva funcionalidad Songbook de Guitar Practice Hub.
+> **Documento independiente:** no requiere leer los planes anteriores para entenderlo.
 >
-> **No hay implementación de la app en este momento.** (El mockup estático que
-> acompañaba a este plan se retiró en la 1.5.0.)
+> **Qué se ha construido** (detalle en §25):
+> - Tablas `songbook_songs`, `songbook_media`, `songbook_sections`,
+>   `songbook_practice_logs` y API `/api/songbook/*` (migración aditiva).
+> - Pestaña **Songbook** en el Manager (`js/managerSongbook.js`).
+> - Sección fija **Songbook** en la app (`js/songbook.js`) con tarjetas y
+>   workspace (backing, estructura + timeline, chart, evaluación).
+> - Reproductor compartido: la barra de siempre, con adapter en `players.js`.
+> - Recurso `song` en ejercicios (`study` / `backing`) y FreqBlog
+>   (`js/songMeta.js`, compartido por Manager y app).
 >
-> **Revisión 2026-11-26 (v1.5.6):** documento contrastado con el código actual y
-> corregidas las referencias que habían quedado desfasadas:
-> pestañas reales del Manager (Routines | Exercises | Sections | Guitars |
-> History | Settings), recursos guardados en las tablas `resources` +
-> `catalog_exercise_resources` (ya no hay `exercises.resources_json`), el
-> reproductor local **ya tiene A-B, seek y loop** en la barra de audio, las
-> secciones fijas se controlan con `loadAssistantPref`/`loadFretboardFixed` y
-> `BroadcastChannel('gph')`, los checkboxes de Settings tienen ids propios
-> (`assistantEnabled`, `fbEnabled`, …) y este fichero es
-> `docs/pending-SONGBOOK_PLAN.md`. Las decisiones de la revisión están en la
-> sección 24; con ellas el documento no necesita más intervención del usuario
-> para implementarse (solo su OK para migrar la BD real y para commit/versión).
+> **Desviaciones y límites conocidos** (ver §25.3): sin selector de medio
+> concreto por recurso, sin Bars, YouTube solo en preview y el scroll exacto del
+> workspace no se restaura (sí la canción y la última sección resaltada).
+>
+> **Pruebas manuales:** `docs/SONGBOOK_MANUAL_TESTS.md`.
 
 ---
 
@@ -1470,7 +1470,7 @@ Nov 10 · 145 BPM · ★★★☆☆
 
 | Fichero | Cambio |
 |---|---|
-| `docs/pending-SONGBOOK_PLAN.md` | Este documento. Al implementar, renombrar a `docs/implemented-SONGBOOK_PLAN.md` (convención del repo). |
+| `docs/implemented-SONGBOOK_PLAN.md` | Este documento (renombrado al implementar, convención del repo). |
 
 ---
 
@@ -1871,3 +1871,48 @@ Decisiones que el documento no cerraba; cerradas en esta revisión:
    - etiquetas de estado: Learning / Polishing / Ready (§3.1);
    - colores de sección: hex fijos por `kind` (§11.3);
    - `songbook_media.meta_json`: vacío por defecto, solo apoyos (§4.2).
+
+---
+
+## 25. Implementación (2026-11-30)
+
+### 25.1 Ficheros
+
+| Fichero | Qué aporta |
+|---|---|
+| `db.py` | Tablas `songbook_*`, CRUD y validación, logs, `_resource_labels` con `songbook:<id>` y validación del recurso `song`. |
+| `server.py` | `/api/songbook/songs` (listado, alta, detalle, edición, borrado), `/visibility`, `/logs` y la comprobación de rutas locales de los medios. |
+| `manager.html`, `js/managerSongbook.js` | Pestaña y editor: lista, filtros, `Show hidden`, Details, Theory (con FreqBlog), Media, Structure, Chart, Tools, Evaluation. |
+| `js/manager.js` | Canciones en el picker de recursos, `cfg` del recurso `song`, aviso de canción oculta y refresco del picker al cambiar el Songbook. |
+| `js/songbook.js` | Sección fija: tarjetas, workspace, backing, estructura + timeline, chart (con transposición), evaluación e histórico. |
+| `js/songMeta.js` | Cliente y panel de FreqBlog compartido por Manager y app. |
+| `js/players.js` | Adapter `GPH.players.songbook` sobre el `<audio>` y el A-B existentes. |
+| `js/practiceAssistant.js` | Recurso `song`: `study` abre el workspace, `backing` carga el primary; avisos de canción oculta/borrada/sin backing. |
+| `js/main.js`, `js/settings.js` | `loadSongbookPref()` y `songbook_enabled` (por defecto `'1'`). |
+| `css/styles.css`, `css/manager.css` | Estilos de la sección, del editor y del panel de FreqBlog. |
+
+### 25.2 Fases y verificación
+
+| Fase | Contenido | Verificación hecha |
+|---|---|---|
+| 1 | Modelo y CRUD | Migración probada sobre una copia de `practice.db` (datos idénticos), ~110 comprobaciones de DB y ~30 HTTP en sandbox. |
+| 2 | Manager | 40 comprobaciones en Edge headless + capturas de los 7 paneles, cero errores de consola. |
+| 3 | Sección principal | 45 comprobaciones + capturas a 1600 y 1920 px. |
+| 4 | Audio | 40 comprobaciones con un WAV real servido por `/api/media` (seek, A-B, wrap en B, cambio de backing). |
+| 5 | FreqBlog | 49 comprobaciones con la API simulada en el navegador (candidatos, 202, caché, baja confianza, sin key, aplicar). |
+| 6 | Recursos | 30 comprobaciones (picker, round-trip de `cfg`, `study`/`backing`, oculta, sin backing) y 5 del cambio de query. |
+| 7 | Pulido | Timeline con lanes, transposición de la letra, gráfica de BPM, accesibilidad y rendimiento. |
+
+### 25.3 Desviaciones aceptadas
+
+1. **Sin selector de medio por recurso**: `cfg.media_id` se omite siempre, así
+   que el ejercicio sigue al primary actual (el plan lo marcaba como opcional).
+2. **Sin `Bars`**: fuera de alcance desde el diseño.
+3. **YouTube**: solo preview; sin seek ni A-B.
+4. **Scroll del workspace**: se recuerda la canción abierta y la última sección
+   (resaltada), no la posición exacta del scroll, para que un reload no salte
+   la vista al chart.
+5. **Duración**: el workspace muestra la del audio al cargarlo, pero no se
+   escribe sola en la canción; la ficha la edita a mano o la rellena FreqBlog.
+6. **Timeline**: se dibuja solo si la canción tiene duración y alguna sección
+   con inicio y fin; si no, queda la lista de secciones.

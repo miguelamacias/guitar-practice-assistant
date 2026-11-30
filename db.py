@@ -3680,7 +3680,7 @@ def get_settings_prefix(conn, prefix):
 # A song is its own unit of work: metadata, media (with one primary backing),
 # timed sections, a chord chart, tool settings and one practice log per day.
 # Nothing here is shared with `songs`/`song_folders`, which index local files.
-# See docs/pending-SONGBOOK_PLAN.md.
+# See docs/implemented-SONGBOOK_PLAN.md.
 
 SONGBOOK_STATUSES = ('learning', 'polishing', 'performance_ready')
 SONGBOOK_CHART_MODES = ('lyrics', 'free')

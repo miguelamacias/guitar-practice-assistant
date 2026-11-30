@@ -1,5 +1,5 @@
 // Manager > Songbook: songs, media, sections, chord chart, tool settings and
-// one practice log per day. See docs/pending-SONGBOOK_PLAN.md (§7).
+// one practice log per day. See docs/implemented-SONGBOOK_PLAN.md (§7).
 // Exposes GPH.songbookManager { init, show, reload }.
 (function (GPH) {
     'use strict';

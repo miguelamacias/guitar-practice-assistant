@@ -1,7 +1,7 @@
 // Songbook section of the app: the cards of the songs and, inside the same
 // fixed card, the workspace (chart, structure and evaluation).
 // Exposes GPH.songbook { init, load, open, close, reload }.
-// See docs/pending-SONGBOOK_PLAN.md (§8, §9, §11 and §14).
+// See docs/implemented-SONGBOOK_PLAN.md (§8, §9, §11 and §14).
 (function (GPH) {
     'use strict';
 
@@ -34,6 +34,9 @@
     // dropped when the open song changes.
     let fbPanel = null;
     let fbOpen = false;
+    // Chart transposition: a view only, the saved text never changes.
+    let chartShift = 0;
+    let lastLoopPaint = null;
 
     // ------------------------------------------------------------- helpers ---
 
@@ -144,6 +147,8 @@
         let line = box.querySelector('.sb-app-msg');
         if (!line) {
             line = el('div', 'sb-app-msg');
+            line.setAttribute('role', 'status');
+            line.setAttribute('aria-live', 'polite');
             box.insertBefore(line, box.firstChild);
         }
         line.textContent = message;
@@ -228,6 +233,9 @@
         playerRefs.time.textContent = fmtTime(time) + ' / ' + (duration ? fmtTime(duration) : '\u2014');
         const pct = duration ? Math.max(0, Math.min(100, (time / duration) * 100)) : 0;
         playerRefs.fill.style.width = pct + '%';
+        playerRefs.progress.setAttribute('aria-valuenow', String(Math.round(pct)));
+        playerRefs.progress.setAttribute('aria-valuetext',
+            fmtTime(time) + (duration ? ' of ' + fmtTime(duration) : ''));
         playerRefs.progress.classList.toggle('is-live', mine);
         if (playerRefs.button) {
             const isYoutube = !!(media && media.kind === 'youtube');
@@ -243,6 +251,7 @@
                 playerRefs.rangeText.textContent = 'A\u2013B ' + fmtTime(range.start) +
                     ' \u2013 ' + fmtTime(range.end);
                 playerRefs.range.classList.toggle('is-on', !!range.on);
+                playerRefs.range.setAttribute('aria-pressed', range.on ? 'true' : 'false');
             } else {
                 playerRefs.range.hidden = true;
             }
@@ -346,17 +355,29 @@
         paintLoopState();
     }
 
-    // A-B state of the rows (the section the Songbook set), in place.
+    // A-B state of the rows and of the timeline bars (the section the
+    // Songbook set), painted in place only when it changed.
     function paintLoopState() {
+        const key = String(loopSectionId);
+        if (key === lastLoopPaint && document.querySelector('.sb-structure-row')) return;
+        lastLoopPaint = key;
+        Array.prototype.forEach.call(
+            document.querySelectorAll('.sb-structure-row[data-section-id], .sb-timeline-bar[data-section-id]'),
+            function (row) {
+                const on = Number(row.dataset.sectionId) === loopSectionId;
+                row.classList.toggle('is-looping', on);
+                if (row.classList.contains('sb-timeline-bar')) {
+                    row.setAttribute('aria-pressed', on ? 'true' : 'false');
+                }
+            });
         Array.prototype.forEach.call(document.querySelectorAll('.sb-structure-row'), function (row) {
-            const on = Number(row.dataset.sectionId) === loopSectionId;
-            row.classList.toggle('is-looping', on);
             const button = row.querySelector('.sb-ab-btn');
-            if (button) {
-                button.classList.toggle('is-on', on);
-                button.title = on ? 'Clear the A-B loop of this section'
-                    : 'Loop this section (A-B)';
-            }
+            if (!button) return;
+            const on = Number(row.dataset.sectionId) === loopSectionId;
+            button.classList.toggle('is-on', on);
+            button.setAttribute('aria-pressed', on ? 'true' : 'false');
+            button.title = on ? 'Clear the A-B loop of this section'
+                : 'Loop this section (A-B)';
         });
     }
 
@@ -403,6 +424,10 @@
 
         const progress = el('div', 'sb-player-progress');
         progress.title = 'Click to seek';
+        progress.setAttribute('role', 'progressbar');
+        progress.setAttribute('aria-label', 'Playback progress');
+        progress.setAttribute('aria-valuemin', '0');
+        progress.setAttribute('aria-valuemax', '100');
         const fill = el('span', 'sb-player-fill');
         progress.appendChild(fill);
         progress.addEventListener('click', function (event) {
@@ -420,6 +445,8 @@
         const range = el('button', 'sb-player-range');
         range.type = 'button';
         range.hidden = true;
+        range.setAttribute('aria-pressed', 'false');
+        range.setAttribute('aria-label', 'A-B loop of this section');
         const rangeText = el('span', null, '');
         range.appendChild(rangeText);
         const clear = el('span', 'sb-player-range-x', '\u2715');
@@ -499,6 +526,7 @@
         line.appendChild(toggle);
         line.appendChild(el('span', 'sb-ws-note',
             'BPM, key and duration from the audio analysis'));
+        toggle.setAttribute('aria-expanded', fbOpen ? 'true' : 'false');
         box.appendChild(line);
         if (fbOpen) {
             const panel = ensureFreqblogPanel();
@@ -707,6 +735,8 @@
             box.appendChild(el('div', 'sb-empty', 'No sections yet.'));
             return box;
         }
+        const timeline = timelineEl();
+        if (timeline) box.appendChild(timeline);
         const list = el('div', 'sb-structure-list');
         sections.forEach(function (section) {
             const row = el('div', 'sb-structure-row' +
@@ -738,6 +768,70 @@
         return box;
     }
 
+    // Proportional timeline of the sections over the song: one lane when they
+    // do not overlap, one lane per overlap when they do. Without a known
+    // duration there is nothing to draw and the list is the only view.
+    function timelineEl() {
+        const total = Number(song.song.duration_seconds) || 0;
+        if (!total) return null;
+        const timed = (song.sections || []).filter(function (section) {
+            return section.start_seconds != null && section.end_seconds != null &&
+                section.end_seconds > section.start_seconds;
+        }).slice().sort(function (a, b) {
+            return (a.start_seconds - b.start_seconds) || (a.id - b.id);
+        });
+        if (!timed.length) return null;
+
+        const lanes = [];
+        timed.forEach(function (section) {
+            let lane = null;
+            for (let i = 0; i < lanes.length; i++) {
+                if (lanes[i].end <= section.start_seconds) { lane = lanes[i]; break; }
+            }
+            if (!lane) {
+                lane = { end: 0, items: [] };
+                lanes.push(lane);
+            }
+            lane.items.push(section);
+            lane.end = Math.max(lane.end, section.end_seconds);
+        });
+
+        const box = el('div', 'sb-timeline');
+        box.setAttribute('role', 'list');
+        box.setAttribute('aria-label', 'Song timeline');
+        function pct(seconds) {
+            return Math.max(0, Math.min(100, (seconds / total) * 100));
+        }
+        lanes.forEach(function (lane) {
+            const row = el('div', 'sb-timeline-lane');
+            row.setAttribute('role', 'listitem');
+            lane.items.forEach(function (section) {
+                const start = pct(section.start_seconds);
+                const width = Math.max(0.6, pct(section.end_seconds) - start);
+                const bar = el('button', 'sb-timeline-bar' +
+                    (loopSectionId === section.id ? ' is-looping' : ''));
+                bar.type = 'button';
+                bar.dataset.sectionId = String(section.id);
+                bar.style.left = start + '%';
+                bar.style.width = width + '%';
+                bar.style.setProperty('--bar-color', sectionColor(section));
+                bar.title = (section.name || 'Untitled') + '  ' + sectionRange(section);
+                bar.setAttribute('aria-label', bar.title + ' \u2014 play from here');
+                bar.addEventListener('click', function () { goToSection(section); });
+                if (width > 7) {
+                    bar.appendChild(el('span', 'sb-timeline-label', section.name || 'Untitled'));
+                }
+                row.appendChild(bar);
+            });
+            box.appendChild(row);
+        });
+        const axis = el('div', 'sb-timeline-axis');
+        axis.appendChild(el('span', null, '0:00'));
+        axis.appendChild(el('span', null, fmtTime(total)));
+        box.appendChild(axis);
+        return box;
+    }
+
     function activateSection(sectionId, scroll) {
         const target = $('sbChartBlock-' + sectionId);
         if (!target) return;
@@ -749,7 +843,53 @@
         try { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* noop */ }
     }
 
-    function chartBlock(title, text, id, color) {
+    // ---- chart (lyrics can be transposed; the saved text never changes) ----
+
+    const SHARP_NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const FLAT_NOTES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+    function noteIndex(name) {
+        const at = SHARP_NOTES.indexOf(name);
+        return at >= 0 ? at : FLAT_NOTES.indexOf(name);
+    }
+
+    function shiftNote(name, semitones, flats) {
+        const at = noteIndex(name);
+        if (at < 0) return name;
+        const next = ((at + semitones) % 12 + 12) % 12;
+        return (flats ? FLAT_NOTES : SHARP_NOTES)[next];
+    }
+
+    // Root + quality + optional /bass, transposed in place. The spelling style
+    // of the written chord is kept: a Bb chart stays in flats, a B chart in
+    // sharps (so Bm + 2 is C#m, not Dbm).
+    function shiftChord(token, semitones) {
+        const match = /^([A-G][#b]?)([^\/]*)(?:\/([A-G][#b]?))?$/.exec(token);
+        if (!match) return token;
+        const flats = /b/.test(match[1]) || /b/.test(match[3] || '');
+        let out = shiftNote(match[1], semitones, flats) + match[2];
+        if (match[3]) out += '/' + shiftNote(match[3], semitones, flats);
+        return out;
+    }
+
+    // A line is a chord line when every token can be read as a chord.
+    function isChordLine(line) {
+        const tokens = line.trim().split(/\s+/);
+        if (!tokens.length) return false;
+        return tokens.every(function (token) {
+            return /^[A-G][#b]?[A-Za-z0-9+#\u00b0\u00f8()\u266f\u266d]*(\/[A-G][#b]?)?$/.test(token);
+        });
+    }
+
+    function transposeChart(text, semitones) {
+        if (!semitones) return text;
+        return String(text || '').split('\n').map(function (line) {
+            if (!isChordLine(line)) return line;
+            // Each token is replaced in place: the columns stay as written.
+            return line.replace(/\S+/g, function (token) { return shiftChord(token, semitones); });
+        }).join('\n');
+    }
+
+    function chartBlock(title, text, id, color, transpose) {
         const block = el('div', 'sb-chart-block');
         if (id) block.id = 'sbChartBlock-' + id;
         const head = el('div', 'sb-chart-block-head');
@@ -760,8 +900,72 @@
         }
         head.appendChild(el('span', 'sb-chart-block-title', title));
         block.appendChild(head);
-        block.appendChild(el('pre', 'sb-chart-text', text));
+        block.appendChild(el('pre', 'sb-chart-text', transpose ? transposeChart(text, chartShift) : text));
         return block;
+    }
+
+    function fillChartBlocks(container) {
+        const data = song.song;
+        const lyrics = data.chart_mode !== 'free';
+        if (lyrics) {
+            // "Whole song" first, then one block per section in list order.
+            if ((data.chart_text || '').trim()) {
+                container.appendChild(chartBlock('Whole song', data.chart_text, null, null, true));
+            }
+            (song.sections || []).forEach(function (section) {
+                if (!(section.chart_text || '').trim()) return;
+                const range = sectionRange(section);
+                const title = (section.name || 'Untitled') + (range ? '  \u00b7  ' + range : '');
+                container.appendChild(chartBlock(title, section.chart_text, section.id,
+                    sectionColor(section), true));
+            });
+        } else if ((data.chart_text || '').trim()) {
+            container.appendChild(chartBlock('Chart', data.chart_text, null, null, false));
+        }
+    }
+
+    function transposeControls() {
+        const box = el('div', 'sb-transpose');
+        box.setAttribute('role', 'group');
+        box.setAttribute('aria-label', 'Transpose the chords');
+        const down = el('button', 'sb-transpose-step', '\u2212');
+        down.type = 'button';
+        down.title = 'Transpose down a semitone';
+        down.setAttribute('aria-label', 'Transpose down a semitone');
+        down.addEventListener('click', function () { setChartShift(chartShift - 1); });
+        const value = el('button', 'sb-transpose-value',
+            chartShift > 0 ? '+' + chartShift : String(chartShift));
+        value.type = 'button';
+        value.title = 'Semitones over the written key (click to reset)';
+        value.setAttribute('aria-label', 'Transposition: ' + chartShift + ' semitones, click to reset');
+        value.addEventListener('click', function () { setChartShift(0); });
+        const up = el('button', 'sb-transpose-step', '+');
+        up.type = 'button';
+        up.title = 'Transpose up a semitone';
+        up.setAttribute('aria-label', 'Transpose up a semitone');
+        up.addEventListener('click', function () { setChartShift(chartShift + 1); });
+        box.appendChild(el('span', 'sb-ws-note', 'Transpose'));
+        box.appendChild(down);
+        box.appendChild(value);
+        box.appendChild(up);
+        return box;
+    }
+
+    function setChartShift(semitones) {
+        const next = Math.max(-11, Math.min(11, semitones));
+        if (next === chartShift) return;
+        chartShift = next;
+        const holder = $('sbChartBlocks');
+        if (holder) {
+            holder.innerHTML = '';
+            fillChartBlocks(holder);
+        }
+        const label = document.querySelector('.sb-transpose-value');
+        if (label) {
+            label.textContent = chartShift > 0 ? '+' + chartShift : String(chartShift);
+            label.setAttribute('aria-label',
+                'Transposition: ' + chartShift + ' semitones, click to reset');
+        }
     }
 
     function chartEl() {
@@ -771,26 +975,14 @@
         head.appendChild(el('h3', null, 'Chord chart'));
         head.appendChild(el('span', 'sb-ws-note',
             data.chart_mode === 'free' ? 'Free text' : 'Chords above the lyrics'));
+        if (data.chart_mode !== 'free') head.appendChild(transposeControls());
         box.appendChild(head);
 
         const blocks = el('div', 'sb-chart-blocks');
-        if (data.chart_mode === 'free') {
-            if ((data.chart_text || '').trim()) {
-                blocks.appendChild(chartBlock('Chart', data.chart_text));
-            }
-        } else {
-            // "Whole song" first, then one block per section in list order.
-            if ((data.chart_text || '').trim()) {
-                blocks.appendChild(chartBlock('Whole song', data.chart_text));
-            }
-            (song.sections || []).forEach(function (section) {
-                if (!(section.chart_text || '').trim()) return;
-                const range = sectionRange(section);
-                const title = (section.name || 'Untitled') + (range ? '  \u00b7  ' + range : '');
-                blocks.appendChild(chartBlock(title, section.chart_text, section.id,
-                    sectionColor(section)));
-            });
-        }
+        blocks.id = 'sbChartBlocks';
+        blocks.setAttribute('role', 'group');
+        blocks.setAttribute('aria-label', 'Chord chart');
+        fillChartBlocks(blocks);
         if (!blocks.children.length) {
             box.appendChild(el('div', 'sb-empty', 'No chart yet. Write it in the Manager.'));
             return box;
@@ -850,10 +1042,14 @@
             const btn = el('button', 'sb-star' + (i <= draft.feel_score ? ' is-on' : ''), '\u2605');
             btn.type = 'button';
             btn.title = i + ' of 5';
+            btn.setAttribute('aria-label', 'Feel ' + i + ' of 5');
+            btn.setAttribute('aria-pressed', i <= draft.feel_score ? 'true' : 'false');
             btn.addEventListener('click', function () {
                 draft.feel_score = (draft.feel_score === i) ? 0 : i;
                 Array.prototype.forEach.call(feelBox.children, function (node, index) {
                     node.classList.toggle('is-on', index < draft.feel_score);
+                    node.setAttribute('aria-pressed',
+                        index < draft.feel_score ? 'true' : 'false');
                 });
             });
             feelBox.appendChild(btn);
@@ -887,11 +1083,14 @@
                     (draft.sections.indexOf(section.id) >= 0 ? ' is-on' : ''), section.name || 'Untitled');
                 chip.type = 'button';
                 chip.style.setProperty('--chip-color', sectionColor(section));
+                chip.setAttribute('aria-pressed',
+                    draft.sections.indexOf(section.id) >= 0 ? 'true' : 'false');
                 chip.addEventListener('click', function () {
                     const at = draft.sections.indexOf(section.id);
                     if (at >= 0) draft.sections.splice(at, 1);
                     else draft.sections.push(section.id);
                     chip.classList.toggle('is-on', at < 0);
+                    chip.setAttribute('aria-pressed', at < 0 ? 'true' : 'false');
                 });
                 chips.appendChild(chip);
             });
@@ -927,6 +1126,51 @@
         box.appendChild(form);
     }
 
+    // Practice progress: the BPM achieved of every log, oldest first.
+    function progressEl() {
+        const logs = (song.logs || []).slice().reverse().filter(function (log) {
+            return Number(log.bpm_achieved) > 0;
+        });
+        if (logs.length < 2) return null;
+        const values = logs.map(function (log) { return Number(log.bpm_achieved); });
+        const min = Math.min.apply(null, values);
+        const max = Math.max.apply(null, values);
+        const span = Math.max(1, max - min);
+        const width = 220;
+        const height = 46;
+        const pad = 5;
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('class', 'sb-progress-chart');
+        svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+        svg.setAttribute('role', 'img');
+        svg.setAttribute('aria-label', 'BPM progress from ' + values[0] + ' to ' +
+            values[values.length - 1] + ', minimum ' + min + ', maximum ' + max);
+        const points = values.map(function (value, index) {
+            const x = pad + (width - 2 * pad) * (index / (values.length - 1));
+            const y = height - pad - (height - 2 * pad) * ((value - min) / span);
+            return x.toFixed(1) + ',' + y.toFixed(1);
+        });
+        const line = document.createElementNS(ns, 'polyline');
+        line.setAttribute('points', points.join(' '));
+        line.setAttribute('class', 'sb-progress-line');
+        svg.appendChild(line);
+        const last = points[points.length - 1].split(',');
+        const dot = document.createElementNS(ns, 'circle');
+        dot.setAttribute('cx', last[0]);
+        dot.setAttribute('cy', last[1]);
+        dot.setAttribute('r', '2.6');
+        dot.setAttribute('class', 'sb-progress-dot');
+        svg.appendChild(dot);
+
+        const box = el('div', 'sb-progress');
+        box.appendChild(el('span', 'sb-ws-note', 'BPM progress'));
+        box.appendChild(svg);
+        box.appendChild(el('span', 'sb-progress-last',
+            values[0] + ' \u2192 ' + values[values.length - 1]));
+        return box;
+    }
+
     function evaluationEl() {
         const box = el('div', 'sb-ws-block sb-eval');
         const head = el('div', 'sb-ws-block-head');
@@ -948,6 +1192,8 @@
         } else {
             box.appendChild(el('div', 'sb-empty', 'No practice logged yet.'));
         }
+        const progress = progressEl();
+        if (progress) box.appendChild(progress);
 
         if (formOpen) {
             renderForm(box);
@@ -1044,8 +1290,11 @@
         box.classList.toggle('is-workspace', inWorkspace);
         box.innerHTML = '';
         playerRefs = null;
+        lastLoopPaint = null;
         box.appendChild(inWorkspace ? workspaceEl() : listEl());
-        if (message) paintMessage();
+        // The live region is always there, so a message is read out when it
+        // arrives instead of appearing with its own text already inside.
+        paintMessage();
         if (inWorkspace && ui.sections[song.song.id] != null) {
             activateSection(ui.sections[song.song.id], false);
         }
@@ -1069,6 +1318,7 @@
             if (changed) {
                 mediaId = null;
                 loopSectionId = null;
+                chartShift = 0;
                 fbPanel = null;
                 fbOpen = false;
                 const api = playerApi();

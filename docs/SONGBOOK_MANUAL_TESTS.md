@@ -1,0 +1,235 @@
+# Songbook — Plan de pruebas manuales
+
+Checklist para comprobar el Songbook a mano, en este orden. Cada punto dice
+**qué hacer** y **qué debería pasar**. Si algo no coincide, apunta el punto, la
+acción exacta y lo que viste (§ *Cómo reportar*).
+
+---
+
+## 0. Antes de empezar
+
+- [ ] **Backup**: `practice.db` se copia solo al arrancar el servidor
+  (`backups/practice-backup-YYYYMMDD.db`, se guardan los 7 últimos). Si vas a
+  probar el borrado de canciones, haz antes una copia manual y compruébala:
+  `backups/practice.db.pre-songbook.…bak` o una nueva con fecha de hoy.
+- [ ] **Sandbox primero** para lo destructivo: `IniciarPracticeHubSandbox.vbs`
+  (usa `practice_sandbox.db`). Lo de cada día (crear, practicar, evaluar) se
+  puede probar ya en la app normal.
+- [ ] Abre el Manager (botón **Manage**) y comprueba que existe la pestaña
+  **Songbook** entre *Sections* y *Guitars*.
+- [ ] En **Settings** > *Songbook* el checkbox **Show Songbook section** está
+  marcado.
+
+**No hace falta probar**: móvil ni tablet. La interfaz es solo para PC.
+
+---
+
+## 1. Manager — crear una canción
+
+- [ ] Songbook > **+ New song** → aparece una canción "New song" seleccionada y
+  el editor con la pestaña **Details**.
+- [ ] Pon título, artista, duración `4:10`, estado *Learning*, dificultad 3 y
+  una nota. **Save song** → el botón deja de estar resaltado y sale el aviso
+  "Song saved".
+- [ ] Recarga la página (F5): la canción sigue con esos datos y sigue
+  seleccionada.
+- [ ] Escribe el título vacío y guarda → aviso, no guarda (el título es
+  obligatorio).
+- [ ] Duración con basura (`abc`) → aviso de formato, no guarda.
+
+## 2. Manager — Theory y FreqBlog
+
+- [ ] Pestaña **Theory**: BPM, BPM target, Key (concert), Key (shapes), Capo,
+  Tuning y Time signature. Rellena BPM 158, Key concert D, Key shapes C, Capo 2
+  → **Save**.
+- [ ] **Fill from FreqBlog**: el buscador viene con "Título - Artista".
+  - Sin API key en Settings → mensaje "No FreqBlog API key saved yet" y botón
+    **Open Settings** que lleva a la pestaña Settings.
+  - Con API key: **Search** → candidatos; elige uno → preview con BPM (y `÷2` /
+    `×2`), tonalidad con su % de confianza, duración, `cached` cuando toque y
+    *Low confidence* si la confianza < 80%.
+  - **Apply to the song** con campos vacíos → los rellena sin preguntar; con
+    campos ya escritos → **pregunta** antes de sobrescribir. Cancelar no cambia
+    nada.
+  - Guarda la canción: la línea "Metadata source: freqblog (key confidence …)"
+    aparece bajo los campos.
+- [ ] Comprueba que **no** se tocan: Capo, Key (shapes), estructura, chart ni la
+  evaluación.
+
+## 3. Manager — Media
+
+- [ ] **+ Choose local file** con un MP3 → fila con la ruta, la etiqueta del ID3
+  (título — artista) y el rol *Audio / Backing*.
+- [ ] Con un solo backing, el radio **Primary** queda marcado solo.
+- [ ] Añade un segundo backing: el primary no cambia. Marca el otro → el
+  primero se desmarca.
+- [ ] Un backing con la URL vacía no puede ser primary (radio deshabilitado).
+- [ ] Cambia el rol de un backing a *Reference* → su radio *Primary* se
+  deshabilita y se desmarca.
+- [ ] **+ YouTube** y **+ External link** piden URL y etiqueta. Elimina una fila
+  con la ✕ → desaparece.
+- [ ] **Save** y recarga: todo sigue igual, incluido el primary.
+
+## 4. Manager — Structure y Chart
+
+- [ ] **Structure** > **+ Add section**: nombre "Intro", tipo *Intro*, inicio
+  `0:00`, fin `0:14`, color y notas. Añade "Verse 1" `0:14–0:45`, "Chorus"
+  `0:45–1:18` y una sin tiempos.
+- [ ] Fin menor o igual que el inicio (`1:00`–`0:30`) → al guardar avisa, no
+  guarda.
+- [ ] Solapes: pon Chorus `0:45–1:30` → aparece el aviso ámbar "Overlapping
+  sections (allowed)" y **sí** se puede guardar.
+- [ ] Botones ↑ / ↓ reordenan las secciones; guarda y recarga: el orden se
+  mantiene.
+- [ ] **Chart** en modo *Lyrics*: escribe en **Whole song** (p. ej.
+  `D           Bm` / `Whole song line`) y, eligiendo "Verse 1" en el selector,
+  su bloque. El **preview** muestra "WHOLE SONG" arriba y luego cada sección con
+  acordes encima de la letra, en monoespaciado.
+- [ ] Cambia a modo *Free*: un solo textarea, sin selector de sección, y el
+  preview muestra solo ese texto.
+- [ ] Vuelve a *Lyrics* y guarda.
+
+## 5. Manager — Tools y Evaluation
+
+- [ ] **Tools**: activa el metrónomo (158, 4/4, 8th notes, acento) y el drum
+  machine (preset, grid, swing). **Save** y recarga: los valores vuelven.
+- [ ] **Evaluation** > **+ Add log**: fecha de hoy, BPM achieved, Feel (estrellas),
+  Difficulty, secciones practicadas (chips) y notas. **Save evaluation** → el
+  log de hoy aparece arriba.
+- [ ] Vuelve a pulsar el botón (ahora "Edit today's log") → **edita el mismo log**
+  (no crea otro). Comprueba el histórico debajo.
+- [ ] El chip **BPM achieved** de la cabecera se actualiza con el log, y
+  **BPM target** no cambia.
+
+## 6. Manager — ocultar, mostrar y borrar
+
+- [ ] **Hide** → el botón pasa a **Unhide**, la tarjeta se muestra apagada con
+  la etiqueta *Hidden* y, con **Show hidden** desmarcado, desaparece de la lista.
+- [ ] Sin **Show hidden**, la canción oculta **no** aparece en la app ni en el
+  selector de recursos de un ejercicio.
+- [ ] **Unhide** → vuelve a todas partes.
+- [ ] **Delete** → pide confirmación y avisa si algún ejercicio apunta a la
+  canción. (En sandbox.) Al aceptar, desaparece la canción, sus medios,
+  secciones y logs.
+
+## 7. App — lista de canciones
+
+- [ ] Recarga la app (F5): la sección **Songbook** aparece después de *Theory*.
+- [ ] Las tarjetas muestran estado, duración, tonalidad (concert → shapes si
+  difieren), capo, BPM → objetivo, backing principal, "N logs · last …" y
+  **Open**.
+- [ ] El buscador filtra por título y artista; el selector por estado; ambos se
+  recuerdan tras recargar.
+- [ ] En Settings, desmarca **Show Songbook section** → la sección desaparece
+  de la app; vuelve a marcarlo → reaparece con los datos intactos.
+
+## 8. App — workspace, backing y A-B
+
+- [ ] **Open** → la lista se sustituye por el workspace (sin overlay): título,
+  artista, estado, chips de metadatos, *Fill from FreqBlog*, **Backing**,
+  Structure, Chord chart y Evaluation.
+- [ ] **Backing**: el selector trae los medios reproducibles con el primary
+  marcado. **▶ Play** → suena en la barra inferior (la de siempre), el tiempo del
+  workspace avanza y el botón pasa a Pausa. La barra y el workspace muestran el
+  mismo tiempo.
+- [ ] Clic en una sección con tiempos → salta a su inicio y **reproduce**; su
+  bloque del chart se resalta. Una sección sin tiempos solo hace scroll.
+- [ ] Botón **A–B** de una sección → el rango de la barra queda en los límites de
+  esa sección y el loop se cierra al llegar al final (se oye el salto al
+  inicio). El chip "A–B a–b" del backing aparece y la ✕ lo quita.
+- [ ] Cambia de backing en el selector → se carga el otro y **se limpia** el A-B.
+  Vuelve a la lista y abre otra canción → tampoco arrastra el A-B.
+- [ ] **← Back to Songbook** → lista con el buscador y el filtro que tuvieras.
+- [ ] Reload (F5) con una canción abierta → se reabre esa canción.
+
+## 9. App — timeline y transposición (fase 7)
+
+- [ ] Con duración y secciones con tiempos, encima de los chips aparece la
+  **timeline**: una fila con las secciones proporcionadas y el eje `0:00 … 4:10`.
+  Con solapes, una fila por carril y ningún bloque encima de otro.
+- [ ] Clic en un bloque de la timeline → igual que clicar la sección (se resalta
+  y suena desde su inicio).
+- [ ] Sin duración (0) o sin secciones con tiempos → no hay timeline, solo la
+  lista.
+- [ ] En **Chord chart**, con el botón `−` / `+` / valor central: los acordes
+  cambian de tono (D → E con +2) manteniendo las columnas, y la letra no se
+  toca. El valor central vuelve a 0. Recarga: el chart vuelve al tono escrito
+  (la transposición es solo una vista).
+- [ ] En modo *Free* no aparecen los botones de transposición.
+
+## 10. App — YouTube y documentos
+
+- [ ] Media de tipo **YouTube** en una canción: al elegirla se abre el modal de
+  preview y aparece "YouTube preview only"; clicar una sección **no** mueve el
+  vídeo y no hay botones A–B.
+- [ ] Un medio con rol *Chart* (PDF/imagen) aparece como chip "Other media" y
+  abre el documento en otra pestaña.
+
+## 11. App — evaluación
+
+- [ ] Sin log de hoy: **+ Add log** abre el formulario precargado con el último
+  log. Estrellas, BPM, dificultad, secciones y notas → **Save evaluation** →
+  aviso y el histórico se actualiza.
+- [ ] Con log de hoy: el formulario ya está abierto ("Edit today's log") y
+  guardar **actualiza** ese log.
+- [ ] Con dos o más logs con BPM aparece la mini-gráfica **BPM progress** con el
+  `primero → último`.
+
+## 12. Recurso de canción en un ejercicio
+
+- [ ] Manager > **Exercises** (catálogo) > abre un ejercicio > **Resources** >
+  picker → al final aparecen `Song: Título — Artista` de las canciones
+  visibles.
+- [ ] Elige una canción → aparece `mode: study | backing`. Elige *study* y
+  guarda; recarga y comprueba que el modo sigue.
+- [ ] Asigna ese ejercicio a un slot de una rutina (Routines) y dale a
+  **Start Practicing** > **Play**:
+  - `study` → se revela la sección Songbook, se abre la canción y se hace scroll.
+  - `backing` → solo suena el backing principal, sin abrir el workspace.
+- [ ] Oculta la canción y vuelve a guardar el ejercicio: la fila se queda con la
+  etiqueta "— unavailable" y el aviso "Song hidden or deleted", y **el guardado
+  no borra la referencia**.
+- [ ] Con la canción oculta, Play en el ejercicio → aviso "Song hidden" y **no**
+  se abre la canción.
+- [ ] Canción sin backing + recurso en modo *backing* → aviso "This song has no
+  backing track".
+- [ ] Un ejercicio no puede tener dos audios: si añades un backing normal y una
+  canción, solo suena uno.
+
+## 13. Regresión (lo que ya existía)
+
+- [ ] Una rutina normal (sin canciones) arranca, cuenta atrás, cambia de
+  ejercicio y termina como siempre.
+- [ ] Un ejercicio con backing MP3 normal suena; la barra permite play/pausa,
+  seek, loop y A-B a mano.
+- [ ] Metrónomo y drum machine arrancan y guardan su configuración.
+- [ ] **History** (Manager) sigue mostrando sesiones y estadísticas; los plays
+  del Songbook cuentan como audio normal.
+- [ ] Scrobbling: si está activo, un backing escuchado desde el Songbook se
+  encola como cualquier pista.
+- [ ] La app no se rompe si el servidor no responde (`/api/songbook` caído): la
+  sección muestra "Could not load the songbook".
+
+## 14. Datos
+
+- [ ] Al arrancar el servidor se crea la copia diaria en `backups/`.
+- [ ] Las tablas `songs` / `song_folders` (índice de archivos locales) siguen
+  intactas y las listas de *Backing Tracks* funcionan igual.
+- [ ] Ocultar una canción no borra nada: al mostrarla otra vez, medios,
+  secciones, chart y logs siguen ahí.
+- [ ] No hay datos de canciones en `localStorage` (solo preferencias: filtro,
+  búsqueda, canción abierta y última sección).
+
+---
+
+## Cómo reportar
+
+Si algo falla, apunta:
+
+1. **Punto del checklist** (por ejemplo "8 — A-B de una sección").
+2. **Qué hiciste** exactamente (canción, botones, valores).
+3. **Qué esperabas** y **qué pasó**.
+4. Si se puede: **captura** de la zona y **mensaje de la consola** (F12 >
+   Console) si hay líneas en rojo.
+
+Con eso se puede reproducir sin adivinar.
