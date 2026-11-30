@@ -2775,56 +2775,6 @@ body.manager-open { overflow: hidden; }
     .grid-layout .songbook-section { margin-top: 0; }
 }
 
-/* FreqBlog panel (Manager + Songbook workspace share these classes) */
-.fb-panel {
-    border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px;
-    padding: 10px 12px; background: rgba(255, 255, 255, 0.03);
-}
-.fb-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.fb-query {
-    flex: 1 1 240px; min-width: 160px;
-    background: #111; color: var(--text); border: 1px solid #333; border-radius: 6px;
-    padding: 7px 10px; font-family: inherit; font-size: 0.86rem;
-}
-.fb-query:focus { outline: none; border-color: var(--accent); }
-.fb-search, .fb-apply {
-    background: var(--accent); border: 1px solid var(--accent); color: #111;
-    border-radius: 6px; padding: 7px 12px; font-family: inherit; font-size: 0.82rem;
-    font-weight: 600; cursor: pointer;
-}
-.fb-search:hover, .fb-apply:hover { filter: brightness(1.08); }
-.fb-apply { margin-top: 8px; }
-.fb-step {
-    background: #2a2a2a; color: #fff; border: 1px solid #444; border-radius: 6px;
-    padding: 2px 8px; font-family: inherit; font-size: 0.76rem; cursor: pointer;
-}
-.fb-step:disabled { opacity: 0.45; cursor: default; }
-.fb-msg { font-size: 0.78rem; color: var(--muted, #8a8a8a); margin-top: 6px; min-height: 1em; }
-.fb-msg.is-error { color: #ff8888; }
-.fb-keylink {
-    background: transparent; border: 0; padding: 0; cursor: pointer;
-    color: var(--accent); font-family: inherit; font-size: inherit; text-decoration: underline;
-}
-.fb-cands { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
-.fb-cand {
-    text-align: left; background: #1b1b1b; color: var(--text);
-    border: 1px solid #383838; border-radius: 6px; padding: 6px 9px;
-    font-family: inherit; font-size: 0.8rem; cursor: pointer;
-}
-.fb-cand:hover { border-color: var(--accent); }
-.fb-result { margin-top: 8px; }
-.fb-matched { font-size: 0.82rem; color: #ddd; }
-.fb-values { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.fb-chip {
-    display: inline-block; padding: 2px 9px; border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.04);
-    font-size: 0.76rem; color: #ddd;
-}
-.fb-bpm { border-color: rgba(233, 30, 99, 0.45); color: #fff; }
-.fb-note { font-size: 0.72rem; color: var(--muted, #8a8a8a); }
-.fb-note.is-warn { color: #ffb74d; }
-.sb-freqblog { margin: 0 0 12px; }
-.sb-freqblog-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
 
 /* Timeline of the sections: one lane, or one per overlap. */
 .sb-timeline { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; }

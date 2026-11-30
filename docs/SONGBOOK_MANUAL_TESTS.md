@@ -37,12 +37,11 @@ acción exacta y lo que viste (§ *Cómo reportar*).
   obligatorio).
 - [ ] Duración con basura (`abc`) → aviso de formato, no guarda.
 
-## 2. Manager — Theory y FreqBlog
+## 2. Manager — FreqBlog (cabecera) y Theory
 
-- [ ] Pestaña **Theory**: BPM, BPM target, Key (concert), Key (shapes), Capo,
-  Tuning y Time signature. Rellena BPM 158, Key concert D, Key shapes C, Capo 2
-  → **Save**.
-- [ ] **Fill from FreqBlog**: el buscador viene con "Título - Artista".
+- [ ] **Fill from FreqBlog** está en la cabecera del editor, justo debajo de
+  *Title* / *Artist* (no dentro de Theory), con el buscador ya relleno como
+  "Título - Artista".
   - Sin API key en Settings → mensaje "No FreqBlog API key saved yet" y botón
     **Open Settings** que lleva a la pestaña Settings.
   - Con API key: **Search** → candidatos; elige uno → preview con BPM (y `÷2` /
@@ -52,9 +51,13 @@ acción exacta y lo que viste (§ *Cómo reportar*).
     campos ya escritos → **pregunta** antes de sobrescribir. Cancelar no cambia
     nada.
   - Guarda la canción: la línea "Metadata source: freqblog (key confidence …)"
-    aparece bajo los campos.
-- [ ] Comprueba que **no** se tocan: Capo, Key (shapes), estructura, chart ni la
-  evaluación.
+    aparece en Theory.
+- [ ] Pestaña **Theory**: BPM, BPM target, Key (concert), Key (shapes), Capo,
+  Tuning y Time signature.
+- [ ] **Capo → Key (shapes)**: con Key (concert) = `A`, pon Capo 2 → Key (shapes)
+  pasa a `G` automáticamente; Capo 5 → `E`; vuelve a Capo 0 → otra vez `A`.
+  Con Key (concert) vacía, mover el capo **no** rellena Key (shapes).
+- [ ] Comprueba que **no** se tocan: estructura, chart ni la evaluación.
 
 ## 3. Manager — Media
 
@@ -126,8 +129,9 @@ acción exacta y lo que viste (§ *Cómo reportar*).
 ## 8. App — workspace, backing y A-B
 
 - [ ] **Open** → la lista se sustituye por el workspace (sin overlay): título,
-  artista, estado, chips de metadatos, *Fill from FreqBlog*, **Backing**,
-  Structure, Chord chart y Evaluation.
+  artista, estado, chips de metadatos, **Backing**, Structure, Chord chart y
+  Evaluation. Aquí **no** hay FreqBlog: los metadatos se rellenan desde el
+  Manager al crear la canción.
 - [ ] **Backing**: el selector trae los medios reproducibles con el primary
   marcado. **▶ Play** → suena en la barra inferior (la de siempre), el tiempo del
   workspace avanza y el botón pasa a Pausa. La barra y el workspace muestran el

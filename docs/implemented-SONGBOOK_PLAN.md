@@ -1876,6 +1876,14 @@ Decisiones que el documento no cerraba; cerradas en esta revisión:
 
 ## 25. Implementación (2026-11-30)
 
+> **Ajustes posteriores al diseño:** el panel de FreqBlog del Manager está en la
+> cabecera del editor (debajo de Title/Artist), **no** dentro de Theory, y la
+> sección de práctica de la app **no** lleva FreqBlog: los metadatos se rellenan
+> al crear la canción. En el Manager, cambiar el **Capo** recalcula
+> **Key (shapes)** a partir de **Key (concert)** cuando esta última tiene valor
+> (capo N = shapes N semitonos por debajo de concert); con la tonalidad de
+> concierto vacía no se toca.
+
 ### 25.1 Ficheros
 
 | Fichero | Qué aporta |

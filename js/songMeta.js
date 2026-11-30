@@ -113,32 +113,32 @@
     // opts: { query, onApply(values), onNeedKey(), onMessage(text) }
     function panel(opts) {
         const options = opts || {};
-        const root = el('div', 'fb-panel');
-        const row = el('div', 'fb-row');
+        const root = el('div', 'fbm-panel');
+        const row = el('div', 'fbm-row');
 
         const query = document.createElement('input');
         query.type = 'search';
-        query.className = 'fb-query';
+        query.className = 'fbm-query';
         query.placeholder = 'Song and artist\u2026';
         query.autocomplete = 'off';
         query.value = options.query || '';
         query.setAttribute('aria-label', 'Song to look up in FreqBlog');
 
-        const go = el('button', 'fb-search', 'Search');
+        const go = el('button', 'fbm-search', 'Search');
         go.type = 'button';
 
         row.appendChild(query);
         row.appendChild(go);
         root.appendChild(row);
 
-        const msg = el('div', 'fb-msg');
+        const msg = el('div', 'fbm-msg');
         root.appendChild(msg);
 
-        const cands = el('div', 'fb-cands');
+        const cands = el('div', 'fbm-cands');
         cands.hidden = true;
         root.appendChild(cands);
 
-        const result = el('div', 'fb-result');
+        const result = el('div', 'fbm-result');
         result.hidden = true;
         root.appendChild(result);
 
@@ -161,7 +161,7 @@
             const info = describe(error);
             say(info.text, true);
             if (info.needKey && options.onNeedKey) {
-                const link = el('button', 'fb-keylink', 'Open Settings');
+                const link = el('button', 'fbm-keylink', 'Open Settings');
                 link.type = 'button';
                 link.addEventListener('click', function () { options.onNeedKey(); });
                 msg.appendChild(document.createTextNode(' \u00b7 '));
@@ -174,15 +174,15 @@
             result.innerHTML = '';
             const data = current;
 
-            const matched = el('div', 'fb-matched');
+            const matched = el('div', 'fbm-matched');
             matched.textContent = data.reached || 'Matched song';
             if (data.album) matched.textContent += ' \u00b7 ' + data.album;
             result.appendChild(matched);
 
-            const line = el('div', 'fb-values');
-            const bpmChip = el('span', 'fb-chip fb-bpm', 'BPM ' + (offered || '\u2014'));
+            const line = el('div', 'fbm-values');
+            const bpmChip = el('span', 'fbm-chip fb-bpm', 'BPM ' + (offered || '\u2014'));
             line.appendChild(bpmChip);
-            const half = el('button', 'fb-step', '\u00f72');
+            const half = el('button', 'fbm-step', '\u00f72');
             half.type = 'button';
             half.title = 'Halve the BPM (half-time feel)';
             half.disabled = !offered;
@@ -190,7 +190,7 @@
                 offered = Math.max(20, Math.round(offered / 2));
                 renderResult();
             });
-            const dbl = el('button', 'fb-step', '\u00d72');
+            const dbl = el('button', 'fbm-step', '\u00d72');
             dbl.type = 'button';
             dbl.title = 'Double the BPM (double-time feel)';
             dbl.disabled = !offered;
@@ -200,24 +200,24 @@
             });
             line.appendChild(half);
             line.appendChild(dbl);
-            if (data.bpm_alt) line.appendChild(el('span', 'fb-note', 'alt ' + data.bpm_alt));
+            if (data.bpm_alt) line.appendChild(el('span', 'fbm-note', 'alt ' + data.bpm_alt));
             if (data.key) {
-                line.appendChild(el('span', 'fb-chip', 'Key ' + data.key));
+                line.appendChild(el('span', 'fbm-chip', 'Key ' + data.key));
                 if (data.key_confidence !== null) {
-                    line.appendChild(el('span', 'fb-note',
+                    line.appendChild(el('span', 'fbm-note',
                         Math.round(data.key_confidence * 100) + '% key confidence'));
                 }
             }
             if (data.duration_seconds) {
                 const m = Math.floor(data.duration_seconds / 60);
                 const s = data.duration_seconds % 60;
-                line.appendChild(el('span', 'fb-chip', m + ':' + (s < 10 ? '0' + s : s)));
+                line.appendChild(el('span', 'fbm-chip', m + ':' + (s < 10 ? '0' + s : s)));
             }
-            if (data.cached) line.appendChild(el('span', 'fb-note', 'cached'));
-            if (data.low_confidence) line.appendChild(el('span', 'fb-note is-warn', 'Low confidence'));
+            if (data.cached) line.appendChild(el('span', 'fbm-note', 'cached'));
+            if (data.low_confidence) line.appendChild(el('span', 'fbm-note is-warn', 'Low confidence'));
             result.appendChild(line);
 
-            const apply = el('button', 'fb-apply', 'Apply to the song');
+            const apply = el('button', 'fbm-apply', 'Apply to the song');
             apply.type = 'button';
             apply.addEventListener('click', function () {
                 const out = JSON.parse(JSON.stringify(data));
@@ -232,7 +232,7 @@
             clearCandidates();
             cands.hidden = !list.length;
             list.forEach(function (candidate) {
-                const item = el('button', 'fb-cand');
+                const item = el('button', 'fbm-cand');
                 item.type = 'button';
                 item.textContent = candidate.track || '(unknown track)';
                 if (candidate.artist) item.textContent += ' \u2014 ' + candidate.artist;

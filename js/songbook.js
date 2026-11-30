@@ -32,8 +32,6 @@
     let playerRefs = null;
     // FreqBlog panel: kept alive across renders so a search is not lost, and
     // dropped when the open song changes.
-    let fbPanel = null;
-    let fbOpen = false;
     // Chart transposition: a view only, the saved text never changes.
     let chartShift = 0;
     let lastLoopPaint = null;
@@ -490,90 +488,6 @@
             chips.appendChild(chip);
         });
         return chips;
-    }
-
-    // ------------------------------------------------------------ metadata ---
-
-    function ensureFreqblogPanel() {
-        if (fbPanel || !GPH.songMeta) return fbPanel;
-        fbPanel = GPH.songMeta.panel({
-            query: freqblogQuery(),
-            onApply: applyMeta,
-            onNeedKey: function () {
-                if (GPH.openManager) GPH.openManager('about');
-            }
-        });
-        return fbPanel;
-    }
-
-    // What the panel searches for: the song and the artist, the way the plan
-    // documents the FreqBlog query.
-    function freqblogQuery() {
-        return [song.song.title, song.song.artist].filter(Boolean).join(' - ');
-    }
-
-    function freqblogBlock() {
-        const box = el('div', 'sb-freqblog');
-        const line = el('div', 'sb-freqblog-line');
-        const toggle = el('button', 'sb-btn', fbOpen ? 'Hide FreqBlog' : 'Fill from FreqBlog');
-        toggle.type = 'button';
-        toggle.title = 'Look the song up in FreqBlog and fill BPM, key and duration';
-        toggle.addEventListener('click', function () {
-            fbOpen = !fbOpen;
-            render();
-            if (fbOpen && fbPanel) fbPanel.focus();
-        });
-        line.appendChild(toggle);
-        line.appendChild(el('span', 'sb-ws-note',
-            'BPM, key and duration from the audio analysis'));
-        toggle.setAttribute('aria-expanded', fbOpen ? 'true' : 'false');
-        box.appendChild(line);
-        if (fbOpen) {
-            const panel = ensureFreqblogPanel();
-            if (panel) box.appendChild(panel.root);
-        }
-        return box;
-    }
-
-    // Fills the song straight away (the workspace has no form): only the
-    // fields FreqBlog knows, and never an existing value without asking.
-    async function applyMeta(values) {
-        if (!song || !values) return;
-        const data = song.song;
-        const changes = {};
-        const overwrite = [];
-        if (values.bpm && values.bpm !== data.bpm) {
-            changes.bpm = values.bpm;
-            if (data.bpm) overwrite.push('BPM');
-        }
-        if (values.key && values.key !== data.key_concert) {
-            changes.key_concert = values.key;
-            if (data.key_concert) overwrite.push('Key (concert)');
-        }
-        if (values.duration_seconds && values.duration_seconds !== data.duration_seconds) {
-            changes.duration_seconds = values.duration_seconds;
-            if (data.duration_seconds) overwrite.push('Duration');
-        }
-        if (values.bpm_exact != null) changes.bpm_exact = values.bpm_exact;
-        if (values.bpm_alt != null) changes.bpm_alt = values.bpm_alt;
-        if (values.key_confidence != null) changes.metadata_confidence = values.key_confidence;
-        if (!data.title && values.title) changes.title = values.title;
-        if (!data.artist && values.artist) changes.artist = values.artist;
-        if (!Object.keys(changes).length) {
-            say('Nothing to fill: the song already has those values');
-            return;
-        }
-        if (overwrite.length && !confirm('Overwrite ' + overwrite.join(', ') +
-            ' with the FreqBlog values?')) return;
-        changes.metadata_source = 'freqblog';
-        try {
-            await apiSend('PUT', '/api/songbook/songs/' + data.id, changes);
-            await open(data.id);
-            await refreshList();
-            say('Metadata filled from FreqBlog');
-        } catch (e) {
-            say('Could not save the metadata: ' + e.message);
-        }
     }
 
     // ---------------------------------------------------------------- list ---
@@ -1268,7 +1182,6 @@
         wrap.appendChild(head);
 
         wrap.appendChild(metaStrip());
-        wrap.appendChild(freqblogBlock());
         wrap.appendChild(backingBlock());
         wrap.appendChild(structureBlock());
         // The chart needs the full width (monospaced columns); the evaluation
@@ -1319,8 +1232,6 @@
                 mediaId = null;
                 loopSectionId = null;
                 chartShift = 0;
-                fbPanel = null;
-                fbOpen = false;
                 const api = playerApi();
                 if (api) api.clearLoopRange();   // a new song never inherits A-B
                 formOpen = false;

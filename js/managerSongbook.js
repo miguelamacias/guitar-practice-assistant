@@ -38,6 +38,7 @@
     let metaExact = null;
     let metaAlt = null;
     let fbPanel = null;
+    let lastCapo = 0;
 
     function setDirty(v) {
         dirty = GPH.mgr.setDirty('sbSaveBtn', v, 'Save this song');
@@ -187,7 +188,12 @@
         const meta = document.createElement('span');
         meta.className = 'sb-item-meta';
         const bits = [STATUS_LABELS[song.status] || 'Learning'];
-        if (song.key_shapes || song.key_concert) bits.push('Key ' + (song.key_shapes || song.key_concert));
+        if (song.key_shapes || song.key_concert) {
+            bits.push('Key ' + (song.key_shapes && song.key_concert &&
+                song.key_shapes !== song.key_concert
+                ? song.key_concert + ' → ' + song.key_shapes
+                : (song.key_shapes || song.key_concert)));
+        }
         if (song.bpm) bits.push(song.bpm + ' BPM');
         if (song.capo) bits.push('Capo ' + song.capo);
         if (song.duration_seconds) bits.push(fmtDuration(song.duration_seconds));
@@ -271,6 +277,7 @@
         $('sbHideBtn').title = song.hidden
             ? 'Make this song visible in the app again'
             : 'Hide this song everywhere without deleting its data';
+        mountFreqblog();
         const used = current.used_in || [];
         $('sbUsage').textContent = used.length
             ? 'Used by ' + used.length + (used.length === 1 ? ' exercise' : ' exercises') +
@@ -301,8 +308,8 @@
             ? null : song.metadata_confidence;
         metaExact = (song.bpm_exact === null || song.bpm_exact === undefined) ? null : song.bpm_exact;
         metaAlt = song.bpm_alt || null;
+        lastCapo = song.capo || 0;
         paintMetaSource();
-        mountFreqblog();
     }
 
     function paintMetaSource() {
@@ -318,6 +325,44 @@
         } else {
             meta.hidden = true;
             meta.textContent = '';
+        }
+    }
+
+    // Note names for the capo. Major black keys read better in flats (Bb, Eb,
+    // Ab, Db, Gb); minor keys are written with sharps (F#m, C#m, G#m).
+    const KEY_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const KEY_FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+    const FLAT_KEY_SPELLINGS = ['Db', 'Eb', 'Gb', 'Ab', 'Bb'];
+
+    function transposeKeyName(name, semitones) {
+        const text = String(name || '').trim();
+        const match = /^([A-G])([#b]?)(.*)$/.exec(text);
+        if (!match) return text;
+        const written = match[1] + match[2];
+        const at = KEY_SHARP.indexOf(written) >= 0
+            ? KEY_SHARP.indexOf(written)
+            : KEY_FLAT.indexOf(written);
+        if (at < 0) return text;
+        const next = ((at + semitones) % 12 + 12) % 12;
+        const minor = /^m(in(or)?)?$/i.test(match[3] || '');
+        const flats = !minor && FLAT_KEY_SPELLINGS.indexOf(KEY_FLAT[next]) >= 0;
+        return (flats ? KEY_FLAT[next] : KEY_SHARP[next]) + match[3];
+    }
+
+    // A capo N means playing shapes N semitones below the concert key (capo 2,
+    // G shapes -> A sounds). The field only follows when the concert key is
+    // filled; whatever the user wrote by hand stays when it is empty.
+    function syncShapesFromCapo() {
+        if (!current) return;
+        const capo = num($('sbCapo').value, 0, 12);
+        if (capo === lastCapo) return;
+        lastCapo = capo;
+        const concert = $('sbKeyConcert').value.trim();
+        if (!concert) return;
+        const shapes = capo ? transposeKeyName(concert, -capo) : concert;
+        if (shapes && $('sbKeyShapes').value !== shapes) {
+            $('sbKeyShapes').value = shapes;
+            setDirty(true);
         }
     }
 
@@ -1172,6 +1217,12 @@
             const name = row.querySelector('.sb-sec-name');
             if (name) name.focus();
         });
+
+        const capo = $('sbCapo');
+        if (capo) {
+            capo.addEventListener('input', syncShapesFromCapo);
+            capo.addEventListener('change', syncShapesFromCapo);
+        }
 
         $('sbChartMode').addEventListener('change', function () {
             applyChartMode();
