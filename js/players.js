@@ -1063,11 +1063,13 @@
             playBtn.classList.add('is-playing');
             mediaClock(true);
             startABLoop();
+            songbookNotify();
         });
         player.addEventListener('pause', function () {
             playBtn.classList.remove('is-playing');
             mediaClock(false);
             stopABLoop();
+            songbookNotify();
         });
         // B at the very end of the track: the loop jump happens before `ended`.
         player.addEventListener('ended', function () {
@@ -1097,6 +1099,7 @@
                 time.textContent = fmtTime(player.duration);
             }
             abCheck();   // backstop for rAF when the tab is hidden
+            songbookNotify();
         });
         player.addEventListener('loadedmetadata', function () {
             seek.value = 0;
@@ -1113,9 +1116,11 @@
             syncLoopButton();
             syncAB();   // ticks need the real duration to place themselves
             syncEffectControls();
+            songbookNotify();
         });
         player.addEventListener('emptied', syncLoopButton);
         player.addEventListener('emptied', syncEffectControls);
+        player.addEventListener('emptied', songbookNotify);
         seek.addEventListener('input', function () {
             if (!player.duration) return;
             player.currentTime = (seek.value / 1000) * player.duration;
@@ -1132,5 +1137,150 @@
     // A tab closed while a track is playing still leaves its record.
     window.addEventListener('pagehide', function () { finalizeMedia('pagehide'); });
 
-    GPH.players = { playAudio, openYouTube, closeYouTube, getYouTubeId, closeAudio, setContext };
+    // ------------------------- Songbook adapter -------------------------------
+    // The Songbook drives the same <audio> element and the same floating bar: it
+    // never creates a second player. A-B keeps using the machinery above
+    // (`markA`/`markB`, `abEnabled`, `syncAB`), so there is one authority for the
+    // loop: the native loop for short tracks, A-B while a range is set.
+    const songbookTimeListeners = [];
+
+    function songbookSrc() {
+        const player = getAudioEl();
+        return player ? (player.getAttribute('src') || '') : '';
+    }
+
+    function songbookTime() {
+        const player = getAudioEl();
+        return player ? (player.currentTime || 0) : 0;
+    }
+
+    function songbookDuration() {
+        const player = getAudioEl();
+        return (player && isFinite(player.duration)) ? player.duration : 0;
+    }
+
+    // Everything a workspace needs to paint itself, in one object: the time it
+    // shows always comes from here (never from a parallel timer).
+    function songbookState() {
+        const player = getAudioEl();
+        return {
+            src: songbookSrc(),
+            time: songbookTime(),
+            duration: songbookDuration(),
+            playing: !!(player && !player.paused && player.getAttribute('src')),
+            hasTrack: !!(player && player.getAttribute('src')),
+            range: abHasMarks() ? { start: markA, end: markB, on: abEnabled } : null
+        };
+    }
+
+    function songbookNotify() {
+        if (!songbookTimeListeners.length) return;
+        const state = songbookState();
+        songbookTimeListeners.slice().forEach(function (cb) {
+            try { cb(state); } catch (e) { /* a bad listener must not break the bar */ }
+        });
+    }
+
+    function songbookOnTime(cb) {
+        if (typeof cb !== 'function') return null;
+        songbookTimeListeners.push(cb);
+        songbookNotify();
+        return cb;
+    }
+
+    function songbookOffTime(cb) {
+        const at = songbookTimeListeners.indexOf(cb);
+        if (at >= 0) songbookTimeListeners.splice(at, 1);
+    }
+
+    // Loads a backing into the shared player. The range goes away with the track
+    // change (a new backing must not inherit the loop of the previous one).
+    function songbookLoad(url, title, startAt) {
+        playAudio(url, title);
+        resetABState();
+        saveMarks();
+        const at = Number(startAt) || 0;
+        if (at > 0) songbookSeek(at, false);
+        songbookNotify();
+        return songbookSrc();
+    }
+
+    function songbookPlay() {
+        const player = getAudioEl();
+        if (!player || !player.getAttribute('src')) return false;
+        const started = player.play();
+        if (started && typeof started.catch === 'function') started.catch(function () {});
+        return true;
+    }
+
+    function songbookPause() {
+        const player = getAudioEl();
+        if (!player || !player.getAttribute('src')) return false;
+        player.pause();
+        return true;
+    }
+
+    // Seek without touching the marks (autoplay for the section jumps).
+    function songbookSeek(seconds, autoplay) {
+        const player = getAudioEl();
+        if (!player || !player.getAttribute('src')) return false;
+        const target = Math.max(0, Number(seconds) || 0);
+        const apply = function () {
+            const dur = isFinite(player.duration) ? player.duration : 0;
+            const at = dur ? Math.min(target, Math.max(0, dur - 0.25)) : target;
+            player.currentTime = at;
+            prevHead = at;                      // a jump is not a loop crossing
+            if (autoplay) songbookPlay();
+            songbookNotify();
+        };
+        if (player.readyState >= 1) apply();
+        else player.addEventListener('loadedmetadata', apply, { once: true });
+        return true;
+    }
+
+    function songbookSetLoopRange(start, end) {
+        const player = getAudioEl();
+        if (!player || !player.getAttribute('src')) return false;
+        const from = Math.max(0, Number(start) || 0);
+        const to = Math.max(0, Number(end) || 0);
+        if (!(to - from >= AB_MIN_SPAN)) return false;
+        markA = from;
+        markB = to;
+        abEnabled = true;
+        saveMarks();
+        syncAB();
+        if (player.currentTime < markA || player.currentTime >= markB) {
+            player.currentTime = markA;
+        }
+        prevHead = Math.min(player.currentTime, markB - 0.01);
+        songbookNotify();
+        return true;
+    }
+
+    function songbookClearLoopRange() {
+        resetABState();
+        saveMarks();
+        songbookNotify();
+    }
+
+    GPH.players = {
+        playAudio: playAudio,
+        openYouTube: openYouTube,
+        closeYouTube: closeYouTube,
+        getYouTubeId: getYouTubeId,
+        closeAudio: closeAudio,
+        setContext: setContext,
+        songbook: {
+            load: songbookLoad,
+            play: songbookPlay,
+            pause: songbookPause,
+            seek: songbookSeek,
+            state: songbookState,
+            currentSrc: songbookSrc,
+            setLoopRange: songbookSetLoopRange,
+            clearLoopRange: songbookClearLoopRange,
+            onTime: songbookOnTime,
+            offTime: songbookOffTime
+        }
+    };
 })(window.GPH = window.GPH || {});

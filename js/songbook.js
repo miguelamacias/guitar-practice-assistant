@@ -22,6 +22,14 @@
     let message = '';
     let mounted = false;
     let loading = false;
+    // Audio: the active media of the song (not necessarily the stored primary),
+    // the section whose A-B is set, the last state painted by the shared player
+    // and the handler subscribed to it.
+    let mediaId = null;
+    let loopSectionId = null;
+    let pstate = null;
+    let timeHandler = null;
+    let playerRefs = null;
 
     // ------------------------------------------------------------- helpers ---
 
@@ -115,6 +123,18 @@
 
     function say(text) {
         message = text || '';
+        paintMessage();
+        if (message) {
+            clearTimeout(say._timer);
+            say._timer = setTimeout(function () {
+                message = '';
+                paintMessage();
+            }, 2600);
+        }
+    }
+
+    // The line lives inside the body, so it is rebuilt after every render.
+    function paintMessage() {
         const box = body();
         if (!box) return;
         let line = box.querySelector('.sb-app-msg');
@@ -124,13 +144,321 @@
         }
         line.textContent = message;
         line.classList.toggle('is-visible', !!message);
-        if (message) {
-            clearTimeout(say._timer);
-            say._timer = setTimeout(function () {
-                line.classList.remove('is-visible');
-                message = '';
-            }, 2600);
+    }
+
+    // ------------------------------------------------------------- audio ---
+    // The Songbook never owns a player: everything here goes through
+    // GPH.players.songbook, which drives the same <audio> and the same bar.
+
+    function playerApi() {
+        return (GPH.players && GPH.players.songbook) ? GPH.players.songbook : null;
+    }
+
+    function playableMedia() {
+        return (song.media || []).filter(function (item) {
+            return !!item.url && (item.kind === 'audio' || item.kind === 'youtube');
+        });
+    }
+
+    function primaryBacking() {
+        return (song.media || []).filter(function (item) {
+            return item.role === 'backing' && item.is_primary && !!item.url;
+        })[0] || null;
+    }
+
+    function activeMedia() {
+        const list = playableMedia();
+        const chosen = list.filter(function (item) { return item.id === mediaId; })[0];
+        if (chosen) return chosen;
+        const primary = primaryBacking();
+        if (primary && list.indexOf(primary) >= 0) return primary;
+        return list[0] || null;
+    }
+
+    function mediaTitle(media) {
+        if (!media) return '';
+        return media.label || (media.kind === 'youtube' ? 'YouTube reference' : 'Backing track');
+    }
+
+    function isLocalAudio(media) {
+        return !!media && media.kind === 'audio' && !!media.url;
+    }
+
+    function canLoop(section) {
+        const media = activeMedia();
+        return isLocalAudio(media) && section.start_seconds != null && section.end_seconds != null;
+    }
+
+    function subscribePlayer() {
+        const api = playerApi();
+        if (!api) return;
+        if (!timeHandler) timeHandler = api.onTime(onPlayerState);
+        else onPlayerState(api.state());
+    }
+
+    function unsubscribePlayer() {
+        const api = playerApi();
+        if (api && timeHandler) api.offTime(timeHandler);
+        timeHandler = null;
+        playerRefs = null;
+    }
+
+    function onPlayerState(state) {
+        pstate = state;
+        paintPlayer();
+        paintLoopState();
+    }
+
+    // Everything the transport shows comes from the shared player state; the
+    // workspace never keeps a parallel clock.
+    function paintPlayer() {
+        if (!playerRefs) return;
+        const media = activeMedia();
+        const api = playerApi();
+        const mine = !!(api && media && api.currentSrc() === media.url && isLocalAudio(media));
+        const time = mine && pstate ? pstate.time : 0;
+        const duration = (mine && pstate && pstate.duration) ? pstate.duration
+            : (song.song.duration_seconds || 0);
+        const playing = !!(mine && pstate && pstate.playing);
+
+        playerRefs.time.textContent = fmtTime(time) + ' / ' + (duration ? fmtTime(duration) : '\u2014');
+        const pct = duration ? Math.max(0, Math.min(100, (time / duration) * 100)) : 0;
+        playerRefs.fill.style.width = pct + '%';
+        playerRefs.progress.classList.toggle('is-live', mine);
+        if (playerRefs.button) {
+            const isYoutube = !!(media && media.kind === 'youtube');
+            playerRefs.button.textContent = isYoutube
+                ? 'Preview on YouTube'
+                : (playing ? '\u23f8 Pause' : '\u25b6 Play');
+            playerRefs.button.disabled = !media;
         }
+        const range = (mine && pstate) ? pstate.range : null;
+        if (playerRefs.range) {
+            if (range && range.end > range.start) {
+                playerRefs.range.hidden = false;
+                playerRefs.rangeText.textContent = 'A\u2013B ' + fmtTime(range.start) +
+                    ' \u2013 ' + fmtTime(range.end);
+                playerRefs.range.classList.toggle('is-on', !!range.on);
+            } else {
+                playerRefs.range.hidden = true;
+            }
+        }
+    }
+
+    // Makes `media` the active one (without touching the stored primary).
+    function selectMedia(media) {
+        if (!media) return;
+        const api = playerApi();
+        if (media.kind === 'file' || media.kind === 'external') {
+            if (media.url) window.open(media.url, '_blank', 'noopener');
+            return;
+        }
+        if (media.kind === 'youtube') {
+            const id = GPH.players && GPH.players.getYouTubeId ? GPH.players.getYouTubeId(media.url) : null;
+            if (!id) {
+                say('That link has no YouTube video.');
+                return;
+            }
+            mediaId = media.id;
+            GPH.players.openYouTube(id, mediaTitle(media), media.url);
+            say('YouTube preview only');
+            render();
+            return;
+        }
+        mediaId = media.id;
+        loopSectionId = null;
+        if (api) {
+            api.load(media.url, mediaTitle(media));
+        }
+        render();
+    }
+
+    // Loads the active backing if it is not the one in the shared player.
+    function ensureLoaded() {
+        const api = playerApi();
+        const media = activeMedia();
+        if (!api || !isLocalAudio(media)) return false;
+        if (api.currentSrc() === media.url) return true;
+        api.load(media.url, mediaTitle(media));
+        return true;
+    }
+
+    function togglePlayback() {
+        const api = playerApi();
+        const media = activeMedia();
+        if (!api || !media) return;
+        if (media.kind === 'youtube') {
+            selectMedia(media);
+            return;
+        }
+        if (api.currentSrc() !== media.url) {
+            ensureLoaded();          // loading a backing starts it
+            return;
+        }
+        if (pstate && pstate.playing) api.pause();
+        else api.play();
+    }
+
+    // Section click: reach its chart block and, with a local backing, seek and
+    // play from its start (a running A-B moves to the new section).
+    function goToSection(section) {
+        activateSection(section.id, true);
+        ui.sections[song.song.id] = section.id;
+        saveUi();
+        const media = activeMedia();
+        if (!media) return;
+        if (media.kind === 'youtube') {
+            say('YouTube preview only');
+            return;
+        }
+        if (section.start_seconds == null) return;
+        const api = playerApi();
+        if (!api) return;
+        ensureLoaded();
+        if (loopSectionId != null && canLoop(section)) {
+            api.setLoopRange(section.start_seconds, section.end_seconds);
+            loopSectionId = section.id;
+            paintLoopState();
+        }
+        api.seek(section.start_seconds, true);
+    }
+
+    function toggleSectionLoop(section) {
+        const api = playerApi();
+        if (!api || !canLoop(section)) return;
+        if (loopSectionId === section.id) {
+            loopSectionId = null;
+            api.clearLoopRange();
+            paintLoopState();
+            return;
+        }
+        ensureLoaded();
+        if (!api.setLoopRange(section.start_seconds, section.end_seconds)) {
+            say('That section cannot loop: mark its start and end first.');
+            return;
+        }
+        loopSectionId = section.id;
+        api.seek(section.start_seconds, true);
+        paintLoopState();
+    }
+
+    // A-B state of the rows (the section the Songbook set), in place.
+    function paintLoopState() {
+        Array.prototype.forEach.call(document.querySelectorAll('.sb-structure-row'), function (row) {
+            const on = Number(row.dataset.sectionId) === loopSectionId;
+            row.classList.toggle('is-looping', on);
+            const button = row.querySelector('.sb-ab-btn');
+            if (button) {
+                button.classList.toggle('is-on', on);
+                button.title = on ? 'Clear the A-B loop of this section'
+                    : 'Loop this section (A-B)';
+            }
+        });
+    }
+
+    function backingBlock() {
+        const box = el('div', 'sb-ws-block sb-player');
+        const head = el('div', 'sb-ws-block-head');
+        head.appendChild(el('h3', null, 'Backing'));
+        const media = playableMedia();
+        const active = activeMedia();
+        if (!media.length) {
+            head.appendChild(el('span', 'sb-ws-note', 'Add a backing track in the Manager'));
+            box.appendChild(head);
+            const docs = (song.media || []).filter(function (item) { return item.url; });
+            if (!docs.length) {
+                box.appendChild(el('div', 'sb-empty', 'No media yet.'));
+                return box;
+            }
+            box.appendChild(mediaChips(docs));
+            return box;
+        }
+        head.appendChild(el('span', 'sb-ws-note', active && active.kind === 'youtube'
+            ? 'YouTube preview only' : 'Plays in the player bar'));
+        box.appendChild(head);
+
+        const row = el('div', 'sb-player-row');
+        const picker = document.createElement('select');
+        picker.className = 'sb-player-select';
+        picker.setAttribute('aria-label', 'Backing');
+        media.forEach(function (item) {
+            const opt = document.createElement('option');
+            opt.value = String(item.id);
+            opt.textContent = mediaTitle(item) + (item.is_primary ? ' \u00b7 primary' : '');
+            picker.appendChild(opt);
+        });
+        picker.value = active ? String(active.id) : '';
+        picker.addEventListener('change', function () {
+            const chosen = media.filter(function (item) { return String(item.id) === this.value; }.bind(this))[0];
+            if (chosen) selectMedia(chosen);
+        });
+
+        const button = el('button', 'sb-btn is-primary sb-player-toggle');
+        button.type = 'button';
+        button.addEventListener('click', togglePlayback);
+
+        const progress = el('div', 'sb-player-progress');
+        progress.title = 'Click to seek';
+        const fill = el('span', 'sb-player-fill');
+        progress.appendChild(fill);
+        progress.addEventListener('click', function (event) {
+            const api = playerApi();
+            if (!api || !isLocalAudio(active)) return;
+            ensureLoaded();
+            const rect = progress.getBoundingClientRect();
+            if (!rect.width) return;
+            const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+            const duration = (pstate && pstate.duration) || song.song.duration_seconds || 0;
+            if (duration) api.seek(ratio * duration, false);
+        });
+
+        const time = el('span', 'sb-player-time', '0:00 / \u2014');
+        const range = el('button', 'sb-player-range');
+        range.type = 'button';
+        range.hidden = true;
+        const rangeText = el('span', null, '');
+        range.appendChild(rangeText);
+        const clear = el('span', 'sb-player-range-x', '\u2715');
+        clear.title = 'Clear the A-B loop';
+        range.appendChild(clear);
+        range.addEventListener('click', function () {
+            const api = playerApi();
+            if (!api) return;
+            loopSectionId = null;
+            api.clearLoopRange();
+            paintLoopState();
+        });
+
+        row.appendChild(picker);
+        row.appendChild(button);
+        row.appendChild(progress);
+        row.appendChild(time);
+        row.appendChild(range);
+        box.appendChild(row);
+
+        const others = (song.media || []).filter(function (item) {
+            return media.indexOf(item) < 0;
+        });
+        if (others.length) box.appendChild(mediaChips(others));
+
+        playerRefs = { button: button, progress: progress, fill: fill, time: time,
+            range: range, rangeText: rangeText };
+        paintPlayer();
+        return box;
+    }
+
+    function mediaChips(items) {
+        const chips = el('div', 'sb-player-chips');
+        chips.appendChild(el('span', 'sb-ws-note', 'Other media'));
+        items.forEach(function (item) {
+            const chip = el('button', 'sb-chip is-media', mediaTitle(item));
+            chip.type = 'button';
+            chip.title = item.kind === 'file' ? 'Open this file'
+                : (item.kind === 'youtube' ? 'Preview on YouTube' : 'Play this backing');
+            chip.addEventListener('click', function () { selectMedia(item); });
+            chips.appendChild(chip);
+        });
+        return chips;
     }
 
     // ---------------------------------------------------------------- list ---
@@ -294,24 +622,32 @@
         }
         const list = el('div', 'sb-structure-list');
         sections.forEach(function (section) {
-            const row = el('button', 'sb-structure-row');
-            row.type = 'button';
+            const row = el('div', 'sb-structure-row' +
+                (loopSectionId === section.id ? ' is-looping' : ''));
             row.dataset.sectionId = String(section.id);
+            const main = el('button', 'sb-structure-main');
+            main.type = 'button';
             const dot = el('span', 'sb-dot');
             dot.style.background = sectionColor(section);
-            row.appendChild(dot);
-            row.appendChild(el('span', 'sb-structure-name', section.name || 'Untitled'));
+            main.appendChild(dot);
+            main.appendChild(el('span', 'sb-structure-name', section.name || 'Untitled'));
             const range = sectionRange(section);
-            if (range) row.appendChild(el('span', 'sb-structure-range', range));
-            if (section.notes) row.title = section.notes;
-            row.addEventListener('click', function () {
-                ui.sections[song.song.id] = section.id;
-                saveUi();
-                activateSection(section.id, true);
-            });
+            if (range) main.appendChild(el('span', 'sb-structure-range', range));
+            if (section.notes) main.title = section.notes;
+            main.addEventListener('click', function () { goToSection(section); });
+            row.appendChild(main);
+            if (canLoop(section)) {
+                const ab = el('button', 'sb-ab-btn' +
+                    (loopSectionId === section.id ? ' is-on' : ''), 'A\u2013B');
+                ab.type = 'button';
+                ab.title = 'Loop this section (A-B)';
+                ab.addEventListener('click', function () { toggleSectionLoop(section); });
+                row.appendChild(ab);
+            }
             list.appendChild(row);
         });
         box.appendChild(list);
+        paintLoopState();
         return box;
     }
 
@@ -599,6 +935,7 @@
         wrap.appendChild(head);
 
         wrap.appendChild(metaStrip());
+        wrap.appendChild(backingBlock());
         wrap.appendChild(structureBlock());
         // The chart needs the full width (monospaced columns); the evaluation
         // sits under it, ready to share the row with the practice tools.
@@ -617,9 +954,13 @@
         const inWorkspace = view === 'workspace' && !!song;
         box.classList.toggle('is-list', !inWorkspace);
         box.classList.toggle('is-workspace', inWorkspace);
-        message = '';
         box.innerHTML = '';
+        playerRefs = null;
         box.appendChild(inWorkspace ? workspaceEl() : listEl());
+        if (message) paintMessage();
+        if (inWorkspace && ui.sections[song.song.id] != null) {
+            activateSection(ui.sections[song.song.id], false);
+        }
     }
 
     async function refreshList() {
@@ -634,17 +975,28 @@
                 say('Song hidden');
                 return false;
             }
+            const changed = !song || song.song.id !== detail.song.id;
             song = detail;
             view = 'workspace';
-            formOpen = !!(detail.logs || []).filter(function (log) {
+            if (changed) {
+                mediaId = null;
+                loopSectionId = null;
+                const api = playerApi();
+                if (api) api.clearLoopRange();   // a new song never inherits A-B
+                formOpen = false;
+                draft = null;
+            }
+            const today = (detail.logs || []).filter(function (log) {
                 return log.practiced_on === todayISO();
-            })[0];
-            draft = formOpen ? newDraft((detail.logs || []).filter(function (log) {
-                return log.practiced_on === todayISO();
-            })[0]) : null;
+            })[0] || null;
+            if (today) {
+                formOpen = true;
+                draft = newDraft(today);
+            }
             ui.songId = id;
             saveUi();
             render();
+            subscribePlayer();
             // Where the user left this song: highlight, never a jump on load.
             if (ui.sections[id] != null) activateSection(ui.sections[id], false);
             return true;
@@ -659,8 +1011,10 @@
         song = null;
         formOpen = false;
         draft = null;
+        loopSectionId = null;
         ui.songId = null;
         saveUi();
+        unsubscribePlayer();
         render();
     }
 
