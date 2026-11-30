@@ -50,15 +50,62 @@
                 status: typeof raw.status === 'string' ? raw.status : '',
                 songId: typeof raw.songId === 'number' ? raw.songId : null,
                 // Last visited section of each song (highlight when reopening).
-                sections: (raw.sections && typeof raw.sections === 'object') ? raw.sections : {}
+                sections: (raw.sections && typeof raw.sections === 'object') ? raw.sections : {},
+                // Folded chart blocks, per song and block key.
+                charts: (raw.charts && typeof raw.charts === 'object') ? raw.charts : {}
             };
         } catch (e) {
-            return { q: '', status: '', songId: null, sections: {} };
+            return { q: '', status: '', songId: null, sections: {}, charts: {} };
         }
     }
 
     function saveUi() {
         try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) { /* noop */ }
+    }
+
+    // ---- chart blocks: folded or open, remembered per song -------------------
+    function chartFolds() {
+        if (!song) return {};
+        const id = String(song.song.id);
+        if (!ui.charts[id] || typeof ui.charts[id] !== 'object') ui.charts[id] = {};
+        return ui.charts[id];
+    }
+
+    function isChartCollapsed(key) {
+        return !!chartFolds()[key];
+    }
+
+    function setChartCollapsed(key, folded) {
+        chartFolds()[key] = folded ? 1 : 0;
+        saveUi();
+    }
+
+    function paintChartBlock(block) {
+        const head = block.querySelector('.sb-chart-block-head');
+        const body = block.querySelector('.sb-chart-body');
+        const folded = block.classList.contains('is-collapsed');
+        if (body) body.hidden = folded;
+        if (head) {
+            head.setAttribute('aria-expanded', folded ? 'false' : 'true');
+            const arrow = head.querySelector('.sb-chart-block-toggle');
+            if (arrow) arrow.textContent = folded ? '\u25b8' : '\u25be';
+        }
+    }
+
+    function toggleChartBlock(block) {
+        const key = block.dataset.chartKey || 'whole';
+        const folded = !block.classList.contains('is-collapsed');
+        block.classList.toggle('is-collapsed', folded);
+        setChartCollapsed(key, folded);
+        paintChartBlock(block);
+    }
+
+    // Used when a section is clicked: a folded block must show its text.
+    function expandChartBlock(block) {
+        if (!block || !block.classList.contains('is-collapsed')) return;
+        block.classList.remove('is-collapsed');
+        setChartCollapsed(block.dataset.chartKey || 'whole', false);
+        paintChartBlock(block);
     }
 
     function norm(text) {
@@ -712,6 +759,7 @@
     function activateSection(sectionId, scroll) {
         const target = $('sbChartBlock-' + sectionId);
         if (!target) return;
+        expandChartBlock(target);
         Array.prototype.forEach.call(
             document.querySelectorAll('.sb-chart-block.is-active'),
             function (node) { node.classList.remove('is-active'); });
@@ -767,17 +815,38 @@
     }
 
     function chartBlock(title, text, id, color, transpose) {
-        const block = el('div', 'sb-chart-block');
+        const key = id ? String(id) : 'whole';
+        const folded = isChartCollapsed(key);
+        const block = el('div', 'sb-chart-block' + (folded ? ' is-collapsed' : ''));
         if (id) block.id = 'sbChartBlock-' + id;
-        const head = el('div', 'sb-chart-block-head');
+        block.dataset.chartKey = key;
+        if (color) block.style.setProperty('--chord-color', color);
+
+        const head = el('button', 'sb-chart-block-head');
+        head.type = 'button';
         if (color) {
             const dot = el('span', 'sb-dot');
             dot.style.background = color;
             head.appendChild(dot);
         }
         head.appendChild(el('span', 'sb-chart-block-title', title));
+        head.appendChild(el('span', 'sb-chart-block-toggle', folded ? '\u25b8' : '\u25be'));
+        head.addEventListener('click', function () { toggleChartBlock(block); });
         block.appendChild(head);
-        block.appendChild(el('pre', 'sb-chart-text', transpose ? transposeChart(text, chartShift) : text));
+
+        const body = el('div', 'sb-chart-body');
+        body.hidden = folded;
+        const pre = el('pre', 'sb-chart-text');
+        const lyrics = !!transpose;          // free text is not interpreted
+        String((lyrics ? transposeChart(text, chartShift) : text) || '')
+            .split('\n').forEach(function (line) {
+                const row = el('span', 'sb-chart-line');
+                if (lyrics && line.trim() && isChordLine(line)) row.classList.add('is-chord');
+                row.textContent = line || '\u00a0';
+                pre.appendChild(row);
+            });
+        body.appendChild(pre);
+        block.appendChild(body);
         return block;
     }
 
@@ -1141,18 +1210,21 @@
         const data = song.song;
 
         const head = el('div', 'sb-ws-head');
-        const back = el('button', 'sb-btn sb-ws-back', '\u2190 Back to Songbook');
+        const back = el('button', 'sb-btn sb-ws-back', '\u2190');
         back.type = 'button';
+        back.title = 'Back to Songbook';
+        back.setAttribute('aria-label', 'Back to Songbook');
         back.addEventListener('click', close);
         head.appendChild(back);
 
+        // Title and artist share one line: the artist alone used to cost a row.
         const titleBox = el('div', 'sb-ws-titlebox');
         const titleLine = el('div', 'sb-ws-titleline');
         titleLine.appendChild(el('h3', 'sb-ws-title', data.title || 'Untitled'));
+        if (data.artist) titleLine.appendChild(el('span', 'sb-ws-artist', data.artist));
         titleLine.appendChild(el('span', 'sb-chip is-' + (data.status || 'learning'),
             STATUS_LABELS[data.status] || 'Learning'));
         titleBox.appendChild(titleLine);
-        if (data.artist) titleBox.appendChild(el('p', 'sb-ws-artist', data.artist));
         head.appendChild(titleBox);
         wrap.appendChild(head);
 

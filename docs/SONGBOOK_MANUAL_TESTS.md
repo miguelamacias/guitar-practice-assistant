@@ -136,10 +136,11 @@ acción exacta y lo que viste (§ *Cómo reportar*).
 
 ## 8. App — workspace, backing y A-B
 
-- [ ] **Open** → la lista se sustituye por el workspace (sin overlay): título,
-  artista, estado, chips de metadatos, **selector de backing**, Structure, Chord
-  chart y Evaluation. Aquí **no** hay FreqBlog: los metadatos se rellenan desde
-  el Manager al crear la canción.
+- [ ] **Open** → la lista se sustituye por el workspace (sin overlay): flecha de
+  vuelta (sola, sin texto; el texto sale al pasar el ratón), título, artista y
+  estado **en una misma línea**, chips de metadatos, **selector de backing**,
+  Structure, Chord chart y Evaluation. Aquí **no** hay FreqBlog: los metadatos
+  se rellenan desde el Manager al crear la canción.
 - [ ] **Backing**: el workspace **no tiene reproductor propio**; solo la línea
   `BACKING [selector]` con los medios reproducibles (primary marcado) y, al
   lado, los demás medios como chips (un PDF abre otra pestaña). Todo el
@@ -168,6 +169,12 @@ acción exacta y lo que viste (§ *Cómo reportar*).
   y suena desde su inicio).
 - [ ] Sin duración (0) o sin secciones con tiempos → no hay timeline, solo la
   lista.
+- [ ] En **Chord chart**, cada bloque (Whole song y cada sección) se **pliega**
+  pulsando su cabecera: se queda solo el título con la flecha y el texto
+  desaparece; se recuerda al recargar la página. Clicar una sección de abajo
+  vuelve a desplegar su bloque.
+- [ ] Los acordes se ven **en negrita y en el color de la sección** (el bloque
+  Whole song usa el color de acento de la app); la letra queda en blanco normal.
 - [ ] En **Chord chart**, con el botón `−` / `+` / valor central: los acordes
   cambian de tono (D → E con +2) manteniendo las columnas, y la letra no se
   toca. El valor central vuelve al **valor por defecto, que es el capo de la

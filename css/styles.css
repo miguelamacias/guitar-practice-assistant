@@ -2626,11 +2626,16 @@ body.manager-open { overflow: hidden; }
 
 /* Workspace */
 .sb-ws-head { display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
-.sb-ws-back { flex: 0 0 auto; }
+.sb-ws-back {
+    flex: 0 0 auto; width: 30px; height: 30px; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 1rem; line-height: 1;
+}
 .sb-ws-titlebox { flex: 1 1 auto; min-width: 0; }
-.sb-ws-titleline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+/* Title and artist share one line (artist alone used to cost a whole row). */
+.sb-ws-titleline { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .sb-ws-title { margin: 0; font-size: 1.25rem; color: #fff; }
-.sb-ws-artist { margin: 2px 0 0; color: #bbb; font-size: 0.88rem; }
+.sb-ws-artist { color: #aaa; font-size: 0.9rem; }
 
 .sb-ws-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .sb-ws-chip {
@@ -2714,7 +2719,16 @@ body.manager-open { overflow: hidden; }
 .sb-chart-blocks { display: flex; flex-direction: column; gap: 10px; }
 .sb-chart-block { border-left: 3px solid transparent; border-radius: 6px; padding: 2px 0 2px 10px; }
 .sb-chart-block.is-active { border-left-color: var(--accent); background: rgba(255, 255, 255, 0.04); }
-.sb-chart-block-head { display: flex; align-items: center; gap: 7px; }
+/* A folded block is only its header: the whole-song chart can be very long. */
+.sb-chart-block.is-collapsed { background: rgba(255, 255, 255, 0.02); }
+.sb-chart-block-head {
+    display: flex; align-items: center; gap: 7px; width: 100%;
+    background: transparent; border: 0; padding: 2px 0; margin: 0;
+    font-family: inherit; cursor: pointer; text-align: left;
+}
+.sb-chart-block-head:hover .sb-chart-block-title { color: #ddd; }
+.sb-chart-block-toggle { margin-left: auto; color: var(--muted, #8a8a8a); font-size: 0.8rem; }
+.sb-chart-body[hidden] { display: none; }
 .sb-chart-block-title {
     font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.6px;
     color: var(--muted, #8a8a8a);
@@ -2725,6 +2739,10 @@ body.manager-open { overflow: hidden; }
     font-family: Consolas, "Courier New", monospace; font-size: 0.84rem; line-height: 1.5;
     white-space: pre; overflow-x: auto;
 }
+/* One line per row so the chords can be painted on their own: bold and in the
+   colour of the section (the whole-song block uses the app accent). */
+.sb-chart-line { display: block; white-space: pre; }
+.sb-chart-line.is-chord { color: var(--chord-color, var(--accent)); font-weight: 700; }
 
 /* Evaluation */
 .sb-eval-latest { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; }

@@ -1891,7 +1891,10 @@ Decisiones que el documento no cerraba; cerradas en esta revisión:
 > CHECK nuevo, copiando las filas 1:1) y la timeline más alta, con el nombre en
 > cada bloque solo cuando cabe. La transposición del chart **abre en el capo**
 > de la canción (capo 2 → −2 semitonos sobre el texto escrito) y el botón
-> central vuelve a ese valor por defecto, no a 0.
+> central vuelve a ese valor por defecto, no a 0. Los bloques del chart se
+> pliegan por su cabecera (estado recordado por canción), los acordes se pintan
+> en negrita con el color de la sección y la cabecera del workspace usa una
+> flecha sola, con título y artista en la misma línea.
 
 ### 25.1 Ficheros
 
