@@ -121,6 +121,7 @@
             if (GPH.settings) GPH.settings.loadAccent();
             loadFretboardFixed();
             loadAssistantPref();
+            loadSongbookPref();
             const secs = await sectionsReady;
             if (secs) {
                 const js = safeJson(secs || []);
@@ -237,6 +238,18 @@
         }).catch(function () {});
     }
 
+    // The Songbook section is hidden from the start in the markup (no flash for
+    // anyone who keeps it off); this shows it and mounts the module once.
+    function loadSongbookPref() {
+        const sec = document.getElementById('songbookSection');
+        if (!sec || !GPH.settings) return;
+        GPH.settings.getOr('songbook_enabled').then(function (v) {
+            const on = GPH.settings.isOn(v);
+            sec.style.display = on ? '' : 'none';
+            if (on && GPH.songbook) GPH.songbook.init();
+        }).catch(function () {});
+    }
+
     async function initApp() {
         // Wired before any await: the Manager overlay (and the History shortcut)
         // must work from the first frame, not only once the data has loaded.
@@ -262,6 +275,7 @@
         if (GPH.sections) GPH.sections.applyCollapsedStates();
         loadFretboardFixed();
         loadAssistantPref();
+        loadSongbookPref();
         wireMetronome();
         wireDrumMachine();
         wirePracticeAssistant();

@@ -2559,3 +2559,175 @@ body.manager-open { overflow: hidden; }
 .gc-btn.gc-save { background: var(--accent); border-color: var(--accent); color: #111; }
 .gc-btn:disabled { opacity: 0.5; cursor: default; }
 
+/* ------------------------------ Songbook ------------------------------ */
+/* Fixed wide card of the main page: the cards of the songs, or the
+   workspace of the open song inside the same frame (no overlay). */
+.songbook-section {
+    margin-top: 16px;
+}
+.songbook-section h2 { color: var(--sec-color, #ba68c8); border-bottom-color: var(--sec-color, #ba68c8); }
+.songbook-body { padding: 4px 0 2px; }
+.songbook-body.collapsed { display: none; }
+.songbook-body.is-list, .songbook-body.is-workspace { min-height: 120px; }
+
+.sb-app-bar { display: flex; gap: 10px; align-items: center; margin: 4px 0 12px; flex-wrap: wrap; }
+.sb-app-search, .sb-app-filter {
+    background: #111; color: var(--text); border: 1px solid #333;
+    border-radius: 6px; padding: 7px 10px; font-family: inherit; font-size: 0.88rem;
+}
+.sb-app-search { flex: 1 1 220px; min-width: 160px; }
+.sb-app-search:focus, .sb-app-filter:focus { outline: none; border-color: var(--accent); }
+
+.sb-app-cards {
+    display: grid; gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+.sb-card {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px; padding: 12px 14px;
+    display: flex; flex-direction: column; gap: 4px; min-width: 0;
+}
+.sb-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sb-card-title { margin: 2px 0 0; font-size: 1.05rem; color: #fff; }
+.sb-card-artist { margin: 0; color: #bbb; font-size: 0.85rem; }
+.sb-card-dur { color: var(--muted, #8a8a8a); font-size: 0.78rem; }
+.sb-card-meta { color: var(--muted, #8a8a8a); font-size: 0.78rem; }
+.sb-card-backing {
+    color: #9a9a9a; font-size: 0.76rem;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sb-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.sb-card-log { color: var(--muted, #8a8a8a); font-size: 0.74rem; }
+
+.sb-chip {
+    display: inline-block; padding: 2px 9px; border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    font-size: 0.72rem; color: #ddd; background: rgba(255, 255, 255, 0.04);
+    white-space: nowrap;
+}
+.sb-chip.is-learning { border-color: rgba(79, 195, 247, 0.45); color: #4fc3f7; }
+.sb-chip.is-polishing { border-color: rgba(255, 183, 77, 0.45); color: #ffb74d; }
+.sb-chip.is-performance_ready { border-color: rgba(123, 216, 143, 0.45); color: #7bd88f; }
+.sb-chip.is-toggle { cursor: pointer; background: transparent; font-family: inherit; }
+.sb-chip.is-toggle.is-on {
+    color: #fff; border-color: var(--chip-color, var(--accent));
+    background: color-mix(in srgb, var(--chip-color, var(--accent)) 28%, transparent);
+}
+
+.sb-btn {
+    background: #2a2a2a; color: #fff; border: 1px solid #444; border-radius: 6px;
+    padding: 6px 12px; font-family: inherit; font-size: 0.82rem; cursor: pointer;
+}
+.sb-btn:hover:not(:disabled) { background: #3a3a3a; }
+.sb-btn.is-primary { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 600; }
+.sb-btn:disabled { opacity: 0.55; cursor: default; }
+.sb-empty { color: var(--muted, #8a8a8a); font-size: 0.85rem; padding: 8px 2px; }
+
+/* Workspace */
+.sb-ws-head { display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
+.sb-ws-back { flex: 0 0 auto; }
+.sb-ws-titlebox { flex: 1 1 auto; min-width: 0; }
+.sb-ws-titleline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sb-ws-title { margin: 0; font-size: 1.25rem; color: #fff; }
+.sb-ws-artist { margin: 2px 0 0; color: #bbb; font-size: 0.88rem; }
+
+.sb-ws-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.sb-ws-chip {
+    display: flex; flex-direction: column; gap: 1px; min-width: 84px;
+    background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px; padding: 6px 10px;
+}
+.sb-ws-chip-label {
+    font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.5px;
+    color: var(--muted, #8a8a8a);
+}
+.sb-ws-chip-value { font-size: 0.92rem; color: #eee; }
+
+.sb-ws-block {
+    background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; min-width: 0;
+}
+.sb-ws-block-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.sb-ws-block-head h3 { margin: 0; font-size: 0.95rem; color: var(--accent); }
+.sb-ws-note { color: var(--muted, #8a8a8a); font-size: 0.74rem; }
+
+.sb-structure-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.sb-structure-row {
+    display: inline-flex; align-items: center; gap: 7px;
+    background: #1c1c1c; border: 1px solid #383838; border-radius: 999px;
+    padding: 5px 12px; color: var(--text); font-family: inherit; font-size: 0.82rem;
+    cursor: pointer;
+}
+.sb-structure-row:hover { border-color: var(--accent); }
+.sb-structure-range { color: var(--muted, #8a8a8a); font-size: 0.74rem; }
+.sb-dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
+
+/* Row under the chart: evaluation (and later the practice tools) share
+   it, so a half-width card still holds the log form comfortably. */
+.sb-ws-bottom {
+    display: grid; gap: 14px; align-items: start;
+    grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+}
+.sb-ws-bottom > .sb-ws-block { margin-bottom: 0; }
+
+.sb-chart-blocks { display: flex; flex-direction: column; gap: 10px; }
+.sb-chart-block { border-left: 3px solid transparent; border-radius: 6px; padding: 2px 0 2px 10px; }
+.sb-chart-block.is-active { border-left-color: var(--accent); background: rgba(255, 255, 255, 0.04); }
+.sb-chart-block-head { display: flex; align-items: center; gap: 7px; }
+.sb-chart-block-title {
+    font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.6px;
+    color: var(--muted, #8a8a8a);
+}
+.sb-chart-text {
+    margin: 4px 0 0; background: #131313; border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 6px; padding: 10px 12px; color: var(--text);
+    font-family: Consolas, "Courier New", monospace; font-size: 0.84rem; line-height: 1.5;
+    white-space: pre; overflow-x: auto;
+}
+
+/* Evaluation */
+.sb-eval-latest { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; }
+.sb-eval-latest-bpm { font-size: 0.85rem; color: #eee; }
+.sb-eval-latest-sections, .sb-eval-latest-notes,
+.sb-eval-history-sections { color: var(--muted, #8a8a8a); font-size: 0.76rem; }
+.sb-eval-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.sb-eval-form { display: flex; flex-direction: column; gap: 10px; }
+.sb-eval-row {
+    display: grid; gap: 10px;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+}
+.sb-eval-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.74rem; color: var(--muted, #8a8a8a); }
+.sb-eval-field input, .sb-eval-field select, .sb-eval-field textarea {
+    background: #111; color: var(--text); border: 1px solid #333; border-radius: 6px;
+    padding: 7px 9px; font-family: inherit; font-size: 0.85rem; width: 100%;
+}
+.sb-eval-field input:focus, .sb-eval-field select:focus, .sb-eval-field textarea:focus {
+    outline: none; border-color: var(--accent);
+}
+.sb-eval-field textarea { resize: vertical; min-height: 60px; }
+.sb-stars { display: flex; gap: 2px; }
+.sb-star {
+    background: transparent; border: 0; padding: 0 1px; cursor: pointer;
+    font-size: 1.05rem; line-height: 1.3; color: #4a4a4a;
+}
+.sb-star.is-on { color: var(--accent); }
+.sb-eval-sections { display: flex; flex-wrap: wrap; gap: 6px; }
+.sb-eval-history { margin-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 8px; }
+.sb-eval-history h4 {
+    margin: 0 0 6px; font-size: 0.72rem; text-transform: uppercase;
+    letter-spacing: 0.6px; color: var(--muted, #8a8a8a);
+}
+.sb-eval-history-row { display: flex; flex-direction: column; gap: 1px; padding: 4px 0; }
+.sb-eval-history-date { font-size: 0.78rem; color: #ccc; }
+
+.sb-app-msg {
+    display: none; margin: 0 0 10px; padding: 7px 11px; border-radius: 6px;
+    background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #ddd; font-size: 0.82rem;
+}
+.sb-app-msg.is-visible { display: block; }
+
+@media (min-width: 1840px) {
+    .grid-layout .songbook-section { margin-top: 0; }
+}
