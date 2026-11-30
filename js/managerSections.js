@@ -70,18 +70,22 @@
         if (x) x.classList.toggle('view-hidden', which !== 'exercises');
         const gu = $('viewGuitars');
         if (gu) gu.classList.toggle('view-hidden', which !== 'guitars');
+        const sb = $('viewSongbook');
+        if (sb) sb.classList.toggle('view-hidden', which !== 'songbook');
         $('tabRoutines').classList.toggle('active', which === 'routines');
         $('tabSections').classList.toggle('active', which === 'sections');
         const tabA = $('tabAbout'); if (tabA) tabA.classList.toggle('active', which === 'about');
         const tabH = $('tabHistory'); if (tabH) tabH.classList.toggle('active', which === 'history');
         const tabE = $('tabExercises'); if (tabE) tabE.classList.toggle('active', which === 'exercises');
         const tabG = $('tabGuitars'); if (tabG) tabG.classList.toggle('active', which === 'guitars');
+        const tabS = $('tabSongbook'); if (tabS) tabS.classList.toggle('active', which === 'songbook');
         if (which === 'history' && GPH.history) GPH.history.show();
         if (which === 'exercises' && GPH.exercises) {
             GPH.exercises.show();
             if (GPH.paths) GPH.paths.show();
         }
         if (which === 'guitars' && GPH.guitarsManager) GPH.guitarsManager.show();
+        if (which === 'songbook' && GPH.songbookManager) GPH.songbookManager.show();
         if (which === 'about' && GPH.areas) GPH.areas.load();
     }
 
@@ -768,6 +772,8 @@
         $('tabSections').addEventListener('click', function () { showView('sections'); });
         const tabGuitars = $('tabGuitars');
         if (tabGuitars) tabGuitars.addEventListener('click', function () { showView('guitars'); });
+        const tabSongbook = $('tabSongbook');
+        if (tabSongbook) tabSongbook.addEventListener('click', function () { showView('songbook'); });
         $('tabAbout').addEventListener('click', function () { showView('about'); });
         const tabHistory = $('tabHistory');
         if (tabHistory) tabHistory.addEventListener('click', function () { showView('history'); });
@@ -776,7 +782,8 @@
         // Deep link from the app (chart icon on the welcome card): manager.html?view=history
         try {
             const want = new URLSearchParams(location.search).get('view');
-            if (want && ['routines', 'sections', 'history', 'about', 'exercises', 'guitars'].indexOf(want) >= 0) showView(want);
+            if (want && ['routines', 'sections', 'history', 'about', 'exercises', 'guitars',
+                'songbook'].indexOf(want) >= 0) showView(want);
         } catch (e) { /* noop */ }
         $('newSectionBtn').addEventListener('click', newSection);
         const resetLayoutBtn = $('resetLayoutBtn');

@@ -15,7 +15,7 @@
         } catch (e) { /* private mode: the CSS default is the shipped one */ }
     </script>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>%F0%9F%8E%B8</text></svg>">
-    <link rel="stylesheet" href="css/manager.css?v=85">
+    <link rel="stylesheet" href="css/manager.css?v=86">
 </head>
 <body>
 <div class="mgr" id="managerTopbar">
@@ -24,6 +24,7 @@
             <button id="tabRoutines" class="tab active">Routines</button>
             <button id="tabExercises" class="tab">Exercises</button>
             <button id="tabSections" class="tab">Sections</button>
+            <button id="tabSongbook" class="tab">Songbook</button>
             <button id="tabGuitars" class="tab">Guitars</button>
             <button id="tabHistory" class="tab">History</button>
             <button id="tabAbout" class="tab">Settings</button>
@@ -212,6 +213,318 @@
                             <div class="add-main" id="newItemMain"></div>
                         </div>
                     </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="mgr view-hidden" id="viewSongbook">
+    <div class="mgr-header">
+        <h1 class="view-title">
+            <svg class="view-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 18V6l10-2v12"></path>
+                <circle cx="6.5" cy="18" r="2.5"></circle>
+                <circle cx="16.5" cy="16" r="2.5"></circle>
+            </svg>
+            <span>Songbook</span>
+        </h1>
+        <div class="cat-search">
+            <input type="search" id="sbSearch" placeholder="Search songs…" autocomplete="off">
+        </div>
+    </div>
+
+    <div class="layout">
+        <div class="panel catalog-list-panel">
+            <h2>Songs <span class="sub" id="sbCount"></span></h2>
+            <button id="sbNewBtn" class="btn primary block" type="button">+ New song</button>
+            <div class="field">
+                <select id="sbStatusFilter" aria-label="Status filter">
+                    <option value="">All statuses</option>
+                    <option value="learning">Learning</option>
+                    <option value="polishing">Polishing</option>
+                    <option value="performance_ready">Ready</option>
+                </select>
+                <label class="gc-check"><input type="checkbox" id="sbShowHidden"> Show hidden</label>
+            </div>
+            <div id="sbSongList"></div>
+        </div>
+
+        <div class="panel catalog-editor-panel">
+            <div id="sbEmpty" class="empty">Select or create a song.</div>
+            <div id="sbEditor" hidden>
+                <div class="sb-head">
+                    <div class="field sb-title-field">
+                        <label for="sbTitle">Title</label>
+                        <input type="text" id="sbTitle" maxlength="200" autocomplete="off">
+                    </div>
+                    <div class="field sb-artist-field">
+                        <label for="sbArtist">Artist</label>
+                        <input type="text" id="sbArtist" maxlength="200" autocomplete="off">
+                    </div>
+                </div>
+                <div class="editor-actions">
+                    <button id="sbSaveBtn" class="btn primary" type="button">Save song</button>
+                    <button id="sbHideBtn" class="btn" type="button">Hide</button>
+                    <button id="sbDeleteBtn" class="btn danger" type="button">Delete</button>
+                    <span id="sbUsage" class="cat-usage"></span>
+                </div>
+
+                <div class="cat-tabs" role="tablist" aria-label="Song panels">
+                    <button id="sbTabDetails" class="cat-tab is-active" type="button" role="tab" aria-selected="true">Details</button>
+                    <button id="sbTabTheory" class="cat-tab" type="button" role="tab" aria-selected="false">Theory</button>
+                    <button id="sbTabMedia" class="cat-tab" type="button" role="tab" aria-selected="false">Media</button>
+                    <button id="sbTabStructure" class="cat-tab" type="button" role="tab" aria-selected="false">Structure</button>
+                    <button id="sbTabChart" class="cat-tab" type="button" role="tab" aria-selected="false">Chart</button>
+                    <button id="sbTabTools" class="cat-tab" type="button" role="tab" aria-selected="false">Tools</button>
+                    <button id="sbTabLogs" class="cat-tab" type="button" role="tab" aria-selected="false">Evaluation</button>
+                </div>
+
+                <div id="sbPanelDetails" class="sb-panel">
+                    <div class="sb-grid-3">
+                        <div class="field">
+                            <label for="sbDuration">Duration <span class="sub">(m:ss)</span></label>
+                            <input type="text" id="sbDuration" placeholder="4:10" autocomplete="off">
+                        </div>
+                        <div class="field">
+                            <label for="sbStatus">Status</label>
+                            <select id="sbStatus">
+                                <option value="learning">Learning</option>
+                                <option value="polishing">Polishing</option>
+                                <option value="performance_ready">Ready</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="sbDifficulty">Difficulty</label>
+                            <select id="sbDifficulty">
+                                <option value="0">— Not rated —</option>
+                                <option value="1">1 · Easy</option>
+                                <option value="2">2</option>
+                                <option value="3">3 · Medium</option>
+                                <option value="4">4</option>
+                                <option value="5">5 · Hard</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="sbNotes">Notes</label>
+                        <textarea id="sbNotes" rows="4" maxlength="5000"></textarea>
+                    </div>
+                </div>
+
+                <div id="sbPanelTheory" class="sb-panel" hidden>
+                    <div class="sb-grid-4">
+                        <div class="field">
+                            <label for="sbBpm">BPM</label>
+                            <input type="number" id="sbBpm" min="0" max="400">
+                        </div>
+                        <div class="field">
+                            <label for="sbBpmTarget">BPM target</label>
+                            <input type="number" id="sbBpmTarget" min="0" max="400">
+                        </div>
+                        <div class="field">
+                            <label for="sbBpmCurrent">BPM achieved</label>
+                            <input type="number" id="sbBpmCurrent" min="0" max="400" readonly tabindex="-1">
+                        </div>
+                        <div class="field">
+                            <label for="sbCapo">Capo</label>
+                            <input type="number" id="sbCapo" min="0" max="12">
+                        </div>
+                    </div>
+                    <div class="sb-grid-4">
+                        <div class="field">
+                            <label for="sbKeyConcert">Key (concert) <span class="sub">sounds</span></label>
+                            <input type="text" id="sbKeyConcert" maxlength="12" placeholder="A" autocomplete="off">
+                        </div>
+                        <div class="field">
+                            <label for="sbKeyShapes">Key (shapes) <span class="sub">written</span></label>
+                            <input type="text" id="sbKeyShapes" maxlength="12" placeholder="G" autocomplete="off">
+                        </div>
+                        <div class="field">
+                            <label for="sbTuning">Tuning</label>
+                            <input type="text" id="sbTuning" maxlength="40" placeholder="Standard" autocomplete="off">
+                        </div>
+                        <div class="field">
+                            <label for="sbTimeSignature">Time signature</label>
+                            <input type="text" id="sbTimeSignature" maxlength="12" placeholder="4/4" autocomplete="off">
+                        </div>
+                    </div>
+                    <p class="about-note">Concert is what sounds; shapes is the key the chords are written in. With a capo they differ, and each one is stored on its own.</p>
+                    <p id="sbMetaSource" class="about-note" hidden></p>
+                </div>
+
+                <div id="sbPanelMedia" class="sb-panel" hidden>
+                    <div class="sb-toolbar">
+                        <button id="sbAddFileBtn" class="btn small" type="button">+ Choose local file</button>
+                        <button id="sbAddYouTubeBtn" class="btn small" type="button">+ YouTube</button>
+                        <button id="sbAddExternalBtn" class="btn small" type="button">+ External link</button>
+                    </div>
+                    <p class="about-note">One backing is the primary (the one the app loads by default). Charts and references are kept next to it.</p>
+                    <div id="sbMediaList"></div>
+                    <div id="sbMediaEmpty" class="empty">No media yet.</div>
+                </div>
+
+                <div id="sbPanelStructure" class="sb-panel" hidden>
+                    <div class="sb-toolbar">
+                        <button id="sbAddSectionBtn" class="btn small" type="button">+ Add section</button>
+                        <span class="mini">Times are optional; overlaps are allowed.</span>
+                    </div>
+                    <div id="sbOverlapNote" class="mini sb-overlap-note" hidden></div>
+                    <div id="sbSectionList"></div>
+                    <div id="sbSectionEmpty" class="empty">No sections yet.</div>
+                </div>
+
+                <div id="sbPanelChart" class="sb-panel" hidden>
+                    <div class="sb-grid-2">
+                        <div class="field">
+                            <label for="sbChartMode">Chart mode</label>
+                            <select id="sbChartMode">
+                                <option value="lyrics">Lyrics (chords above the lines)</option>
+                                <option value="free">Free text</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label id="sbChartTextLabel" for="sbChartText">Whole song</label>
+                        <textarea id="sbChartText" rows="7" spellcheck="false" placeholder="D           Bm&#10;First line of the verse goes here"></textarea>
+                    </div>
+                    <div id="sbChartSectionBlock" class="field">
+                        <label for="sbChartSectionSel">Section block</label>
+                        <select id="sbChartSectionSel" aria-label="Section to edit"></select>
+                        <textarea id="sbChartSectionText" rows="7" spellcheck="false"></textarea>
+                        <p class="about-note">In lyrics mode each pair of lines is a chord line over a lyric line; spaces fix the columns.</p>
+                    </div>
+                    <h3 class="cat-h3">Preview</h3>
+                    <pre id="sbChartPreview" class="sb-chart-preview"></pre>
+                </div>
+
+                <div id="sbPanelTools" class="sb-panel" hidden>
+                    <div class="sb-grid-2">
+                        <div class="sb-tool-card">
+                            <h3 class="cat-h3">Metronome</h3>
+                            <label class="gc-check"><input type="checkbox" id="sbMetroEnabled"> Enabled for this song</label>
+                            <div class="sb-grid-3">
+                                <div class="field">
+                                    <label for="sbMetroBpm">BPM</label>
+                                    <input type="number" id="sbMetroBpm" min="40" max="240">
+                                </div>
+                                <div class="field">
+                                    <label for="sbMetroSig">Time signature</label>
+                                    <select id="sbMetroSig">
+                                        <option value="4/4">4/4</option>
+                                        <option value="3/4">3/4</option>
+                                        <option value="2/4">2/4</option>
+                                        <option value="6/8">6/8</option>
+                                    </select>
+                                </div>
+                                <div class="field">
+                                    <label for="sbMetroPattern">Click</label>
+                                    <select id="sbMetroPattern">
+                                        <option value="1">4th notes</option>
+                                        <option value="2">8th notes</option>
+                                        <option value="3">Triplets</option>
+                                        <option value="4">16th notes</option>
+                                        <option value="shuffle">Shuffle</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <label class="gc-check"><input type="checkbox" id="sbMetroAccent"> Accent on beat 1</label>
+                        </div>
+                        <div class="sb-tool-card">
+                            <h3 class="cat-h3">Drum machine</h3>
+                            <label class="gc-check"><input type="checkbox" id="sbDrumsEnabled"> Enabled for this song</label>
+                            <div class="sb-grid-3">
+                                <div class="field">
+                                    <label for="sbDrumsBpm">BPM</label>
+                                    <input type="number" id="sbDrumsBpm" min="40" max="240">
+                                </div>
+                                <div class="field">
+                                    <label for="sbDrumsSig">Time signature</label>
+                                    <select id="sbDrumsSig">
+                                        <option value="4/4">4/4</option>
+                                        <option value="3/4">3/4</option>
+                                        <option value="6/8">6/8</option>
+                                    </select>
+                                </div>
+                                <div class="field">
+                                    <label for="sbDrumsRes">Grid</label>
+                                    <select id="sbDrumsRes">
+                                        <option value="8">8th notes</option>
+                                        <option value="16">16th notes</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="sb-grid-3">
+                                <div class="field">
+                                    <label for="sbDrumsStyle">Preset</label>
+                                    <select id="sbDrumsStyle"></select>
+                                </div>
+                                <div class="field">
+                                    <label for="sbDrumsSwing">Swing</label>
+                                    <select id="sbDrumsSwing">
+                                        <option value="off">Off</option>
+                                        <option value="on">On</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <p class="about-note">Only the saved settings: the app keeps a single metronome and a single drum machine, and starting them there uses these values.</p>
+                </div>
+
+                <div id="sbPanelLogs" class="sb-panel" hidden>
+                    <div id="sbLogLatest" class="sb-log-latest"></div>
+                    <div class="sb-toolbar">
+                        <button id="sbLogAddBtn" class="btn primary small" type="button">+ Add log</button>
+                    </div>
+                    <div id="sbLogForm" class="sb-log-form" hidden>
+                        <div class="sb-grid-4">
+                            <div class="field">
+                                <label for="sbLogDate">Date</label>
+                                <input type="date" id="sbLogDate">
+                            </div>
+                            <div class="field">
+                                <label for="sbLogBpm">BPM achieved</label>
+                                <input type="number" id="sbLogBpm" min="0" max="400">
+                            </div>
+                            <div class="field">
+                                <label for="sbLogFeel">Feel</label>
+                                <select id="sbLogFeel">
+                                    <option value="0">—</option>
+                                    <option value="1">★ 1</option>
+                                    <option value="2">★★ 2</option>
+                                    <option value="3">★★★ 3</option>
+                                    <option value="4">★★★★ 4</option>
+                                    <option value="5">★★★★★ 5</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="sbLogDifficulty">Difficulty</label>
+                                <select id="sbLogDifficulty">
+                                    <option value="0">—</option>
+                                    <option value="1">1</option>
+                                    <option value="2">2</option>
+                                    <option value="3">3</option>
+                                    <option value="4">4</option>
+                                    <option value="5">5</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="field">
+                            <label>Sections practised</label>
+                            <div id="sbLogSections" class="sb-log-sections"></div>
+                        </div>
+                        <div class="field">
+                            <label for="sbLogNotes">What worked / needs work</label>
+                            <textarea id="sbLogNotes" rows="3" maxlength="5000"></textarea>
+                        </div>
+                        <div class="editor-actions">
+                            <button id="sbLogSaveBtn" class="btn primary small" type="button">Save evaluation</button>
+                            <button id="sbLogCancelBtn" class="btn small" type="button">Cancel</button>
+                        </div>
+                    </div>
+                    <h3 class="cat-h3">History</h3>
+                    <div id="sbLogHistory"></div>
                 </div>
             </div>
         </div>
@@ -538,6 +851,14 @@
     </div>
 
     <div class="about-card">
+        <h2>Songbook</h2>
+        <div class="field">
+            <label class="sub-check"><input type="checkbox" id="songbookEnabled" checked> Show Songbook section</label>
+        </div>
+        <p class="about-note">Songs with their backings, chart and practice logs. Hiding the section keeps every song saved.</p>
+    </div>
+
+    <div class="about-card">
         <h2>FreqBlog API (Song Info)</h2>
         <p style="margin:0 0 10px;color:#9a9a9a;font-size:0.8rem;">Used by the <b>Song Info (BPM/Key)</b> widget. Stored locally in the database and never sent to the browser.</p>
         <div class="field">
@@ -646,7 +967,7 @@
 
 <div id="toast" class="toast"></div>
 <script src="js/debug.js?v=2"></script>
-<script src="js/settings.js?v=5"></script>
+<script src="js/settings.js?v=6"></script>
 <script src="js/managerLastfm.js?v=2"></script>
 <script src="js/icons.js?v=14"></script>
 <script src="js/theory.js?v=27"></script>
@@ -656,11 +977,12 @@
 <script src="js/guitars.js?v=2"></script>
 <!-- the drum preset catalog comes from the widget itself (single source of truth) -->
 <script src="js/drumMachine.js?v=14"></script>
-<script src="js/manager.js?v=39"></script>
+<script src="js/manager.js?v=40"></script>
 <script src="js/managerExercises.js?v=9"></script>
 <script src="js/managerPaths.js?v=3"></script>
-<script src="js/managerSections.js?v=29"></script>
+<script src="js/managerSections.js?v=30"></script>
 <script src="js/managerGuitars.js?v=3"></script>
+<script src="js/managerSongbook.js?v=1"></script>
 <script src="js/managerHistory.js?v=43"></script>
 </body>
 </html>

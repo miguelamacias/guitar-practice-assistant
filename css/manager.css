@@ -912,3 +912,113 @@ body.catalog-view .catalog-editor-panel {
 .gc-btn.gc-save { background: var(--accent); border-color: var(--accent); color: #111; }
 .gc-btn:disabled { opacity: 0.5; cursor: default; }
 
+
+/* ------------------------------- Songbook -------------------------------- */
+/* Controls of the Songbook view: same look as the rest of the forms. Selects
+   and the date/colour pickers are not covered by the global input rule, so
+   they are styled here instead of being added to a list of ids. */
+#viewSongbook select,
+#viewSongbook input[type=date] {
+    background: #111; color: var(--text); border: 1px solid #333; border-radius: 5px;
+    padding: 8px 10px; font-family: inherit; font-size: 0.9rem; min-width: 0;
+}
+#viewSongbook input[type=date] { width: 100%; }
+#viewSongbook input[type=color] {
+    width: 46px; height: 38px; padding: 2px; background: #111;
+    border: 1px solid #333; border-radius: 5px;
+}
+#viewSongbook input[type=text]:read-only,
+#viewSongbook input[type=number]:read-only { color: var(--muted); border-style: dashed; }
+
+.sb-head { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.sb-title-field { flex: 1 1 320px; min-width: 200px; }
+.sb-artist-field { flex: 1 1 220px; min-width: 160px; }
+.sb-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.sb-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.sb-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.sb-panel[hidden] { display: none; }
+.sb-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.sb-toolbar .mini { margin-left: auto; }
+
+/* Song list: name, musical summary and how much it has been practised. */
+.sb-item {
+    display: flex; align-items: center; gap: 9px; padding: 8px 9px;
+    border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 6px;
+    background: var(--panel); margin-bottom: 6px; cursor: pointer;
+}
+.sb-item:hover { background: var(--hover); }
+.sb-item.selected { background: rgba(233, 30, 99, 0.12); border-color: var(--accent); }
+.sb-item.is-hidden-song { opacity: 0.6; }
+.sb-item-text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.sb-item-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-item-meta, .sb-item-sub {
+    color: var(--muted); font-size: 0.72rem;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sb-status-dot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; background: #777; }
+.sb-status-dot.is-learning { background: #4fc3f7; }
+.sb-status-dot.is-polishing { background: #ffb74d; }
+.sb-status-dot.is-performance_ready { background: #7bd88f; }
+.sb-badge {
+    font-size: 0.65rem; color: var(--muted); border: 1px solid #444;
+    border-radius: 9px; padding: 1px 6px; flex: 0 0 auto;
+}
+
+/* Media table: kind, role, label, url, primary, delete. */
+.sb-media-row {
+    display: grid;
+    grid-template-columns: 100px 110px minmax(0, 1fr) minmax(0, 1.4fr) auto auto auto;
+    gap: 6px; align-items: center; margin-bottom: 6px;
+}
+.sb-media-row input[type=text] { min-width: 0; }
+.sb-media-primary {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 0.76rem; color: var(--muted); cursor: pointer; white-space: nowrap;
+}
+.sb-media-primary input { accent-color: var(--accent); margin: 0; }
+.sb-media-primary input:disabled + span { opacity: 0.45; }
+
+/* Section rows: name, kind, range, colour, notes, actions. */
+.sb-section-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) 110px 78px 78px 46px minmax(0, 1fr) auto;
+    gap: 6px; align-items: center; margin-bottom: 6px;
+}
+.sb-section-row input[type=text] { min-width: 0; }
+.sb-sec-start, .sb-sec-end { text-align: center; }
+.sb-sec-actions { display: flex; gap: 4px; }
+
+.sb-chart-preview {
+    margin: 0; padding: 12px 14px; background: #131313; color: var(--text);
+    border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 6px;
+    font-family: Consolas, "Courier New", monospace; font-size: 0.82rem;
+    line-height: 1.45; white-space: pre; overflow-x: auto; min-height: 90px;
+}
+.sb-tool-card {
+    background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px; padding: 12px 14px;
+}
+.sb-tool-card .cat-h3 { margin-top: 0; }
+
+/* Practice logs: the latest one on top, then the history. */
+.sb-log-latest { margin-bottom: 10px; }
+.sb-log-form {
+    background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px; padding: 12px 14px; margin-bottom: 12px;
+}
+.sb-log-sections { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.sb-log-check {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 0.82rem; color: var(--text); cursor: pointer;
+}
+.sb-log-check input { accent-color: var(--accent); margin: 0; }
+.sb-log-check i { width: 9px; height: 9px; border-radius: 2px; flex: 0 0 auto; }
+.sb-log-row {
+    border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 6px;
+    padding: 8px 9px; margin-bottom: 7px; background: var(--panel);
+}
+.sb-log-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sb-log-head b { font-size: 0.82rem; }
+.sb-log-meta { color: var(--muted); font-size: 0.76rem; }
+.sb-log-notes { color: #ccc; font-size: 0.8rem; margin-top: 3px; white-space: pre-wrap; }
+.sb-overlap-note { color: #ffb74d; margin: -4px 0 8px; }

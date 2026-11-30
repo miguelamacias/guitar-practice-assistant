@@ -1457,6 +1457,16 @@
         const audio = $('audioCloseOnChange');
         if (audio) audio.addEventListener('change', function () { putSetting('audio_close_on_change', this.checked ? '1' : '0'); });
     }
+    function loadSongbookSettings() {
+        GPH.settings.getOr('songbook_enabled').then(function (v) {
+            const cb = $('songbookEnabled');
+            if (cb) cb.checked = GPH.settings.isOn(v);
+        }).catch(function () {});
+    }
+    function bindSongbookSettings() {
+        const cb = $('songbookEnabled');
+        if (cb) cb.addEventListener('change', function () { putSetting('songbook_enabled', this.checked ? '1' : '0'); });
+    }
     function getStringChecks() { return Array.prototype.slice.call(document.querySelectorAll('.fb-str')); }
     function setStringChecks(val) {
         const arr = GPH.util.parseCsvInts(val, 1, 6, [1, 2, 3, 4, 5, 6]);
@@ -1618,6 +1628,8 @@
         loadFretboardSubSettings();
         bindAssistantSettings();
         loadAssistantSettings();
+        bindSongbookSettings();
+        loadSongbookSettings();
         bindRigReminderSettings();
         loadRigReminderSettings();
         $('newRoutineBtn').addEventListener('click', createRoutine);

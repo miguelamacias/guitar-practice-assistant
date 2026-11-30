@@ -1,0 +1,1136 @@
+// Manager > Songbook: songs, media, sections, chord chart, tool settings and
+// one practice log per day. See docs/pending-SONGBOOK_PLAN.md (§7).
+// Exposes GPH.songbookManager { init, show, reload }.
+(function (GPH) {
+    'use strict';
+
+    const { $, api, toast } = GPH.mgr;
+
+    const STATUS_LABELS = { learning: 'Learning', polishing: 'Polishing', performance_ready: 'Ready' };
+    const MEDIA_KINDS = [['audio', 'Audio'], ['youtube', 'YouTube'],
+        ['external', 'External'], ['file', 'File']];
+    const MEDIA_ROLES = [['backing', 'Backing'], ['reference', 'Reference'],
+        ['chart', 'Chart'], ['other', 'Other']];
+    const SECTION_KINDS = [['intro', 'Intro'], ['verse', 'Verse'], ['chorus', 'Chorus'],
+        ['solo', 'Solo'], ['bridge', 'Bridge'], ['outro', 'Outro'], ['custom', 'Custom']];
+    // Same palette the app uses when a section has no colour of its own.
+    const SECTION_COLORS = {
+        intro: '#4fc3f7', verse: '#7bd88f', chorus: '#ff8040', solo: '#ffb74d',
+        bridge: '#ba68c8', outro: '#9a9a9a', custom: '#607d8b'
+    };
+    const PANELS = ['details', 'theory', 'media', 'structure', 'chart', 'tools', 'logs'];
+    const AUDIO_EXT = /\.(mp3|m4a|wav|ogg|flac)$/i;
+
+    let songs = [];
+    let selectedId = null;
+    let current = null;        // detail payload of the selected song
+    let loaded = false;
+    let dirty = false;
+    let activePanel = 'details';
+    // Chord chart of each section, keyed by the row key (the section id, or a
+    // temporary "new:n" until it is saved). The Chart panel edits this map.
+    let chartTexts = {};
+    let chartKey = null;
+    let newKeySeq = 0;
+
+    function setDirty(v) {
+        dirty = GPH.mgr.setDirty('sbSaveBtn', v, 'Save this song');
+    }
+
+    // ------------------------------------------------------------- helpers ---
+
+    function norm(text) {
+        return String(text || '')
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase();
+    }
+
+    function fmtTime(sec) {
+        if (sec === null || sec === undefined || sec === '') return '';
+        const total = Math.round(Number(sec));
+        if (!isFinite(total) || total < 0) return '';
+        const m = Math.floor(total / 60);
+        const s = total % 60;
+        return m + ':' + (s < 10 ? '0' + s : s);
+    }
+
+    // "3:20" or "200" seconds -> seconds; null when empty; NaN when unreadable.
+    function parseTime(text) {
+        const value = String(text || '').trim();
+        if (!value) return null;
+        const clock = /^(\d+):([0-5]?\d)$/.exec(value);
+        if (clock) return parseInt(clock[1], 10) * 60 + parseInt(clock[2], 10);
+        if (/^\d+(\.\d+)?$/.test(value)) return Number(value);
+        return NaN;
+    }
+
+    function fmtDuration(sec) {
+        const total = Math.round(Number(sec) || 0);
+        if (!total) return '';
+        return fmtTime(total);
+    }
+
+    function todayISO() {
+        const now = new Date();
+        const m = now.getMonth() + 1;
+        const d = now.getDate();
+        return now.getFullYear() + '-' + (m < 10 ? '0' + m : m) + '-' + (d < 10 ? '0' + d : d);
+    }
+
+    function fmtDate(iso) {
+        if (!iso) return '';
+        const parts = String(iso).split('-');
+        if (parts.length !== 3) return iso;
+        try {
+            return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]))
+                .toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        } catch (e) { return iso; }
+    }
+
+    function stars(score) {
+        const n = Math.max(0, Math.min(5, Number(score) || 0));
+        if (!n) return '\u2014';
+        return '\u2605'.repeat(n) + '\u2606'.repeat(5 - n);
+    }
+
+    function baseName(path) {
+        return String(path || '').split(/[\\/]/).pop() || '';
+    }
+
+    function makeSelect(pairs, value, label) {
+        const sel = document.createElement('select');
+        if (label) sel.setAttribute('aria-label', label);
+        pairs.forEach(function (pair) {
+            const opt = document.createElement('option');
+            opt.value = pair[0];
+            opt.textContent = pair[1];
+            sel.appendChild(opt);
+        });
+        if (value != null) sel.value = String(value);
+        if (sel.selectedIndex < 0 && pairs.length) sel.value = pairs[0][0];
+        return sel;
+    }
+
+    function makeInput(value, label, placeholder, cls) {
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.value = value == null ? '' : String(value);
+        if (label) inp.setAttribute('aria-label', label);
+        if (placeholder) inp.placeholder = placeholder;
+        if (cls) inp.className = cls;
+        inp.autocomplete = 'off';
+        return inp;
+    }
+
+    function makeNumber(value, min, max, label) {
+        const inp = document.createElement('input');
+        inp.type = 'number';
+        inp.min = String(min);
+        inp.max = String(max);
+        inp.value = value ? String(value) : '';
+        if (label) inp.setAttribute('aria-label', label);
+        return inp;
+    }
+
+    function num(value, min, max) {
+        const n = parseInt(value, 10);
+        if (isNaN(n)) return min;
+        return Math.max(min, Math.min(max, n));
+    }
+
+    function emptyBox(text) {
+        const div = document.createElement('div');
+        div.className = 'empty';
+        div.textContent = text;
+        return div;
+    }
+
+    function drumStyles() {
+        const dm = window.GPH && GPH.drumMachine;
+        const opts = (dm && dm.styleOptions) ? dm.styleOptions() : [];
+        return opts.map(function (o) { return [o.value, o.label]; });
+    }
+
+    // --------------------------------------------------------------- list ----
+
+    function visibleSongs() {
+        const query = norm($('sbSearch').value.trim());
+        const status = $('sbStatusFilter').value;
+        const showHidden = $('sbShowHidden').checked;
+        return songs.filter(function (song) {
+            if (song.hidden && !showHidden) return false;
+            if (status && song.status !== status) return false;
+            if (query && norm(song.title + ' ' + song.artist).indexOf(query) < 0) return false;
+            return true;
+        });
+    }
+
+    function songItem(song) {
+        const item = document.createElement('div');
+        item.className = 'sb-item' + (song.id === selectedId ? ' selected' : '') +
+            (song.hidden ? ' is-hidden-song' : '');
+        const dot = document.createElement('span');
+        dot.className = 'sb-status-dot is-' + (song.status || 'learning');
+        item.appendChild(dot);
+
+        const text = document.createElement('div');
+        text.className = 'sb-item-text';
+        const name = document.createElement('span');
+        name.className = 'sb-item-name';
+        name.textContent = song.title || 'Untitled';
+        const meta = document.createElement('span');
+        meta.className = 'sb-item-meta';
+        const bits = [STATUS_LABELS[song.status] || 'Learning'];
+        if (song.key_shapes || song.key_concert) bits.push('Key ' + (song.key_shapes || song.key_concert));
+        if (song.bpm) bits.push(song.bpm + ' BPM');
+        if (song.capo) bits.push('Capo ' + song.capo);
+        if (song.duration_seconds) bits.push(fmtDuration(song.duration_seconds));
+        meta.textContent = bits.join(' \u00b7 ');
+        const sub = document.createElement('span');
+        sub.className = 'sb-item-sub';
+        const count = song.practice_count || 0;
+        sub.textContent = count
+            ? count + (count === 1 ? ' log' : ' logs') + ' \u00b7 last ' + fmtDate(song.last_practiced_on)
+            : 'Never practised';
+        text.appendChild(name);
+        text.appendChild(meta);
+        text.appendChild(sub);
+        item.appendChild(text);
+
+        if (song.hidden) {
+            const badge = document.createElement('span');
+            badge.className = 'sb-badge';
+            badge.textContent = 'Hidden';
+            item.appendChild(badge);
+        } else if (!song.primary_media) {
+            const badge = document.createElement('span');
+            badge.className = 'sb-badge';
+            badge.textContent = 'No backing';
+            item.appendChild(badge);
+        }
+        item.addEventListener('click', function () { select(song.id); });
+        return item;
+    }
+
+    function renderList() {
+        const list = $('sbSongList');
+        if (!list) return;
+        list.innerHTML = '';
+        const visible = visibleSongs();
+        visible.forEach(function (song) { list.appendChild(songItem(song)); });
+        if (!visible.length) {
+            list.appendChild(emptyBox(songs.length
+                ? 'No songs match these filters.'
+                : 'No songs yet. Create the first one.'));
+        }
+        $('sbCount').textContent = songs.length ? visible.length + ' of ' + songs.length : '';
+    }
+
+    async function refreshList() {
+        const data = await api('GET', '/api/songbook/songs?include_hidden=1');
+        songs = data.songs || [];
+        loaded = true;
+        renderList();
+    }
+
+    // -------------------------------------------------------------- editor ---
+
+    function showEditor(on) {
+        $('sbEmpty').hidden = !!on;
+        $('sbEditor').hidden = !on;
+    }
+
+    function showPanel(name) {
+        activePanel = name;
+        PANELS.forEach(function (panel) {
+            const box = $('sbPanel' + panel.charAt(0).toUpperCase() + panel.slice(1));
+            if (box) box.hidden = panel !== name;
+            const tab = $('sbTab' + panel.charAt(0).toUpperCase() + panel.slice(1));
+            if (tab) {
+                const on = panel === name;
+                tab.classList.toggle('is-active', on);
+                tab.setAttribute('aria-selected', on ? 'true' : 'false');
+            }
+        });
+        if (name === 'chart') updatePreview();
+        if (name === 'media') refreshMediaEmpty();
+        if (name === 'structure') refreshSectionEmpty();
+    }
+
+    function renderHead() {
+        const song = current.song;
+        $('sbTitle').value = song.title || '';
+        $('sbArtist').value = song.artist || '';
+        $('sbHideBtn').textContent = song.hidden ? 'Unhide' : 'Hide';
+        $('sbHideBtn').title = song.hidden
+            ? 'Make this song visible in the app again'
+            : 'Hide this song everywhere without deleting its data';
+        const used = current.used_in || [];
+        $('sbUsage').textContent = used.length
+            ? 'Used by ' + used.length + (used.length === 1 ? ' exercise' : ' exercises') +
+              ': ' + used.map(function (u) { return u.name; }).join(', ')
+            : '';
+    }
+
+    function renderDetails() {
+        const song = current.song;
+        $('sbDuration').value = fmtDuration(song.duration_seconds);
+        $('sbStatus').value = song.status || 'learning';
+        $('sbDifficulty').value = String(song.difficulty || 0);
+        $('sbNotes').value = song.notes || '';
+    }
+
+    function renderTheory() {
+        const song = current.song;
+        $('sbBpm').value = song.bpm || '';
+        $('sbBpmTarget').value = song.bpm_target || '';
+        $('sbBpmCurrent').value = song.bpm_current || '';
+        $('sbCapo').value = song.capo || 0;
+        $('sbKeyConcert').value = song.key_concert || '';
+        $('sbKeyShapes').value = song.key_shapes || '';
+        $('sbTuning').value = song.tuning || '';
+        $('sbTimeSignature').value = song.time_signature || '';
+        const meta = $('sbMetaSource');
+        if (song.metadata_source) {
+            meta.hidden = false;
+            meta.textContent = 'Metadata source: ' + song.metadata_source +
+                (song.metadata_confidence != null
+                    ? ' (key confidence ' + Math.round(song.metadata_confidence * 100) + '%)'
+                    : '');
+        } else {
+            meta.hidden = true;
+            meta.textContent = '';
+        }
+    }
+
+    // ---- media ----
+
+    function refreshMediaEmpty() {
+        const rows = document.querySelectorAll('#sbMediaList .sb-media-row');
+        $('sbMediaEmpty').hidden = rows.length > 0;
+    }
+
+    function syncPrimary(row) {
+        const role = row.querySelector('.sb-media-role');
+        const url = row.querySelector('.sb-media-url');
+        const radio = row.querySelector('.sb-media-primary input');
+        const canBePrimary = role.value === 'backing' && !!url.value.trim();
+        if (!canBePrimary) radio.checked = false;
+        radio.disabled = !canBePrimary;
+        radio.title = role.value !== 'backing'
+            ? 'Only a backing can be the primary'
+            : (url.value.trim() ? 'Use as the primary backing' : 'Add a URL first');
+    }
+
+    function mediaRow(media) {
+        const row = document.createElement('div');
+        row.className = 'sb-media-row';
+        row._meta = media.meta || {};
+        row.dataset.duration = String(media.duration_seconds || 0);
+        row.dataset.id = media.id ? String(media.id) : '';
+
+        const kind = makeSelect(MEDIA_KINDS, media.kind || 'audio', 'Kind');
+        kind.className = 'sb-media-kind';
+        const role = makeSelect(MEDIA_ROLES, media.role || 'backing', 'Role');
+        role.className = 'sb-media-role';
+        const label = makeInput(media.label || '', 'Label', 'Label', 'sb-media-label');
+        const url = makeInput(media.url || '', 'URL or local path', 'URL or local path', 'sb-media-url');
+
+        const browse = document.createElement('button');
+        browse.type = 'button';
+        browse.className = 'btn small';
+        browse.textContent = 'Choose\u2026';
+        browse.title = 'Pick a local file';
+        browse.addEventListener('click', function () {
+            pickFile().then(function (picked) {
+                if (!picked) return;
+                url.value = '/api/media?path=' + encodeURIComponent(picked.path);
+                if (!label.value.trim()) {
+                    label.value = picked.title
+                        ? picked.title + (picked.artist ? ' \u2014 ' + picked.artist : '')
+                        : baseName(picked.path);
+                }
+                syncPrimary(row);
+                setDirty(true);
+            });
+        });
+
+        const primaryWrap = document.createElement('label');
+        primaryWrap.className = 'sb-media-primary';
+        const radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = 'sbPrimaryMedia';
+        radio.checked = !!media.is_primary;
+        radioWrapAppend(primaryWrap, radio);
+
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'btn small danger';
+        del.textContent = '\u2715';
+        del.title = 'Remove this media';
+        del.addEventListener('click', function () {
+            row.remove();
+            refreshMediaEmpty();
+            setDirty(true);
+        });
+
+        role.addEventListener('change', function () { syncPrimary(row); setDirty(true); });
+        kind.addEventListener('change', function () { syncPrimary(row); setDirty(true); });
+        url.addEventListener('input', function () { syncPrimary(row); });
+
+        row.appendChild(kind);
+        row.appendChild(role);
+        row.appendChild(label);
+        row.appendChild(url);
+        row.appendChild(browse);
+        row.appendChild(primaryWrap);
+        row.appendChild(del);
+        syncPrimary(row);
+        return row;
+    }
+
+    function radioWrapAppend(labelEl, radio) {
+        labelEl.appendChild(radio);
+        const text = document.createElement('span');
+        text.textContent = 'Primary';
+        labelEl.appendChild(text);
+    }
+
+    function renderMedia() {
+        const list = $('sbMediaList');
+        list.innerHTML = '';
+        (current.media || []).forEach(function (media) {
+            list.appendChild(mediaRow(media));
+        });
+        refreshMediaEmpty();
+    }
+
+    function addMediaRow(media) {
+        $('sbMediaList').appendChild(mediaRow(media));
+        refreshMediaEmpty();
+        setDirty(true);
+        const last = $('sbMediaList').lastElementChild;
+        const url = last && last.querySelector('.sb-media-url');
+        if (url && !media.url) url.focus();
+    }
+
+    async function pickFile() {
+        const r = await api('POST', '/api/dialog/file');
+        if (!r || !r.path) return null;
+        return r;
+    }
+
+    function collectMedia() {
+        const out = [];
+        Array.prototype.forEach.call(document.querySelectorAll('#sbMediaList .sb-media-row'),
+            function (row) {
+                const url = row.querySelector('.sb-media-url').value.trim();
+                const label = row.querySelector('.sb-media-label').value.trim();
+                if (!url && !label) return;                  // untouched row
+                out.push({
+                    kind: row.querySelector('.sb-media-kind').value,
+                    role: row.querySelector('.sb-media-role').value,
+                    url: url,
+                    label: label,
+                    duration_seconds: Number(row.dataset.duration) || 0,
+                    is_primary: row.querySelector('.sb-media-primary input').checked,
+                    meta: row._meta || {}
+                });
+            });
+        return out;
+    }
+
+    // ---- sections ----
+
+    function refreshSectionEmpty() {
+        const rows = document.querySelectorAll('#sbSectionList .sb-section-row');
+        $('sbSectionEmpty').hidden = rows.length > 0;
+        updateOverlapNote();
+    }
+
+    // Overlaps are valid, so they are only mentioned: nothing is blocked.
+    function updateOverlapNote() {
+        const note = $('sbOverlapNote');
+        if (!note) return;
+        const rows = readSectionRows().filter(function (row) {
+            return row.start != null && row.end != null &&
+                !isNaN(row.start) && !isNaN(row.end);
+        });
+        const names = [];
+        for (let i = 0; i < rows.length; i++) {
+            for (let j = i + 1; j < rows.length; j++) {
+                if (rows[i].start < rows[j].end && rows[j].start < rows[i].end) {
+                    names.push((rows[i].name || 'Untitled') + ' / ' +(rows[j].name || 'Untitled'));
+                }
+            }
+        }
+        note.textContent = names.length ? 'Overlapping sections (allowed): ' + names.join(', ') : '';
+        note.hidden = !names.length;
+    }
+
+    function sectionRow(section) {
+        const row = document.createElement('div');
+        row.className = 'sb-section-row';
+        row.dataset.key = section.id ? String(section.id) : 'new:' + (++newKeySeq);
+        row.dataset.id = section.id ? String(section.id) : '';
+
+        const name = makeInput(section.name || '', 'Section name', 'Intro', 'sb-sec-name');
+        const kind = makeSelect(SECTION_KINDS, section.kind || 'custom', 'Section kind');
+        kind.className = 'sb-sec-kind';
+        const start = makeInput(fmtTime(section.start_seconds), 'Start (m:ss)', '0:00', 'sb-sec-start');
+        const end = makeInput(fmtTime(section.end_seconds), 'End (m:ss)', '0:00', 'sb-sec-end');
+        const color = document.createElement('input');
+        color.type = 'color';
+        color.className = 'sb-sec-color';
+        color.value = section.color || SECTION_COLORS[section.kind] || SECTION_COLORS.custom;
+        color.title = 'Section colour';
+        const notes = makeInput(section.notes || '', 'Section notes', 'Notes', 'sb-sec-notes');
+
+        const up = document.createElement('button');
+        up.type = 'button';
+        up.className = 'btn small';
+        up.textContent = '\u2191';
+        up.title = 'Move up';
+        up.addEventListener('click', function () {
+            const prev = row.previousElementSibling;
+            if (prev) {
+                row.parentNode.insertBefore(row, prev);
+                setDirty(true);
+                refreshChartSections();
+            }
+        });
+        const down = document.createElement('button');
+        down.type = 'button';
+        down.className = 'btn small';
+        down.textContent = '\u2193';
+        down.title = 'Move down';
+        down.addEventListener('click', function () {
+            const next = row.nextElementSibling;
+            if (next) {
+                row.parentNode.insertBefore(next, row);
+                setDirty(true);
+                refreshChartSections();
+            }
+        });
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'btn small danger';
+        del.textContent = '\u2715';
+        del.title = 'Remove this section';
+        del.addEventListener('click', function () {
+            if (row.dataset.key === chartKey) chartKey = null;
+            delete chartTexts[row.dataset.key];
+            row.remove();
+            refreshSectionEmpty();
+            refreshChartSections();
+            setDirty(true);
+        });
+
+        kind.addEventListener('change', function () {
+            color.value = SECTION_COLORS[kind.value] || SECTION_COLORS.custom;
+            setDirty(true);
+        });
+        name.addEventListener('input', updatePreview);
+        start.addEventListener('input', updateOverlapNote);
+        end.addEventListener('input', updateOverlapNote);
+        name.addEventListener('input', updateOverlapNote);
+
+        const actions = document.createElement('div');
+        actions.className = 'sb-sec-actions';
+        actions.appendChild(up);
+        actions.appendChild(down);
+        actions.appendChild(del);
+
+        row.appendChild(name);
+        row.appendChild(kind);
+        row.appendChild(start);
+        row.appendChild(end);
+        row.appendChild(color);
+        row.appendChild(notes);
+        row.appendChild(actions);
+        return row;
+    }
+
+    function renderSections() {
+        const list = $('sbSectionList');
+        list.innerHTML = '';
+        chartTexts = {};
+        (current.sections || []).forEach(function (section) {
+            chartTexts[String(section.id)] = section.chart_text || '';
+            list.appendChild(sectionRow(section));
+        });
+        refreshSectionEmpty();
+        refreshChartSections();
+    }
+
+    function readSectionRows() {
+        const out = [];
+        Array.prototype.forEach.call(document.querySelectorAll('#sbSectionList .sb-section-row'),
+            function (row) {
+                out.push({
+                    key: row.dataset.key,
+                    id: Number(row.dataset.id) || null,
+                    name: row.querySelector('.sb-sec-name').value.trim(),
+                    kind: row.querySelector('.sb-sec-kind').value,
+                    start: parseTime(row.querySelector('.sb-sec-start').value),
+                    end: parseTime(row.querySelector('.sb-sec-end').value),
+                    color: row.querySelector('.sb-sec-color').value,
+                    notes: row.querySelector('.sb-sec-notes').value
+                });
+            });
+        return out;
+    }
+
+    // (items, error) for the API: the only range rule is end after start.
+    function collectSections() {
+        flushSectionChart();
+        const rows = readSectionRows();
+        for (let i = 0; i < rows.length; i++) {
+            const row = rows[i];
+            if (isNaN(row.start) || isNaN(row.end)) {
+                return { items: [], error: 'Section times must be m:ss (or seconds).' };
+            }
+            if (row.start != null && row.end != null && row.end <= row.start) {
+                return { items: [], error: '"' + (row.name || 'Untitled') + '" must end after it starts.' };
+            }
+        }
+        return {
+            items: rows.map(function (row) {
+                return {
+                    name: row.name,
+                    kind: row.kind,
+                    start_seconds: row.start,
+                    end_seconds: row.end,
+                    color: row.color,
+                    notes: row.notes,
+                    chart_text: chartTexts[row.key] || ''
+                };
+            }),
+            error: null
+        };
+    }
+
+    // ---- chart ----
+
+    function flushSectionChart() {
+        if (chartKey == null) return;
+        const box = $('sbChartSectionText');
+        if (box) chartTexts[chartKey] = box.value;
+    }
+
+    function refreshChartSections() {
+        const sel = $('sbChartSectionSel');
+        if (!sel) return;
+        flushSectionChart();
+        const rows = readSectionRows();
+        const previous = chartKey;
+        sel.innerHTML = '';
+        rows.forEach(function (row) {
+            const opt = document.createElement('option');
+            opt.value = row.key;
+            opt.textContent = (row.name || 'Untitled') +
+                (row.start != null && row.end != null
+                    ? '  ' + fmtTime(row.start) + '\u2013' + fmtTime(row.end) : '');
+            sel.appendChild(opt);
+        });
+        const block = $('sbChartSectionBlock');
+        if (block) block.hidden = $('sbChartMode').value === 'free' || !rows.length;
+        if (rows.some(function (r) { return r.key === previous; })) sel.value = previous;
+        loadChartSection(sel.value || null);
+    }
+
+    function loadChartSection(key) {
+        chartKey = key;
+        $('sbChartSectionText').value = (key != null && chartTexts[key]) || '';
+    }
+
+    function renderChart() {
+        const mode = current.song.chart_mode === 'free' ? 'free' : 'lyrics';
+        $('sbChartMode').value = mode;
+        $('sbChartText').value = current.song.chart_text || '';
+        applyChartMode();
+        refreshChartSections();
+        updatePreview();
+    }
+
+    function applyChartMode() {
+        const mode = $('sbChartMode').value;
+        const lyrics = mode !== 'free';
+        $('sbChartTextLabel').textContent = lyrics
+            ? 'Whole song (optional)'
+            : 'Chart (free text)';
+        $('sbChartSectionBlock').hidden = !lyrics ||
+            !document.querySelectorAll('#sbSectionList .sb-section-row').length;
+        $('sbChartText').placeholder = lyrics
+            ? 'D           Bm\nFirst line of the verse goes here'
+            : 'Tabs, notes, links\u2026';
+    }
+
+    function updatePreview() {
+        const pre = $('sbChartPreview');
+        if (!pre) return;
+        flushSectionChart();
+        const mode = $('sbChartMode').value;
+        const whole = $('sbChartText').value;
+        if (mode === 'free') {
+            pre.textContent = whole.replace(/\s+$/, '') || '(empty)';
+            return;
+        }
+        const parts = [];
+        if (whole.trim()) parts.push('WHOLE SONG\n' + whole.replace(/\s+$/, ''));
+        readSectionRows().forEach(function (row) {
+            const text = (chartTexts[row.key] || '').replace(/\s+$/, '');
+            if (!text) return;
+            let head = (row.name || 'Untitled').toUpperCase();
+            if (row.start != null && row.end != null) {
+                head += '  ' + fmtTime(row.start) + '\u2013' + fmtTime(row.end);
+            }
+            parts.push(head + '\n' + text);
+        });
+        pre.textContent = parts.join('\n\n') || '(empty)';
+    }
+
+    // ---- tools ----
+
+    function renderTools() {
+        const metro = current.song.metronome_cfg || {};
+        $('sbMetroEnabled').checked = metro.enabled === true;
+        $('sbMetroBpm').value = metro.bpm || current.song.bpm || '';
+        $('sbMetroSig').value = metro.sig || '4/4';
+        $('sbMetroPattern').value = metro.pattern != null ? String(metro.pattern) : '1';
+        $('sbMetroAccent').checked = metro.accent !== false;
+
+        const styleSel = $('sbDrumsStyle');
+        styleSel.innerHTML = '';
+        const styles = drumStyles();
+        styleSel.appendChild(new Option('\u2014 Preset \u2014', ''));
+        styles.forEach(function (pair) { styleSel.appendChild(new Option(pair[1], pair[0])); });
+        const drums = current.song.drums_cfg || {};
+        $('sbDrumsEnabled').checked = drums.enabled === true;
+        $('sbDrumsBpm').value = drums.bpm || current.song.bpm || '';
+        $('sbDrumsSig').value = drums.sig || '4/4';
+        $('sbDrumsRes').value = drums.res ? String(drums.res) : '8';
+        $('sbDrumsSwing').value = drums.swing === true ? 'on' : 'off';
+        styleSel.value = drums.style || '';
+    }
+
+    function collectMetronome() {
+        const fallback = current.song.bpm || 120;
+        return {
+            enabled: $('sbMetroEnabled').checked,
+            bpm: num($('sbMetroBpm').value || fallback, 40, 240),
+            sig: $('sbMetroSig').value,
+            pattern: $('sbMetroPattern').value,
+            accent: $('sbMetroAccent').checked
+        };
+    }
+
+    function collectDrums() {
+        return {
+            enabled: $('sbDrumsEnabled').checked,
+            bpm: num($('sbDrumsBpm').value || current.song.bpm || 120, 40, 240),
+            sig: $('sbDrumsSig').value,
+            style: $('sbDrumsStyle').value,
+            res: Number($('sbDrumsRes').value) || 8,
+            swing: $('sbDrumsSwing').value === 'on'
+        };
+    }
+
+    // ---- logs ----
+
+    function logRow(log, tag) {
+        const row = document.createElement('div');
+        row.className = 'sb-log-row';
+        const head = document.createElement('div');
+        head.className = 'sb-log-head';
+        const when = document.createElement('b');
+        when.textContent = fmtDate(log.practiced_on);
+        head.appendChild(when);
+        if (tag) {
+            const badge = document.createElement('span');
+            badge.className = 'sb-badge';
+            badge.textContent = tag;
+            head.appendChild(badge);
+        }
+        const bpm = document.createElement('span');
+        bpm.className = 'sb-log-meta';
+        bpm.textContent = (log.bpm_achieved ? log.bpm_achieved + ' BPM' : 'No BPM') +
+            ' \u00b7 ' + stars(log.feel_score) +
+            (log.difficulty_score ? ' \u00b7 difficulty ' + log.difficulty_score : '');
+        head.appendChild(bpm);
+        row.appendChild(head);
+
+        const sections = (log.sections || []).map(function (s) { return s.name || 'Untitled'; });
+        if (sections.length) {
+            const line = document.createElement('div');
+            line.className = 'sb-log-meta';
+            line.textContent = 'Sections: ' + sections.join(', ');
+            row.appendChild(line);
+        }
+        if (log.notes) {
+            const notes = document.createElement('div');
+            notes.className = 'sb-log-notes';
+            notes.textContent = log.notes;
+            row.appendChild(notes);
+        }
+        return row;
+    }
+
+    function renderLogs() {
+        const latestBox = $('sbLogLatest');
+        latestBox.innerHTML = '';
+        const latest = current.latest_log;
+        const today = todayISO();
+        const todayLog = (current.logs || []).filter(function (l) {
+            return l.practiced_on === today;
+        })[0] || null;
+        $('sbLogAddBtn').textContent = todayLog ? 'Edit today\u2019s log' : '+ Add log';
+        if (latest) latestBox.appendChild(logRow(latest, 'Latest'));
+        else latestBox.appendChild(emptyBox('No practice logged yet.'));
+
+        const history = $('sbLogHistory');
+        history.innerHTML = '';
+        const logs = current.logs || [];
+        logs.forEach(function (log) { history.appendChild(logRow(log, '')); });
+        if (!logs.length) history.appendChild(emptyBox('The log keeps one entry per day.'));
+    }
+
+    function renderLogSectionChecks(selected) {
+        const box = $('sbLogSections');
+        box.innerHTML = '';
+        const ids = (selected || []).map(function (s) { return Number(s.id); });
+        const sections = current.sections || [];
+        if (!sections.length) {
+            const hint = document.createElement('span');
+            hint.className = 'mini';
+            hint.textContent = 'No sections defined yet.';
+            box.appendChild(hint);
+            return;
+        }
+        sections.forEach(function (section) {
+            const label = document.createElement('label');
+            label.className = 'sb-log-check';
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.value = String(section.id);
+            cb.checked = ids.indexOf(section.id) >= 0;
+            label.appendChild(cb);
+            const text = document.createElement('span');
+            text.textContent = section.name || 'Untitled';
+            label.appendChild(text);
+            const dot = document.createElement('i');
+            dot.style.background = section.color || section.color_default || '#607d8b';
+            label.insertBefore(dot, cb);
+            box.appendChild(label);
+        });
+    }
+
+    function openLogForm() {
+        const today = todayISO();
+        const logs = current.logs || [];
+        const todayLog = logs.filter(function (l) { return l.practiced_on === today; })[0] || null;
+        const base = todayLog || current.latest_log || null;
+        $('sbLogDate').value = today;
+        $('sbLogDate').disabled = !!todayLog;
+        $('sbLogBpm').value = base ? (base.bpm_achieved || '') : (current.song.bpm_current || '');
+        $('sbLogFeel').value = String(base ? base.feel_score : 0);
+        $('sbLogDifficulty').value = String(base ? base.difficulty_score : 0);
+        $('sbLogNotes').value = base ? base.notes : '';
+        renderLogSectionChecks(base ? base.sections : []);
+        $('sbLogForm').hidden = false;
+    }
+
+    async function saveLog() {
+        const checked = Array.prototype.slice.call(
+            document.querySelectorAll('#sbLogSections input:checked'))
+            .map(function (cb) { return Number(cb.value); });
+        const payload = {
+            practiced_on: $('sbLogDate').value || todayISO(),
+            bpm_achieved: num($('sbLogBpm').value, 0, 400),
+            feel_score: num($('sbLogFeel').value, 0, 5),
+            difficulty_score: num($('sbLogDifficulty').value, 0, 5),
+            sections: checked,
+            notes: $('sbLogNotes').value
+        };
+        try {
+            const r = await api('POST', '/api/songbook/songs/' + current.song.id + '/logs', payload);
+            current.logs = r.logs || [];
+            current.latest_log = r.latest_log || null;
+            current.song.bpm_current = (r.song && r.song.bpm_current) || 0;
+            $('sbBpmCurrent').value = current.song.bpm_current || '';
+            $('sbLogForm').hidden = true;
+            renderLogs();
+            await refreshList();
+            toast('Evaluation saved');
+        } catch (e) {
+            toast('Error: ' + e.message, true);
+        }
+    }
+
+    // ------------------------------------------------------------- actions ---
+
+    function renderEditor() {
+        if (!current) return;
+        renderHead();
+        renderDetails();
+        renderTheory();
+        renderMedia();
+        renderSections();
+        renderChart();
+        renderTools();
+        renderLogs();
+        showPanel(activePanel);
+    }
+
+    async function openDetail(id) {
+        current = await api('GET', '/api/songbook/songs/' + id);
+        selectedId = id;
+        renderList();
+        renderEditor();
+        showEditor(true);
+        setDirty(false);
+    }
+
+    async function select(id) {
+        if (id === selectedId && current) return;
+        if (dirty && !confirm('You have unsaved changes in this song. Discard them?')) return;
+        try {
+            await openDetail(id);
+        } catch (e) {
+            toast('Error: ' + e.message, true);
+        }
+    }
+
+    async function load(preferId) {
+        try {
+            await refreshList();
+        } catch (e) {
+            toast('Error: ' + e.message, true);
+            return;
+        }
+        const want = preferId !== undefined ? preferId : selectedId;
+        const exists = want != null && songs.some(function (s) { return s.id === want; });
+        if (!exists) {
+            selectedId = null;
+            current = null;
+            showEditor(false);
+            return;
+        }
+        if (dirty) {
+            selectedId = want;
+            renderList();
+            return;
+        }
+        try {
+            await openDetail(want);
+        } catch (e) {
+            toast('Error: ' + e.message, true);
+        }
+    }
+
+    async function newSong() {
+        if (dirty && !confirm('You have unsaved changes. Discard them?')) return;
+        try {
+            const r = await api('POST', '/api/songbook/songs', { title: 'New song' });
+            activePanel = 'details';
+            await refreshList();
+            await openDetail(r.song.id);
+            showPanel('details');
+            $('sbTitle').focus();
+            $('sbTitle').select();
+        } catch (e) {
+            toast('Error: ' + e.message, true);
+        }
+    }
+
+    function collectSong() {
+        const sections = collectSections();
+        if (sections.error) return { error: sections.error };
+        const song = {
+            title: $('sbTitle').value.trim(),
+            artist: $('sbArtist').value.trim(),
+            duration_seconds: parseTime($('sbDuration').value),
+            status: $('sbStatus').value,
+            difficulty: num($('sbDifficulty').value, 0, 5),
+            notes: $('sbNotes').value,
+            bpm: num($('sbBpm').value, 0, 400),
+            bpm_target: num($('sbBpmTarget').value, 0, 400),
+            key_concert: $('sbKeyConcert').value.trim(),
+            key_shapes: $('sbKeyShapes').value.trim(),
+            capo: num($('sbCapo').value, 0, 12),
+            tuning: $('sbTuning').value.trim(),
+            time_signature: $('sbTimeSignature').value.trim(),
+            chart_mode: $('sbChartMode').value,
+            chart_text: $('sbChartText').value,
+            metronome_cfg: collectMetronome(),
+            drums_cfg: collectDrums(),
+            media: collectMedia(),
+            sections: sections.items
+        };
+        if (!song.title) return { error: 'Give the song a title first.' };
+        if (song.duration_seconds === null) song.duration_seconds = 0;
+        if (isNaN(song.duration_seconds)) return { error: 'Duration must be m:ss (or seconds).' };
+        return { song: song };
+    }
+
+    async function save() {
+        if (!current) return;
+        const built = collectSong();
+        if (built.error) {
+            toast(built.error, true);
+            return;
+        }
+        try {
+            const r = await api('PUT', '/api/songbook/songs/' + current.song.id, built.song);
+            current = r;
+            renderEditor();
+            setDirty(false);
+            await refreshList();
+            toast('Song saved');
+        } catch (e) {
+            toast('Error: ' + e.message, true);
+        }
+    }
+
+    async function toggleHidden() {
+        if (!current) return;
+        const hidden = !current.song.hidden;
+        try {
+            await api('POST', '/api/songbook/songs/' + current.song.id + '/visibility',
+                { hidden: hidden });
+            current.song.hidden = hidden;
+            renderHead();
+            await refreshList();
+            toast(hidden ? 'Song hidden' : 'Song visible again');
+        } catch (e) {
+            toast('Error: ' + e.message, true);
+        }
+    }
+
+    async function deleteSong() {
+        if (!current) return;
+        const used = current.used_in || [];
+        let msg = 'Delete "' + (current.song.title || 'this song') +
+            '"? Its media, sections and practice logs go with it.';
+        if (used.length) {
+            msg += '\n\n' + used.length + (used.length === 1 ? ' exercise points' : ' exercises point') +
+                ' at it and will show it as unavailable: ' +
+                used.map(function (u) { return u.name; }).join(', ') + '.';
+        }
+        if (!confirm(msg)) return;
+        try {
+            await api('DELETE', '/api/songbook/songs/' + current.song.id);
+            current = null;
+            selectedId = null;
+            showEditor(false);
+            await refreshList();
+            toast('Song deleted');
+        } catch (e) {
+            toast('Error: ' + e.message, true);
+        }
+    }
+
+    // ---------------------------------------------------------------- init ---
+
+    function markDirty(ev) {
+        if (ev.target && ev.target.closest && ev.target.closest('#sbLogForm')) return;
+        if (ev.target && ev.target.closest && ev.target.closest('#sbLogLatest, #sbLogHistory')) return;
+        setDirty(true);
+    }
+
+    function init() {
+        if (!$('sbNewBtn')) return;
+
+        $('sbNewBtn').addEventListener('click', newSong);
+        $('sbSaveBtn').addEventListener('click', save);
+        $('sbHideBtn').addEventListener('click', toggleHidden);
+        $('sbDeleteBtn').addEventListener('click', deleteSong);
+        $('sbSearch').addEventListener('input', renderList);
+        $('sbStatusFilter').addEventListener('change', renderList);
+        $('sbShowHidden').addEventListener('change', renderList);
+
+        PANELS.forEach(function (panel) {
+            const tab = $('sbTab' + panel.charAt(0).toUpperCase() + panel.slice(1));
+            if (tab) tab.addEventListener('click', function () { showPanel(panel); });
+        });
+
+        $('sbAddFileBtn').addEventListener('click', function () {
+            pickFile().then(function (picked) {
+                if (!picked) return;
+                const isAudio = AUDIO_EXT.test(picked.path || '');
+                addMediaRow({
+                    kind: isAudio ? 'audio' : 'file',
+                    role: isAudio ? 'backing' : 'chart',
+                    url: '/api/media?path=' + encodeURIComponent(picked.path),
+                    label: picked.title
+                        ? picked.title + (picked.artist ? ' \u2014 ' + picked.artist : '')
+                        : baseName(picked.path)
+                });
+            });
+        });
+        $('sbAddYouTubeBtn').addEventListener('click', function () {
+            addMediaRow({ kind: 'youtube', role: 'reference', url: '', label: '' });
+        });
+        $('sbAddExternalBtn').addEventListener('click', function () {
+            addMediaRow({ kind: 'external', role: 'reference', url: '', label: '' });
+        });
+
+        $('sbAddSectionBtn').addEventListener('click', function () {
+            const list = $('sbSectionList');
+            const row = sectionRow({ name: '', kind: 'custom' });
+            list.appendChild(row);
+            refreshSectionEmpty();
+            refreshChartSections();
+            setDirty(true);
+            const name = row.querySelector('.sb-sec-name');
+            if (name) name.focus();
+        });
+
+        $('sbChartMode').addEventListener('change', function () {
+            applyChartMode();
+            updatePreview();
+            setDirty(true);
+        });
+        $('sbChartText').addEventListener('input', updatePreview);
+        $('sbChartSectionSel').addEventListener('change', function () {
+            flushSectionChart();
+            loadChartSection(this.value || null);
+            updatePreview();
+        });
+        $('sbChartSectionText').addEventListener('input', function () {
+            if (chartKey != null) chartTexts[chartKey] = this.value;
+            updatePreview();
+            setDirty(true);
+        });
+
+        $('sbLogAddBtn').addEventListener('click', openLogForm);
+        $('sbLogCancelBtn').addEventListener('click', function () { $('sbLogForm').hidden = true; });
+        $('sbLogSaveBtn').addEventListener('click', saveLog);
+
+        const editor = $('sbEditor');
+        editor.addEventListener('input', markDirty);
+        editor.addEventListener('change', markDirty);
+
+        window.addEventListener('beforeunload', function (ev) {
+            if (!dirty) return undefined;
+            ev.preventDefault();
+            ev.returnValue = '';
+            return '';
+        });
+    }
+
+    GPH.songbookManager = {
+        init: init,
+        show: function () {
+            if (dirty) { renderList(); return Promise.resolve(); }
+            return load();
+        },
+        reload: function () { return load(selectedId); }
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+})(window.GPH = window.GPH || {});

@@ -12,6 +12,8 @@
         // video or preset came from the previous exercise, so it does not follow you).
         audio_close_on_change: '1',
         fretboard_enabled: '1',
+        // Songbook: songs with their own backings, chart and practice logs.
+        songbook_enabled: '1',
         fretboard_trainer_enabled: '1',
         fretboard_theory_enabled: '1',
         fretboard_chords_enabled: '1',
