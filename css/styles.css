@@ -2578,27 +2578,59 @@ body.manager-open { overflow: hidden; }
 .sb-app-search { flex: 1 1 220px; min-width: 160px; }
 .sb-app-search:focus, .sb-app-filter:focus { outline: none; border-color: var(--accent); }
 
+/* Cards share the row: auto-fit collapses the tracks nobody uses, so three
+   songs stretch to the width of the section instead of leaving a fourth
+   column empty. The gap keeps them apart while they grow. */
 .sb-app-cards {
-    display: grid; gap: 12px;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    display: grid; gap: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
 }
+/* The card is the control: it opens the song, so it is a real button. It keeps
+   the card look (font, colours, cursor) and the inner spans behave like the
+   block nodes they replaced. */
 .sb-card {
     background: rgba(255, 255, 255, 0.03);
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 10px; padding: 12px 14px;
     display: flex; flex-direction: column; gap: 4px; min-width: 0;
+    font: inherit; color: var(--text); text-align: left; cursor: pointer;
 }
+.sb-card:hover {
+    background: rgba(255, 255, 255, 0.055);
+    border-color: rgba(255, 255, 255, 0.2);
+}
+.sb-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sb-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.sb-card-title { margin: 2px 0 0; font-size: 1.05rem; color: #fff; }
-.sb-card-artist { margin: 0; color: #bbb; font-size: 0.85rem; }
+.sb-card-title { display: block; margin: 2px 0 0; font-size: 1.05rem; font-weight: 700; color: #fff; }
+.sb-card-artist { display: block; margin: 0; color: #bbb; font-size: 0.85rem; }
 .sb-card-dur { color: var(--muted, #8a8a8a); font-size: 0.78rem; }
-.sb-card-meta { color: var(--muted, #8a8a8a); font-size: 0.78rem; }
+.sb-card-meta { display: block; color: var(--muted, #8a8a8a); font-size: 0.78rem; }
 .sb-card-backing {
+    display: block;
     color: #9a9a9a; font-size: 0.76rem;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .sb-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
 .sb-card-log { color: var(--muted, #8a8a8a); font-size: 0.74rem; }
+.sb-card-go { color: var(--muted, #8a8a8a); font-size: 1.3rem; line-height: 0.9; }
+.sb-card:hover .sb-card-go { color: #fff; }
+
+/* "+ New song" under the cards: a full-width slot outside the grid, so the
+   cards keep filling their row and it never drops to a row of its own. */
+.sb-new-bar {
+    display: flex; width: 100%; margin-top: 16px;
+    align-items: center; justify-content: center; gap: 8px;
+    padding: 11px 14px;
+    background: transparent; color: var(--muted, #8a8a8a);
+    border: 1px dashed rgba(255, 255, 255, 0.18); border-radius: 10px;
+    font-family: inherit; font-size: 0.88rem; cursor: pointer;
+}
+.sb-new-bar:hover:not(:disabled) {
+    color: #fff; border-color: var(--accent);
+    background: rgba(255, 255, 255, 0.02);
+}
+.sb-new-bar:disabled { opacity: 0.5; cursor: default; }
+.sb-new-bar-plus { font-size: 1.05rem; line-height: 1; }
 
 .sb-chip {
     display: inline-block; padding: 2px 9px; border-radius: 999px;
@@ -2637,9 +2669,12 @@ body.manager-open { overflow: hidden; }
 .sb-ws-title { margin: 0; font-size: 1.25rem; color: #fff; }
 .sb-ws-artist { color: #aaa; font-size: 0.9rem; }
 
-.sb-ws-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+/* The chips share the row: they grow together (same basis, same growth), so the
+   strip fills the width of the section instead of leaving a gap on the right. */
+.sb-ws-meta { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
 .sb-ws-chip {
-    display: flex; flex-direction: column; gap: 1px; min-width: 84px;
+    display: flex; flex-direction: column; gap: 1px;
+    flex: 1 1 120px; min-width: 96px;
     background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 8px; padding: 6px 10px;
 }

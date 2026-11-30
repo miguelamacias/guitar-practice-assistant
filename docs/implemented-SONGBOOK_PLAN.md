@@ -1906,6 +1906,16 @@ Decisiones que el documento no cerraba; cerradas en esta revisión:
 > pliegan por su cabecera (estado recordado por canción), los acordes se pintan
 > en negrita con el color de la sección y la cabecera del workspace usa una
 > flecha sola, con título y artista en la misma línea.
+>
+> En la lista de la app las tarjetas se reparten la fila (`auto-fit`, así una
+> canción suelta o tres ocupan todo el ancho), **la tarjeta entera es el botón que
+> abre la canción** (sin `Open` dentro: `<button>` con hijos `span`, hover y
+> `:focus-visible`, Enter/Espacio incluidos), los chips de `sb-ws-meta` se
+> estiran por igual hasta llenar la franja, y debajo de las tarjetas hay una barra
+> **+ New song** a todo el ancho que abre el Manager en
+> `manager.html?view=songbook&new=1`: la canción la crea el Manager (con el título
+> seleccionado) y avisa por `songbook:changed` + `BroadcastChannel('gph')`, de
+> modo que la lista de la app se relee al cerrar el Manager sin F5.
 
 ### 25.1 Ficheros
 
@@ -1915,11 +1925,11 @@ Decisiones que el documento no cerraba; cerradas en esta revisión:
 | `server.py` | `/api/songbook/songs` (listado, alta, detalle, edición, borrado), `/visibility`, `/logs` y la comprobación de rutas locales de los medios. |
 | `manager.html`, `js/managerSongbook.js` | Pestaña y editor: lista, filtros, `Show hidden`, cabecera con `Fill from FreqBlog`, Details, Theory, Media, Structure, Chart, Tools, Evaluation. |
 | `js/manager.js` | Canciones en el picker de recursos, `cfg` del recurso `song`, aviso de canción oculta y refresco del picker al cambiar el Songbook. |
-| `js/songbook.js` | Sección fija: tarjetas, workspace, backing, estructura + timeline, chart (con transposición), evaluación e histórico. |
+| `js/songbook.js` | Sección fija: tarjetas (con la barra `+ New song`), workspace, backing con play/pause, estructura + timeline, chart (con transposición), evaluación e histórico. |
 | `js/songMeta.js` | Cliente de FreqBlog del Manager (`search`, `lookup`, `values`, `describe`); sin UI. |
 | `js/players.js` | Adapter `GPH.players.songbook` sobre el `<audio>` y el A-B existentes. |
 | `js/practiceAssistant.js` | Recurso `song`: `study` abre el workspace, `backing` carga el primary; avisos de canción oculta/borrada/sin backing. |
-| `js/main.js`, `js/settings.js` | `loadSongbookPref()` y `songbook_enabled` (por defecto `'1'`). |
+| `js/main.js`, `js/settings.js` | `loadSongbookPref()`, `songbook_enabled` (por defecto `'1'`), `openManager(view, params)` para el deep link `new=1` y el refresco de la lista al cerrar el Manager (`GPH.songbook.refresh()`). |
 | `css/styles.css`, `css/manager.css` | Estilos de la sección, del editor, del botón/menú de FreqBlog y del aviso de canción no disponible. |
 
 ### 25.2 Fases y verificación
@@ -1935,6 +1945,8 @@ Decisiones que el documento no cerraba; cerradas en esta revisión:
 | 7 | Pulido | Timeline con lanes, transposición de la letra, gráfica de BPM, accesibilidad y rendimiento. |
 | 8 | Retoque de FreqBlog | 24 comprobaciones en Edge headless con la API simulada: botón único, un resultado que rellena, menú con varios candidatos que queda dentro del panel del editor, cierre al elegir / al cambiar de canción / con Escape, sin key y sin resultados; cero errores de consola. |
 | 9 | Play del backing | 16 comprobaciones en Edge headless sobre el sandbox: botón junto al selector, etiqueta más larga que cabe antes de la flecha, arranque del medio en la barra compartida (con la barra abierta), botón en pausa y reflejo del pausa; capturas de los tres estados y cero errores de consola. |
+| 10 | Lista y datos a todo el ancho | 14 comprobaciones en Edge headless sobre el sandbox: tarjetas repartiendo la fila, franja `+ New song` a todo el ancho que abre el Manager en `view=songbook&new=1` y crea la canción con el título seleccionado, lista de la app refrescada al cerrar el Manager sin recargar la página, chips de metadatos del workspace llenando la franja con el mismo ancho, y cero errores de consola. |
+| 11 | La tarjeta abre la canción | 11 comprobaciones en Edge headless: la tarjeta es un `<button>` sin controles dentro, `aria-label` `Open …`, cursor y `›` al pasar el ratón, clic en el título abre el workspace, la flecha `←` vuelve a la lista, Tab + Enter abre la canción, el título conserva peso y fuente, y cero errores de consola. |
 
 ### 25.3 Desviaciones aceptadas
 

@@ -131,8 +131,22 @@ acción exacta y lo que viste (§ *Cómo reportar*).
 
 - [ ] Recarga la app (F5): la sección **Songbook** aparece después de *Theory*.
 - [ ] Las tarjetas muestran estado, duración, tonalidad (concert → shapes si
-  difieren), capo, BPM → objetivo, backing principal, "N logs · last …" y
-  **Open**.
+  difieren), capo, BPM → objetivo, backing principal y "N logs · last …". Las
+  tarjetas se reparten todo el ancho de la sección (con 1, 2 o 3 canciones se
+  estiran; el hueco que sobraba a la derecha no vuelve).
+- [ ] **La tarjeta entera abre la canción**: no hay botón *Open*. Al pasar el
+  ratón se ilumina el borde y aparece `›` a la derecha; clicar en cualquier punto
+  (título, backing, pie) abre el workspace, y con la tarjeta enfocada por teclado
+  (Tab) la abre **Enter** o **Espacio**. La vuelta es la flecha `←`.
+- [ ] Debajo de las tarjetas, la franja **+ New song** ocupa toda la fila: abre el
+  Manager en la pestaña Songbook con una canción nueva ya creada y el título
+  seleccionado para escribir encima.
+- [ ] Al cerrar el Manager, la lista de la app **se refresca sola** (aparece la
+  canción nueva, o los cambios de título/estado): no hace falta F5. Lo mismo al
+  guardar, ocultar o borrar una canción desde el Manager.
+- [ ] En el workspace, la franja de datos (**KEY, CAPO, BPM, TUNING, TIME,
+  DIFFICULTY, DURATION**) reparte sus tarjetas por todo el ancho, todas del
+  mismo tamaño.
 - [ ] El buscador filtra por título y artista; el selector por estado; ambos se
   recuerdan tras recargar.
 - [ ] En Settings, desmarca **Show Songbook section** → la sección desaparece

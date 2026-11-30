@@ -142,18 +142,32 @@
     function wireAutoRefresh() {
         try {
             const bc = new BroadcastChannel('gph');
-            bc.addEventListener('message', refreshFromDb);
+            bc.addEventListener('message', function () {
+                refreshFromDb();
+                refreshSongbook();
+            });
         } catch (e) { /* noop */ }
         window.addEventListener('focus', refreshFromDb);
     }
 
+    // The Manager may have created, edited or hidden a song while the overlay was
+    // open: the Songbook re-reads its list instead of waiting for an F5.
+    function refreshSongbook() {
+        if (GPH.songbook && GPH.songbook.refresh) GPH.songbook.refresh();
+    }
+
     // `view` opens the Manager straight on that tab (e.g. 'history'): that is
-    // what the little chart icon on the welcome card uses.
-    function openManager(view) {
+    // what the little chart icon on the welcome card uses. `params` adds extra
+    // query values (the Songbook uses `new=1` for its "+ New song" bar).
+    function openManager(view, params) {
         const ov = document.getElementById('managerOverlay');
         const fr = document.getElementById('managerFrame');
         if (!ov || !fr) return;
-        const q = '?t=' + Date.now() + (view ? '&view=' + encodeURIComponent(view) : '');
+        let q = '?t=' + Date.now();
+        if (view) q += '&view=' + encodeURIComponent(view);
+        Object.keys(params || {}).forEach(function (key) {
+            q += '&' + encodeURIComponent(key) + '=' + encodeURIComponent(params[key]);
+        });
         fr.setAttribute('src', 'manager.html' + q);
         ov.classList.add('is-open');
         document.body.classList.add('manager-open');
@@ -165,6 +179,7 @@
         if (ov) ov.classList.remove('is-open');
         document.body.classList.remove('manager-open');
         refreshFromDb();
+        refreshSongbook();
     }
 
     function wireManagerOverlay() {

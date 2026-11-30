@@ -1,6 +1,6 @@
 // Songbook section of the app: the cards of the songs and, inside the same
 // fixed card, the workspace (chart, structure and evaluation).
-// Exposes GPH.songbook { init, load, open, close, reload }.
+// Exposes GPH.songbook { init, load, refresh, open, close }.
 // See docs/implemented-SONGBOOK_PLAN.md (§8, §9, §11 and §14).
 (function (GPH) {
     'use strict';
@@ -522,16 +522,25 @@
         });
     }
 
+    // The whole card opens the song: it is a button, so keyboard, focus and
+    // Enter come for free and there is no inner control competing with it. The
+    // children are spans for the same reason (a button only holds phrasing
+    // content), and the styles make them behave like the old block nodes.
     function cardEl(item) {
-        const card = el('article', 'sb-card');
-        const head = el('div', 'sb-card-head');
+        const card = el('button', 'sb-card');
+        card.type = 'button';
+        card.setAttribute('aria-label', 'Open ' + (item.title || 'Untitled') +
+            (item.artist ? ' \u2014 ' + item.artist : ''));
+        card.addEventListener('click', function () { open(item.id); });
+
+        const head = el('span', 'sb-card-head');
         head.appendChild(el('span', 'sb-chip is-' + (item.status || 'learning'),
             STATUS_LABELS[item.status] || 'Learning'));
         if (item.duration_seconds) head.appendChild(el('span', 'sb-card-dur', fmtTime(item.duration_seconds)));
         card.appendChild(head);
 
-        card.appendChild(el('h3', 'sb-card-title', item.title || 'Untitled'));
-        if (item.artist) card.appendChild(el('p', 'sb-card-artist', item.artist));
+        card.appendChild(el('span', 'sb-card-title', item.title || 'Untitled'));
+        if (item.artist) card.appendChild(el('span', 'sb-card-artist', item.artist));
 
         const meta = [];
         const shapes = item.key_shapes || '';
@@ -541,22 +550,21 @@
         if (item.capo) meta.push('Capo ' + item.capo);
         if (item.bpm) meta.push(item.bpm + ' BPM' + (item.bpm_target > item.bpm ? ' \u2192 ' + item.bpm_target : ''));
         if (item.tuning) meta.push(item.tuning);
-        if (meta.length) card.appendChild(el('div', 'sb-card-meta', meta.join(' \u00b7 ')));
+        if (meta.length) card.appendChild(el('span', 'sb-card-meta', meta.join(' \u00b7 ')));
 
-        card.appendChild(el('div', 'sb-card-backing',
+        card.appendChild(el('span', 'sb-card-backing',
             item.primary_media && item.primary_media.label
                 ? 'Backing: ' + item.primary_media.label
                 : 'No backing track'));
 
-        const foot = el('div', 'sb-card-foot');
+        const foot = el('span', 'sb-card-foot');
         const logs = item.practice_count || 0;
         foot.appendChild(el('span', 'sb-card-log', logs
             ? logs + (logs === 1 ? ' log' : ' logs') + ' \u00b7 last ' + fmtDate(item.last_practiced_on)
             : 'Never practised'));
-        const openBtn = el('button', 'sb-btn is-primary', 'Open');
-        openBtn.type = 'button';
-        openBtn.addEventListener('click', function () { open(item.id); });
-        foot.appendChild(openBtn);
+        const go = el('span', 'sb-card-go', '\u203a');
+        go.setAttribute('aria-hidden', 'true');
+        foot.appendChild(go);
         card.appendChild(foot);
         return card;
     }
@@ -576,7 +584,29 @@
             }
             return;
         }
-        visible.forEach(function (item) { box.appendChild(cardEl(item)); });
+        // The grid holds only cards: a full-width item inside it would keep the
+        // empty tracks alive and auto-fit could not stretch the cards.
+        const grid = el('div', 'sb-app-cards');
+        visible.forEach(function (item) { grid.appendChild(cardEl(item)); });
+        box.appendChild(grid);
+        box.appendChild(newSongBar());
+    }
+
+    // Full-width slot under the cards: the Manager creates the song with its
+    // editor open, so nothing is stored until the user fills it in. It spans the
+    // row instead of taking one card slot, which would wrap on its own whenever
+    // the songs already fill the grid.
+    function newSongBar() {
+        const bar = el('button', 'sb-new-bar');
+        bar.type = 'button';
+        bar.title = 'Create a song and edit it in the Manager';
+        bar.appendChild(el('span', 'sb-new-bar-plus', '+'));
+        bar.appendChild(el('span', 'sb-new-bar-label', 'New song'));
+        bar.disabled = !GPH.openManager;
+        bar.addEventListener('click', function () {
+            if (GPH.openManager) GPH.openManager('songbook', { new: '1' });
+        });
+        return bar;
     }
 
     function listEl() {
@@ -603,7 +633,7 @@
         });
         status.value = ui.status;
 
-        const cards = el('div', 'sb-app-cards');
+        const cards = el('div', 'sb-app-cards-box');
         search.addEventListener('input', function () {
             ui.q = this.value;
             saveUi();
@@ -1386,6 +1416,14 @@
         }
     }
 
+    // Re-reads the songs after the Manager created, edited, hid or deleted one,
+    // so the list never waits for an F5. It holds back while a practice log is
+    // half written, and while another load is in flight.
+    function refresh() {
+        if (!mounted || loading || formOpen) return null;
+        return load();
+    }
+
     // Called from main.js once the setting says the section is visible.
     function init() {
         if (mounted || !body()) return;
@@ -1396,6 +1434,7 @@
     GPH.songbook = {
         init: init,
         load: load,
+        refresh: refresh,
         open: open,
         close: close,
         // Inline message of the section, used by the assistant for resources

@@ -69,28 +69,23 @@
 - Ante la más mínima posibilidad de perder datos: parar y consultar al usuario.
 
 ## Verificación proporcional al riesgo
-- La verificación se ajusta al riesgo del cambio, no al revés. Probar de más también cuesta tiempo y tokens del usuario.
-- **AJUSTES PEQUEÑOS SOBRE ALGO QUE YA EXISTE: PROHIBIDO MONTAR PRUEBAS.** Es un ajuste pequeño cambiar un color, un borde, un espaciado, un tamaño, un texto, una clase, un valor de CSS, una transición o un pequeño retoque de estilo/handler sobre una funcionalidad que ya funciona. No crea UI nueva, no añade controles, no cambia estructura ni flujo.
-  - Para estos cambios **no está permitido**: levantar servidores de prueba o sandbox, usar Edge/Chrome headless, CDP, Playwright, capturas de pantalla o cualquier arnés de navegador, montar fixtures, HTML temporales o BD de prueba, ni repetir pruebas ya pasadas.
-  - Basta con `node --check` / `python -m py_compile` si se tocó código. El usuario comprueba el resultado en la app abierta en segundos.
+- La verificación se ajusta al riesgo del cambio, no al revés. Probar de más también cuesta tiempo y tokens del usuario: una batería lenta para un retoque es un error de criterio, no una virtud.
+- **Regla por defecto: la UI la comprueba el usuario.** El proyecto se trabaja con la app abierta y el resultado se ve en segundos. El agente entrega el cambio, dice qué no ha probado y sigue; no monta nada para "demostrarlo".
+- **El arnés de navegador sólo se monta si**: (a) el usuario lo pide expresamente, o (b) el cambio **no es observable a simple vista**: esquema/BD, datos, endpoints, cálculos de estadísticas, lógica compartida o migraciones.
+- Ante la duda: **no** montar el arnés. Entregar, decir qué no se ha probado y continuar. Preguntar sólo si el cambio es materialmente distinto de lo pedido.
+- **RETOQUES SOBRE UI EXISTENTE: PROHIBIDO MONTAR PRUEBAS.** Sigue siendo un retoque aunque **añadas o quites un control** (un botón de play, una barra de "nuevo", un chip) o cambies el **layout de una zona ya montada** (rejilla, franja, cabecera), siempre que no haya datos, endpoints ni lógica compartida de por medio.
+  - Para estos cambios **no está permitido**: levantar servidores de prueba o sandbox, usar Edge/Chrome headless, CDP, Playwright, capturas de pantalla, fixtures, HTML temporales o BD de prueba, ni repetir pruebas ya pasadas.
+  - Basta con `node --check` / `python -m py_compile` si se tocó código. Nada más.
   - No hay que "demostrar" con capturas lo que el usuario ve al instante: gastar ahí tiempo o tokens es un error, no una virtud.
-  - Las pruebas de navegador (headless o no), las capturas y los fixtures quedan **reservados a features nuevas o cambios medianos/grandes**: UI nueva, controles nuevos, cambios de layout o estructura, endpoints, datos, lógica compartida.
-  - Ante la duda entre pequeño y mediano: preguntar una vez. Nunca montar el arnés "por si acaso".
 - **Cambio sencillo / riesgo bajo**: 1–2 archivos, sólo HTML/CSS/textos, estilos, una etiqueta o un handler pequeño; sin tocar esquema, datos, endpoints ni lógica compartida (`db.py`, `server.py`, cálculos de estadísticas); reversible con el `revert` de un commit.
-  - Basta con: `node --check` o `py_compile` si se tocó código. Como mucho, una comprobación mínima y no automatizada (abrir la app y mirar).
-  - **No** hace falta montar fixtures headless, bases de datos temporales, ni repetir baterías de pruebas ya pasadas.
-- **Cambio medio/alto**: base de datos o datos de usuario, endpoints, lógica compartida, más de 2–3 archivos, o algo que el usuario notaría roto.
-  - Verificación completa: fixtures y BD temporal cuando aplique, casos límite, y un repaso de regresión de lo tocado.
-- **Cambio de interfaz mediano/grande** (UI nueva, controles nuevos, cambios de layout o estructura; **no** un ajuste de estilo sobre lo existente, que va en la norma de arriba):
-  - La comprobación obligatoria es **visual**, no sólo de comportamiento: una captura de la zona afectada a resolución de PC (ver *Plataforma*) y **cero errores en consola** al abrir la página.
-  - Un control sin estilo o un `ReferenceError` no rompen `node --check` ni las pruebas funcionales: pasan desapercibidos y los ve el usuario.
-  - Si añades un `input`, `select` o `textarea`, comprueba que hereda el estilo del resto (no que tengas que añadirlo a mano a una lista de ids) y que un control vacío o deshabilitado también se ve bien.
-  - Si el proyecto tiene script de auditoría visual o de errores JS, ejecutarlo; si no lo tiene, la captura es el mínimo.
+  - Basta con: `node --check` o `py_compile` si se tocó código. Nada más.
+- **Cambio medio/alto**: base de datos o datos de usuario, endpoints, lógica compartida, más de 2–3 archivos, o algo que el usuario notaría roto sin abrirlo.
+  - Verificación completa **de datos y comportamiento**: fixtures y BD temporal cuando aplique, casos límite y repaso de regresión de lo tocado. Si además hay UI, la captura se hace sólo **si el usuario la pide** o si es la única forma de ver el efecto (y se dice).
 - Suelo que **no** se negocia aunque el cambio sea pequeño:
   - backup verificado antes de tocar esquema o datos,
   - nada destructivo sin permiso,
   - decir lo que **no** se ha probado.
-- Si un cambio trivial empieza a pedir pruebas grandes, es señal de que el cambio no era trivial: parar y comentarlo.
+- Si un retoque empieza a pedir pruebas grandes, sobra el arnés: entregar y dejar que el usuario mire. Si de verdad el cambio era grande (datos, endpoints, lógica compartida), decirlo antes de probar.
 
 ## Buenas prácticas
 - Hacer el cambio mínimo correcto. Evitar refactors colaterales no pedidos.
@@ -98,7 +93,7 @@
 - No añadir dependencias nuevas sin preguntar.
 - No cambiar arquitectura sin plan previo y confirmación.
 - Ejecutar tests/build/lint si existen, con la intensidad que pide el riesgo (ver *Verificación proporcional*). Si no se puede, decirlo.
-- Ajustes pequeños (color, borde, espaciado, texto, una clase, un valor): **no** montar pruebas de navegador, capturas ni fixtures. Lo verifica el usuario en la app (ver *Verificación proporcional al riesgo*).
+- Retoques (color, borde, espaciado, texto, una clase, un valor, un control nuevo o quitado, el layout de una zona existente): **no** montar pruebas de navegador, capturas ni fixtures. Lo verifica el usuario en la app (ver *Verificación proporcional al riesgo*).
 - No repetir pruebas ya superadas sobre código que no ha cambiado.
 - Priorizar la solución correcta desde el punto de vista de ingeniería, aunque requiera más trabajo, para facilitar la expansión futura.
 - El código debe ser fácilmente mantenible por un usuario humano.
@@ -111,5 +106,5 @@
 4. Si el riesgo es medio/alto: proponer plan/rama y esperar confirmación.
 5. Si hay base de datos o datos de usuario: backup verificado y permiso antes de tocar.
 6. Implementar el cambio mínimo.
-7. Verificar con la intensidad que pida el riesgo (ver *Verificación proporcional al riesgo*): rápido si es sencillo, completo si es medio/alto.
+7. Verificar con la intensidad que pida el riesgo (ver *Verificación proporcional al riesgo*): `node --check` y nada más cuando es UI; completo sólo si hay datos, endpoints o lógica compartida, o si el usuario lo pide.
 8. No hacer Git ni cambiar versión sin petición explícita.

@@ -41,6 +41,13 @@
     let metaAlt = null;
     let fbBusy = false;
     let lastCapo = 0;
+    // The app's "+ New song" bar deep-links to `manager.html?view=songbook&new=1`:
+    // the song is created as soon as the tab is shown, so the editor opens with
+    // the title selected and nothing is stored if the Manager never loads.
+    let startNew = (function () {
+        try { return new URLSearchParams(location.search).get('new') === '1'; }
+        catch (e) { return false; }
+    })();
 
     function setDirty(v) {
         dirty = GPH.mgr.setDirty('sbSaveBtn', v, 'Save this song');
@@ -1179,6 +1186,9 @@
             showPanel('details');
             $('sbTitle').focus();
             $('sbTitle').select();
+            // The app list and the exercise resource picker hear about it.
+            document.dispatchEvent(new CustomEvent('songbook:changed'));
+            if (GPH.mgr.notify) GPH.mgr.notify();
         } catch (e) {
             toast('Error: ' + e.message, true);
         }
@@ -1232,6 +1242,7 @@
             setDirty(false);
             await refreshList();
             document.dispatchEvent(new CustomEvent('songbook:changed'));
+            if (GPH.mgr.notify) GPH.mgr.notify();
             toast('Song saved');
         } catch (e) {
             toast('Error: ' + e.message, true);
@@ -1248,6 +1259,7 @@
             renderHead();
             await refreshList();
             document.dispatchEvent(new CustomEvent('songbook:changed'));
+            if (GPH.mgr.notify) GPH.mgr.notify();
             toast(hidden ? 'Song hidden' : 'Song visible again');
         } catch (e) {
             toast('Error: ' + e.message, true);
@@ -1272,6 +1284,7 @@
             showEditor(false);
             await refreshList();
             document.dispatchEvent(new CustomEvent('songbook:changed'));
+            if (GPH.mgr.notify) GPH.mgr.notify();
             toast('Song deleted');
         } catch (e) {
             toast('Error: ' + e.message, true);
@@ -1394,7 +1407,10 @@
         init: init,
         show: function () {
             if (dirty) { renderList(); return Promise.resolve(); }
-            return load();
+            const chain = load();
+            if (!startNew) return chain;
+            startNew = false;
+            return chain.then(newSong);
         },
         reload: function () { return load(selectedId); }
     };
