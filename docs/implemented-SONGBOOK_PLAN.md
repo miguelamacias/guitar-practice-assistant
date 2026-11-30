@@ -1886,7 +1886,10 @@ Decisiones que el documento no cerraba; cerradas en esta revisión:
 > rellena con el fin de la anterior + 1 s, los campos de tiempo (`m:ss`) se
 > formatean solos al escribir (`245` → `2:45`) y la ficha de la app **no lleva
 > reproductor propio**: solo el selector de backing y el chip A–B, porque el
-> transporte es la barra global del reproductor.
+> transporte es la barra global del reproductor. Y en el pulido final: el tipo
+> de sección **`pre_chorus`** (migración que recrea `songbook_sections` con el
+> CHECK nuevo, copiando las filas 1:1) y la timeline más alta, con el nombre en
+> cada bloque solo cuando cabe.
 
 ### 25.1 Ficheros
 

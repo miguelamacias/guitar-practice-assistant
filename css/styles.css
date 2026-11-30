@@ -2774,18 +2774,24 @@ body.manager-open { overflow: hidden; }
 
 
 /* Timeline of the sections: one lane, or one per overlap. */
-.sb-timeline { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; }
-.sb-timeline-lane { position: relative; height: 20px; background: rgba(255, 255, 255, 0.05); border-radius: 4px; }
+.sb-timeline { display: flex; flex-direction: column; gap: 5px; margin: 0 0 10px; }
+.sb-timeline-lane {
+    position: relative; height: 28px;
+    background: rgba(255, 255, 255, 0.05); border-radius: 5px;
+}
 .sb-timeline-bar {
-    position: absolute; top: 2px; bottom: 2px; min-width: 4px;
-    padding: 0 6px; border: 0; border-radius: 3px; cursor: pointer;
+    position: absolute; top: 3px; bottom: 3px; min-width: 5px;
+    display: flex; align-items: center;
+    padding: 0 7px; border: 0; border-radius: 4px; cursor: pointer;
     background: var(--bar-color, #607d8b); color: #101010;
-    font-family: inherit; font-size: 0.68rem; font-weight: 600; text-align: left;
-    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    font-family: inherit; font-size: 0.72rem; font-weight: 600; text-align: left;
+    overflow: hidden; white-space: nowrap;
 }
 .sb-timeline-bar:hover { filter: brightness(1.15); }
 .sb-timeline-bar.is-looping { box-shadow: inset 0 0 0 2px #fff; }
-.sb-timeline-label { pointer-events: none; }
+.sb-timeline-label {
+    pointer-events: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .sb-timeline-axis {
     display: flex; justify-content: space-between;
     color: var(--muted, #8a8a8a); font-size: 0.68rem; font-variant-numeric: tabular-nums;

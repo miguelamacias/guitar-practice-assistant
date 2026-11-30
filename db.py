@@ -414,7 +414,7 @@ CREATE TABLE IF NOT EXISTS songbook_sections (
     song_id INTEGER NOT NULL REFERENCES songbook_songs(id) ON DELETE CASCADE,
     name TEXT NOT NULL DEFAULT '',
     kind TEXT NOT NULL DEFAULT 'custom'
-        CHECK (kind IN ('intro', 'verse', 'chorus', 'solo',
+        CHECK (kind IN ('intro', 'verse', 'pre_chorus', 'chorus', 'solo',
                         'bridge', 'outro', 'custom')),
     position INTEGER NOT NULL DEFAULT 0,
     start_seconds REAL,
@@ -609,6 +609,55 @@ def init_db():
     conn.close()
 
 
+def _migrate_songbook_section_kinds(conn):
+    """Adds 'pre_chorus' to the CHECK of songbook_sections (legacy databases).
+
+    SQLite cannot alter a CHECK, so the table is rebuilt with the same columns
+    and rows (1:1) and the index is recreated. Idempotent: nothing happens once
+    the stored SQL already knows the new kind.
+    """
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='songbook_sections'"
+    ).fetchone()
+    # `init_db` uses a plain connection here: rows are tuples, not sqlite3.Row.
+    sql = (row[0] if row else '') or ''
+    if not sql or 'pre_chorus' in sql:
+        return False
+    conn.execute(
+        'CREATE TABLE songbook_sections_new ('
+        ' id INTEGER PRIMARY KEY AUTOINCREMENT,'
+        ' song_id INTEGER NOT NULL REFERENCES songbook_songs(id) ON DELETE CASCADE,'
+        " name TEXT NOT NULL DEFAULT '',"
+        " kind TEXT NOT NULL DEFAULT 'custom'"
+        " CHECK (kind IN ('intro', 'verse', 'pre_chorus', 'chorus', 'solo',"
+        "                'bridge', 'outro', 'custom')),"
+        ' position INTEGER NOT NULL DEFAULT 0,'
+        ' start_seconds REAL,'
+        ' end_seconds REAL,'
+        " color TEXT NOT NULL DEFAULT '',"
+        " chart_text TEXT NOT NULL DEFAULT '',"
+        " notes TEXT NOT NULL DEFAULT '',"
+        ' CHECK (start_seconds IS NULL OR start_seconds >= 0),'
+        ' CHECK (end_seconds IS NULL OR end_seconds > start_seconds)'
+        ')'
+    )
+    conn.execute(
+        'INSERT INTO songbook_sections_new'
+        ' (id, song_id, name, kind, position, start_seconds, end_seconds,'
+        '  color, chart_text, notes)'
+        ' SELECT id, song_id, name, kind, position, start_seconds, end_seconds,'
+        '  color, chart_text, notes FROM songbook_sections'
+    )
+    conn.execute('DROP TABLE songbook_sections')
+    conn.execute('ALTER TABLE songbook_sections_new RENAME TO songbook_sections')
+    conn.execute(
+        'CREATE INDEX IF NOT EXISTS idx_songbook_sections_song'
+        ' ON songbook_sections(song_id, position, id)'
+    )
+    conn.commit()
+    return True
+
+
 def _migrate(conn):
     """Anade columnas nuevas a tablas existentes (bases de datos antiguas)."""
     scols = [r[1] for r in conn.execute('PRAGMA table_info(sections)').fetchall()]
@@ -726,6 +775,7 @@ def _migrate(conn):
                         ('finish_label', "TEXT DEFAULT ''"), ('finish_bpm', 'INTEGER DEFAULT 0')]:
         if rname not in rcols:
             conn.execute('ALTER TABLE routines ADD COLUMN %s %s' % (rname, rddl))
+    _migrate_songbook_section_kinds(conn)
     # fretboard_cell_stats: `mode` joins the unique key so each mode keeps its own
     # timings (the grade uses a different speed scale per mode). Old rows -> ''.
     ccols = [r[1] for r in conn.execute('PRAGMA table_info(fretboard_cell_stats)').fetchall()]
@@ -3686,10 +3736,12 @@ SONGBOOK_STATUSES = ('learning', 'polishing', 'performance_ready')
 SONGBOOK_CHART_MODES = ('lyrics', 'free')
 SONGBOOK_MEDIA_KINDS = ('audio', 'youtube', 'external', 'file')
 SONGBOOK_MEDIA_ROLES = ('backing', 'reference', 'chart', 'other')
-SONGBOOK_SECTION_KINDS = ('intro', 'verse', 'chorus', 'solo', 'bridge', 'outro', 'custom')
+SONGBOOK_SECTION_KINDS = ('intro', 'verse', 'pre_chorus', 'chorus', 'solo',
+                          'bridge', 'outro', 'custom')
 SONGBOOK_SECTION_COLORS = {
-    'intro': '#4fc3f7', 'verse': '#7bd88f', 'chorus': '#ff8040', 'solo': '#ffb74d',
-    'bridge': '#ba68c8', 'outro': '#9a9a9a', 'custom': '#607d8b',
+    'intro': '#4fc3f7', 'verse': '#7bd88f', 'pre_chorus': '#ff80ff',
+    'chorus': '#ff8040', 'solo': '#ffb74d', 'bridge': '#ba68c8',
+    'outro': '#9a9a9a', 'custom': '#607d8b',
 }
 SONGBOOK_MAX_MEDIA = 100
 SONGBOOK_MAX_SECTIONS = 100

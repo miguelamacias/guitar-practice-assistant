@@ -668,9 +668,7 @@
                 bar.title = (section.name || 'Untitled') + '  ' + sectionRange(section);
                 bar.setAttribute('aria-label', bar.title + ' \u2014 play from here');
                 bar.addEventListener('click', function () { goToSection(section); });
-                if (width > 7) {
-                    bar.appendChild(el('span', 'sb-timeline-label', section.name || 'Untitled'));
-                }
+                bar.appendChild(el('span', 'sb-timeline-label', section.name || 'Untitled'));
                 row.appendChild(bar);
             });
             box.appendChild(row);
@@ -680,6 +678,35 @@
         axis.appendChild(el('span', null, fmtTime(total)));
         box.appendChild(axis);
         return box;
+    }
+
+    // A short section has no room for its name: the label is hidden instead of
+    // sticking out (the tooltip and the chip below still name it).
+    function fitTimelineLabels(root) {
+        if (!root) return;
+        let tries = 0;
+        const fit = function () {
+            const bars = root.querySelectorAll('.sb-timeline-bar');
+            if (!bars.length) return;
+            let hidden = false;
+            Array.prototype.forEach.call(bars, function (bar) {
+                if (!bar.clientWidth) {
+                    hidden = true;
+                    return;
+                }
+                const label = bar.querySelector('.sb-timeline-label');
+                if (!label) return;
+                // 14px are the bar's own padding; below ~3 letters, no label.
+                label.style.display = (bar.clientWidth - 14) < 32 ? 'none' : '';
+            });
+            // The card was collapsed (width 0): try again once it is open.
+            if (hidden && tries < 10) {
+                tries += 1;
+                setTimeout(fit, 200);
+            }
+        };
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(fit);
+        else fit();
     }
 
     function activateSection(sectionId, scroll) {
@@ -1141,6 +1168,7 @@
         playerRefs = null;
         lastLoopPaint = null;
         box.appendChild(inWorkspace ? workspaceEl() : listEl());
+        fitTimelineLabels(box);
         // The live region is always there, so a message is read out when it
         // arrives instead of appearing with its own text already inside.
         paintMessage();

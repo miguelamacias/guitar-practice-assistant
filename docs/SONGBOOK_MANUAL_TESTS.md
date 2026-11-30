@@ -81,6 +81,8 @@ acción exacta y lo que viste (§ *Cómo reportar*).
 - [ ] Añade "Verse 1" → inicio `0:15` automático; escribe el fin **`145`** y
   comprueba que se formatea solo a **`1:45`** mientras escribes. Añade "Chorus"
   (inicio `1:46` automático) y una sin tiempos.
+- [ ] En el desplegable de tipo aparece **Pre chorus** (entre *Verse* y *Chorus*)
+  y su color por defecto es el rosa; añade uno y comprueba que se guarda así.
 - [ ] El campo **Duration** de Details hace lo mismo: escribir `241` deja `2:41`.
 - [ ] Fin menor o igual que el inicio (`1:00`–`0:30`) → al guardar avisa, no
   guarda.
@@ -157,6 +159,9 @@ acción exacta y lo que viste (§ *Cómo reportar*).
 - [ ] Con duración y secciones con tiempos, encima de los chips aparece la
   **timeline**: una fila con las secciones proporcionadas y el eje `0:00 … 4:10`.
   Con solapes, una fila por carril y ningún bloque encima de otro.
+- [ ] Cada bloque muestra su nombre si hay sitio; las secciones muy cortas no lo
+  muestran (para no quedar cortado) pero al pasar el ratón sale su nombre y su
+  rango. La franja es lo bastante alta para leer los nombres.
 - [ ] Clic en un bloque de la timeline → igual que clicar la sección (se resalta
   y suena desde su inicio).
 - [ ] Sin duración (0) o sin secciones con tiempos → no hay timeline, solo la

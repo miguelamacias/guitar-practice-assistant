@@ -11,12 +11,14 @@
         ['external', 'External'], ['file', 'File']];
     const MEDIA_ROLES = [['backing', 'Backing'], ['reference', 'Reference'],
         ['chart', 'Chart'], ['other', 'Other']];
-    const SECTION_KINDS = [['intro', 'Intro'], ['verse', 'Verse'], ['chorus', 'Chorus'],
-        ['solo', 'Solo'], ['bridge', 'Bridge'], ['outro', 'Outro'], ['custom', 'Custom']];
+    const SECTION_KINDS = [['intro', 'Intro'], ['verse', 'Verse'],
+        ['pre_chorus', 'Pre chorus'], ['chorus', 'Chorus'], ['solo', 'Solo'],
+        ['bridge', 'Bridge'], ['outro', 'Outro'], ['custom', 'Custom']];
     // Same palette the app uses when a section has no colour of its own.
     const SECTION_COLORS = {
-        intro: '#4fc3f7', verse: '#7bd88f', chorus: '#ff8040', solo: '#ffb74d',
-        bridge: '#ba68c8', outro: '#9a9a9a', custom: '#607d8b'
+        intro: '#4fc3f7', verse: '#7bd88f', pre_chorus: '#ff80ff',
+        chorus: '#ff8040', solo: '#ffb74d', bridge: '#ba68c8',
+        outro: '#9a9a9a', custom: '#607d8b'
     };
     const PANELS = ['details', 'theory', 'media', 'structure', 'chart', 'tools', 'logs'];
     const AUDIO_EXT = /\.(mp3|m4a|wav|ogg|flac)$/i;
