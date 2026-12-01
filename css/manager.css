@@ -12,28 +12,27 @@ body {
     margin: 0; font-family: 'Segoe UI', Tahoma, Verdana, sans-serif;
     background: var(--bg-color); color: var(--text-color);
 }
-.mgr { max-width: none; margin: 0 auto; padding: 20px; }
+.mgr { max-width: none; margin: 0 auto; padding: 14px; }
 .mgr-header {
     display: flex; align-items: center; justify-content: space-between;
-    padding-bottom: 15px; border-bottom: 1px solid var(--line);
-    margin-bottom: 20px;
+    padding-bottom: 10px; border-bottom: 1px solid var(--line);
+    margin-bottom: 14px;
 }
-.mgr-header h1 { font-size: var(--fs-display); margin: 0; }
+.mgr-header h1 { font-size: var(--fs-title); margin: 0; }
 .mgr-header a { color: var(--accent-blue); text-decoration: none; font-size: var(--fs-body); }
-.layout { display: grid; grid-template-columns: 400px 1fr; gap: 20px; align-items: start; }
+.layout { display: grid; grid-template-columns: 400px 1fr; gap: 14px; align-items: start; }
 @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
 /* View header icon (accent colored) */
 .view-title { display: flex; align-items: center; gap: 10px; }
-.view-icon { width: 24px; height: 24px; color: var(--accent); flex: 0 0 auto; }
+.view-icon { width: 20px; height: 20px; color: var(--accent); flex: 0 0 auto; }
 .panel {
-    background: var(--surface); border-radius: var(--r-card); padding: 16px;
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+    background: var(--surface); border-radius: var(--r-card); padding: 12px;
 }
-.panel h2 { margin: 0 0 12px; font-size: var(--fs-title); }
+.panel h2 { margin: 0 0 8px; font-size: var(--fs-title); }
 .panel h2 .sub { color: var(--muted); font-size: var(--fs-body); font-weight: normal; }
 .routine-item {
-    display: flex; align-items: center; gap: 8px; padding: 8px 10px;
-    border-radius: var(--r-row); cursor: pointer; margin-bottom: 6px;
+    display: flex; align-items: center; gap: 8px; padding: 5px 8px;
+    border-radius: var(--r-row); cursor: pointer; margin-bottom: 4px;
     background: var(--wash); border: 1px solid transparent;
 }
 .routine-item:hover { background: var(--row-hover); }
@@ -43,28 +42,37 @@ body {
 .routine-total { font-size: var(--fs-body); color: var(--muted); margin: 2px 0 10px; }
 .badge { font-size: var(--fs-micro); padding: 2px 7px; border-radius: var(--r-board); background: var(--accent-green); color: var(--text-strong); }
 .dot-active { width: 10px; height: 10px; border-radius: 50%; background: var(--accent-green); flex-shrink: 0; display: inline-block; }
+/* Controls share the app's metrics: ~31px tall, 600 weight, a hairline and the
+   row radius. They used to be 35px and bold, which made the whole page bulkier
+   than the app it manages. A flex row so an icon centres on its label.
+   The 1px extra at the bottom is optical, not padding: with Segoe UI the em box
+   centres but the lowercase band lands ~1.9px low (measured: cap centre +0.4,
+   x centre +1.9), so the label is nudged up one pixel and the box keeps its size. */
 .btn {
-    background: var(--row-hover); color: var(--text-strong); border: 1px solid var(--line-strong); padding: 7px 12px;
-    border-radius: var(--r-row); cursor: pointer; font-weight: bold; font-size: var(--fs-body);
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    background: var(--row-hover); color: var(--text-strong); border: 1px solid var(--line-strong);
+    padding: 5px 10px 7px; line-height: 1.35;
+    border-radius: var(--r-row); cursor: pointer; font-weight: 600; font-size: var(--fs-label);
+    font-family: inherit;
 }
 .btn:hover { background: var(--line-strong); }
 .btn.primary { background: var(--accent); border-color: var(--accent); }
-.btn.danger { color: #ff8888; border-color: #5a2a2a; }
-.btn.small { padding: 4px 8px; font-size: var(--fs-label); }
+.btn.danger { color: var(--accent-red); border-color: color-mix(in srgb, var(--accent-red) 45%, transparent); }
+.btn.small { padding: 2px 8px 4px; font-size: var(--fs-micro); }
 .btn.small.icon-btn {
     display: inline-flex; align-items: center; justify-content: center;
-    padding: 4px 7px;
+    padding: 4px 6px;
 }
 .btn.small.icon-btn .ico { width: 15px; height: 15px; }
-/* Icon + label in one button: the shared SVG set draws the face now, so there are
-   no OS emoji left in the Manager. */
-.btn .ico { width: 15px; height: 15px; }
-.btn .ico + span { margin-left: 6px; }
+/* Icon + label in one button (the shared SVG set draws the face). The button is a
+   flex row now, so the icon sits centred on the text instead of hanging from the
+   baseline: that is what left the Stop server square low. */
+.btn .ico { width: 15px; height: 15px; flex: 0 0 auto; }
 .btn:disabled { opacity: 0.4; cursor: default; }
-.btn.block { width: 100%; margin-top: 12px; }
+.btn.block { width: 100%; margin-top: 8px; }
 /* Create buttons moved to the top of their panel: they need air below them,
    not above (the ones still at the bottom, like + Add area, keep margin-top). */
-.panel > .btn.block { margin-top: 0; margin-bottom: 12px; }
+.panel > .btn.block { margin-top: 0; margin-bottom: 8px; }
 /* Unsaved changes: the Save button gets a soft highlight (no size change) */
 .btn.is-dirty {
     border-color: rgba(255, 179, 0, 0.75);
@@ -75,19 +83,30 @@ body {
     0%, 100% { box-shadow: 0 0 0 1px rgba(255, 179, 0, 0.24), 0 0 6px rgba(255, 179, 0, 0.14); }
     50% { box-shadow: 0 0 0 2px rgba(255, 179, 0, 0.48), 0 0 10px rgba(255, 179, 0, 0.26); }
 }
-.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
 .field label { font-size: var(--fs-body); color: var(--muted); }
 /* Inline row inside a field (e.g. "On routine finish": select + BPM) */
 .field .row { display: flex; gap: 8px; align-items: center; }
 .field .row select { flex: 1 1 auto; min-width: 0; }
 .field .row .ex-res-picker { flex: 1 1 auto; min-width: 0; }
-.routine-head-row .ex-res-trigger { height: 2.25rem; }
 .field .row .ex-res-bpm { flex: 0 0 90px; }
-input[type=text], input[type=number], textarea {
-    background: var(--surface-sunk); color: var(--text-color); border: 1px solid var(--line-strong); border-radius: var(--r-row);
-    padding: 8px 10px; font-family: inherit; font-size: var(--fs-body); width: 100%;
+input[type=text], input[type=number], input[type=date], textarea, select {
+    background-color: var(--surface-sunk); color: var(--text-color);
+    border: 1px solid var(--line-strong); border-radius: var(--r-row);
+    padding: 5px 8px; font-family: inherit; font-size: var(--fs-body);
 }
+input[type=text], input[type=number], input[type=date], textarea { width: 100%; }
 textarea { resize: vertical; min-height: 44px; }
+/* Selects used to be raw OS controls. One chevron, the muted grey, for all of
+   them (same glyph as the app's carets), and no native arrow. */
+select {
+    -webkit-appearance: none; appearance: none;
+    padding-right: 24px; cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 7px center;
+    background-size: 13px 13px;
+}
 /* Chart editor: the columns are the content, so it is monospaced and never wraps
    (a long line scrolls), exactly like the preview below it. */
 #sbChartText, #sbChartSectionText {
@@ -100,10 +119,8 @@ textarea { resize: vertical; min-height: 44px; }
 .routine-head-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 12px; }
 .routine-head-row .field { margin-bottom: 0; flex: 1 1 300px; min-width: 220px; max-width: 520px; }
 .routine-head-actions { margin-bottom: 0; margin-left: auto; flex-wrap: wrap; }
-/* Same height for the select and the buttons so the row lines up */
-.routine-head-row .field select,
-.routine-head-row .field input,
-.routine-head-actions .btn { height: 2.25rem; }
+/* No fixed height here: every control already lands on the same ~30px row, and the
+   36px that "made the row line up" is what made Save routine look fat. */
 
 /* ---- Drag & drop reordering (desktop: HTML5 DnD) ---- */
 .drag-handle {
@@ -137,7 +154,7 @@ textarea { resize: vertical; min-height: 44px; }
 .add-ex { border-style: dashed; }
 .toast {
     position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
-    background: var(--accent-green); color: var(--text-strong); padding: 10px 18px; border-radius: var(--r-board);
+    background: var(--accent-green); color: var(--text-strong); padding: 8px 14px; border-radius: var(--r-board);
     opacity: 0; transition: opacity 0.3s; pointer-events: none; font-size: var(--fs-body);
 }
 .toast.show { opacity: 1; }
@@ -145,16 +162,18 @@ textarea { resize: vertical; min-height: 44px; }
 
 /* Sections manager */
 .section-item {
-    display: flex; align-items: center; gap: 8px; padding: 8px 10px;
-    border-radius: var(--r-row); cursor: pointer; margin-bottom: 6px;
+    display: flex; align-items: center; gap: 8px; padding: 5px 8px;
+    border-radius: var(--r-row); cursor: pointer; margin-bottom: 4px;
     background: var(--wash); border: 1px solid transparent;
 }
 .section-item:hover { background: var(--row-hover); }
 .section-item.selected { background: color-mix(in srgb, var(--accent) 12%, transparent); border-color: var(--accent); }
 .section-item.is-hidden, .item-row.is-hidden { opacity: 0.55; }
 .item-actions .item-move {
-    max-width: 155px; height: 28px; padding: 0 6px; font-size: var(--fs-micro);
-    background: var(--surface-field); color: var(--text-color); border: 1px solid var(--line-strong);
+    max-width: 155px; height: 28px; padding: 0 20px 0 6px; font-size: var(--fs-micro);
+    /* `background-color`: the shorthand would wipe the chevron the global `select`
+       rule paints (this select is created by managerSections.js). */
+    background-color: var(--surface-field); color: var(--text-color); border: 1px solid var(--line-strong);
     border-radius: var(--r-row); cursor: pointer;
 }
 .section-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
@@ -178,7 +197,7 @@ textarea { resize: vertical; min-height: 44px; }
 /* Same height for Title / Color / buttons so the row lines up */
 .section-head-row .field input,
 .section-head-row .field select,
-.section-head-actions .btn { height: 2.25rem; }
+
 @media (max-width: 700px) { .section-title-field { flex-basis: 100%; } }
 
 /* Groups: the icon that holds a few sections (B5). The row edits in place. */
@@ -213,8 +232,10 @@ textarea { resize: vertical; min-height: 44px; }
    #sGroup belongs to the section editor, next to the title and subtitle fields.
    #catArea is the Area select of the exercise editor. */
 #newItemKind, #sColor, #newWidgetKey, #finishResource, #sGroup, #catArea, #guitarType, #rigReminderDay {
-    background: var(--surface-sunk); color: var(--text-color); border: 1px solid var(--line-strong); border-radius: var(--r-row);
-    padding: 8px 10px; font-family: inherit; font-size: var(--fs-body);
+    /* `background-color`, not the shorthand: the shorthand would wipe the chevron
+       that the global `select` rule paints. */
+    background-color: var(--surface-sunk); color: var(--text-color); border: 1px solid var(--line-strong); border-radius: var(--r-row);
+    padding: 5px 24px 5px 8px; font-family: inherit; font-size: var(--fs-body);
 }
 /* The group select takes only what it needs: the name grows with the list. */
 .section-head-row .section-group-field { flex: 0 1 220px; }
@@ -232,21 +253,34 @@ textarea { resize: vertical; min-height: 44px; }
 .item-url { font-size: var(--fs-label); color: var(--muted); word-break: break-all; }
 .item-actions { display: flex; gap: 4px; flex-shrink: 0; margin-left: auto; }
 .song-list { margin-top: 10px; border-top: 1px dashed var(--line-strong); padding-top: 8px; }
-.song-scroll { max-height: 260px; overflow-y: auto; margin-top: 6px; }
+.song-scroll { max-height: 260px; overflow-y: auto; margin-top: 6px; padding-right: 6px; }
 .song-line { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
 .song-line input { flex: 1; }
 .mini { font-size: var(--fs-label); color: var(--muted); }
 
 /* Tabs (Routines / Sections) */
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.tabs { display: flex; gap: 8px; }
-.tab {
-    background: var(--row-hover); color: var(--text-strong); border: 1px solid var(--line-strong);
-    padding: 9px 20px; border-radius: var(--r-card); cursor: pointer;
-    font-weight: bold; font-size: var(--fs-lead);
+/* Tab bar: the app's board strip, not seven painted buttons. One quiet rail with
+   ghost tabs inside; the active one is the strip's pressed state (a wash, the
+   strong text and an accent hairline). */
+.tabs {
+    display: flex; align-items: center; gap: 4px; padding: 5px;
+    border: 1px solid var(--line); border-radius: var(--r-board);
+    background: var(--surface); overflow-x: auto;
 }
-.tab:hover { background: var(--line-strong); }
-.tab.active { background: var(--accent); border-color: var(--accent); }
+.tab {
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px;
+    background: transparent; color: var(--muted); border: 1px solid transparent;
+    border-radius: var(--r-card); padding: 3px 11px 5px; cursor: pointer;
+    font-family: inherit; font-weight: 500; font-size: var(--fs-body); white-space: nowrap;
+}
+/* The tab's icon is the one its own view draws in the header (cloned by
+   managerSections.js), so there is a single source for the seven glyphs. */
+.tab-ico { width: 17px; height: 17px; flex: 0 0 auto; }
+.tab:hover { background: var(--line-soft); color: var(--text-color); }
+.tab.active { background: var(--line-soft); color: var(--text-strong); border-color: var(--accent); }
+.tab.active .tab-ico { color: var(--accent); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .view-hidden { display: none !important; }
 
 /* About view */
@@ -324,10 +358,10 @@ label.sub-check input { margin: 0; flex: 0 0 auto; }
 .ex-res-line .ex-res { flex: 1 1 120px; min-width: 90px; }
 .ex-res-picker { position: relative; flex: 1 1 220px; min-width: 180px; }
 .ex-res-trigger {
-    width: 100%; height: 38px; display: block; overflow: hidden;
+    width: 100%; display: block; overflow: hidden;
     text-overflow: ellipsis; white-space: nowrap; text-align: left;
     background: var(--surface-field); color: var(--text-color); border: 1px solid var(--line-strong);
-    border-radius: var(--r-row); padding: 8px 30px 8px 10px; font-size: var(--fs-body);
+    border-radius: var(--r-row); padding: 5px 26px 5px 8px; font-size: var(--fs-body);
     font-family: inherit; cursor: pointer; position: relative;
 }
 .ex-res-trigger:hover { border-color: rgba(255, 255, 255, 0.24); }
@@ -344,13 +378,19 @@ label.sub-check input { margin: 0; flex: 0 0 auto; }
 .ex-res-menu[hidden] { display: none; }
 .ex-res-menu.up { top: auto; bottom: calc(100% + 4px); }
 .ex-res-picker .ex-res-search {
-    width: 100%; height: 34px; margin: 0; padding: 6px 8px;
+    width: 100%; margin: 0; padding: 5px 8px;
     background: var(--surface-sunk); border: 1px solid var(--line-strong);
     border-radius: var(--r-row); color: var(--text-color); font-size: var(--fs-body); font-family: inherit;
     box-sizing: border-box;
 }
 .ex-res-picker .ex-res-search:focus { outline: none; border-color: var(--accent); }
-.ex-res-options { max-height: 250px; overflow-y: auto; margin-top: 6px; }
+.ex-res-options {
+    max-height: 250px; overflow-y: auto; margin-top: 6px;
+    /* Air between the rows and the scrollbar: on a scroll container the padding
+       sits inside the bar, so the row backgrounds (hover, selected) stop short of
+       it instead of painting under it. The 6px matches the menu's own padding. */
+    padding-right: 6px;
+}
 .ex-res-option {
     display: block; width: 100%; text-align: left; overflow: hidden;
     text-overflow: ellipsis; white-space: nowrap; padding: 7px 8px;
@@ -370,20 +410,22 @@ label.sub-check input { margin: 0; flex: 0 0 auto; }
 .ex-theory { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .ex-th-field { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-label); color: var(--muted); }
 .ex-th-field select {
-    height: 2rem; background: var(--surface-field); color: var(--text-color);
+    height: 2rem; background-color: var(--surface-field); color: var(--text-color);
     border: 1px solid var(--line-strong); border-radius: var(--r-row);
-    padding: 2px 6px; font-family: inherit; font-size: var(--fs-label);
+    padding: 2px 20px 2px 6px; font-family: inherit; font-size: var(--fs-label);
 }
 .ex-th-check { gap: 4px; }
 .ex-th-check input { width: auto; }
 .ex-res-line select, .ex-res-line input {
-    background: var(--surface-field); color: var(--text-color); border: 1px solid var(--line-strong);
-    border-radius: var(--r-row); padding: 8px 10px; font-size: var(--fs-body); font-family: inherit;
-    height: 38px;                    /* same as the other inputs of the form */
+    background-color: var(--surface-field); color: var(--text-color); border: 1px solid var(--line-strong);
+    border-radius: var(--r-row); padding: 5px 8px;
 }
-/* Widget settings: same font, padding and height as the rest of the form inputs —
-   only the horizontal padding is tighter so the whole row fits on one line. */
-.ex-res-line .ex-res-cfg-sel { flex: 0 0 auto; padding-left: 8px; padding-right: 3px; }
+.ex-res-line select { padding-right: 24px; font-size: var(--fs-body); font-family: inherit;
+}
+/* Widget settings: same font and height as the rest of the form, only tighter on
+   the left to keep the row on one line — but the right keeps the room the chevron
+   needs (it used to be 3px, which put the arrow on top of the text). */
+.ex-res-line .ex-res-cfg-sel { flex: 0 0 auto; padding-left: 8px; padding-right: 18px; background-position: right 4px center; }
 .ex-res-line .ex-res-bpm {
     flex: 0 0 66px; width: 66px; padding-left: 3px; padding-right: 3px;
     text-align: center;
@@ -392,6 +434,10 @@ label.sub-check input { margin: 0; flex: 0 0 auto; }
 .ex-res-line .ex-res-bpm::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 
 /* Acciones de la barra superior */
+/* The top bar's action is a ghost too: the rail beside it sets the tone, and the
+   red label is enough to say it stops the server. */
+.topbar-actions .btn { background: transparent; }
+.topbar-actions .btn:hover { background: color-mix(in srgb, var(--accent-red) 12%, transparent); }
 .topbar-actions { display: flex; align-items: center; gap: 12px; }
 
 /* ---------------------------- Practice History ---------------------------- */
@@ -646,18 +692,18 @@ label.sub-check input { margin: 0; flex: 0 0 auto; }
 .ex-meta {
     display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px;
 }
+/* The slot's area. Everything visual (surface, hairline, radius, chevron) comes
+   from the global `select` rule now, so this only sizes it — and it keeps the
+   24px on the right that the arrow needs. */
 .ex-meta .ex-area {
-    min-width: 130px; padding: 7px 8px; font-family: inherit; font-size: var(--fs-body);
-    /* Compact control, like the catalog picker beside it: a bare select would
-       paint its own grey box with square corners. */
-    background: var(--surface-field); color: var(--text-color); border: 1px solid var(--line-strong);
-    border-radius: var(--r-row);
+    min-width: 130px; padding: 5px 24px 5px 8px;
+    font-family: inherit; font-size: var(--fs-body);
 }
 .ex-cat-picker { flex: 1 1 240px; min-width: 180px; max-width: 460px; }
-.ex-cat-picker .ex-res-trigger { height: 34px; font-size: var(--fs-body); }
+.ex-cat-picker .ex-res-trigger { font-size: var(--fs-body); }
 /* Path picker on the same row: narrower than the exercise one. */
 .ex-path-picker { flex: 0 1 190px; min-width: 140px; max-width: 240px; }
-.ex-path-picker .ex-res-trigger { height: 34px; font-size: var(--fs-body); }
+.ex-path-picker .ex-res-trigger { font-size: var(--fs-body); }
 .chip-warn {
     font-size: var(--fs-nano); text-transform: uppercase; letter-spacing: 0.5px;
     color: #f0b429; border: 1px solid rgba(240, 180, 41, 0.45);
@@ -689,7 +735,7 @@ label.sub-check input { margin: 0; flex: 0 0 auto; }
 .assign-row:nth-child(odd) { background: var(--line-soft); }
 .assign-name { font-size: var(--fs-body); }
 .assign-routine { font-size: var(--fs-label); color: var(--muted); }
-.assign-row select { padding: 5px 6px; font-family: inherit; font-size: var(--fs-body); }
+.assign-row select { padding: 5px 22px 5px 6px; font-family: inherit; font-size: var(--fs-body); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 
 /* --------------------------- Exercise catalog -------------------------- */
@@ -723,7 +769,7 @@ body.catalog-view #catPanelCatalog .layout {
     align-items: stretch;
 }
 body.catalog-view #catPanelPaths {
-    flex: 1 1 auto; min-height: 0; overflow-y: auto;
+    flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 6px;
 }
 .catalog-list-panel,
 .catalog-editor-panel {
@@ -731,6 +777,10 @@ body.catalog-view #catPanelPaths {
     overflow-y: auto;
     scrollbar-gutter: stable;
 }
+/* The two lists (paths and catalog) scroll their own rows: the gutter keeps them
+   off the bar, same as the resource menu. */
+.catalog-list-panel,
+body.catalog-view #catPanelPaths { padding-right: 6px; }
 body.catalog-view .catalog-list-panel,
 body.catalog-view .catalog-editor-panel {
     max-height: none; height: 100%;
@@ -775,8 +825,8 @@ body.catalog-view .catalog-editor-panel {
 .path-step-del { flex: 0 0 auto; }
 .path-add { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
 .path-add select {
-    flex: 1 1 auto; min-width: 0; padding: 6px 8px; border-radius: var(--r-row);
-    background: var(--surface-field); color: var(--text-color); border: 1px solid var(--line-strong);
+    flex: 1 1 auto; min-width: 0; padding: 5px 24px 5px 8px; border-radius: var(--r-row);
+    background-color: var(--surface-field); color: var(--text-color); border: 1px solid var(--line-strong);
     font-family: inherit; font-size: var(--fs-body);
 }
 .path-add select:disabled { opacity: 0.6; }
@@ -843,8 +893,8 @@ body.catalog-view .catalog-editor-panel {
 .hist-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 /* Small select: History filters and the catalog controls share the same look */
 .hist-select, #catSort, #catFilter, #catGroup {
-    padding: 5px 8px; border-radius: var(--r-row); font-family: inherit; font-size: var(--fs-label);
-    background: var(--surface-field); color: var(--text-color); border: 1px solid var(--line-strong);
+    padding: 5px 24px 5px 8px; border-radius: var(--r-row); font-family: inherit; font-size: var(--fs-label);
+    background-color: var(--surface-field); color: var(--text-color); border: 1px solid var(--line-strong);
 }
 .hist-pivot-wrap { overflow-x: auto; margin-bottom: 6px; }
 .hist-pivot { width: 100%; border-collapse: collapse; font-size: var(--fs-body); }
@@ -864,8 +914,6 @@ body.catalog-view .catalog-editor-panel {
 }
 .hist-pivot-label { position: relative; }
 .hist-pivot-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
-
-
 
 /* ---- Guitars tab + shared change dialog ---- */
 .gc-header-note { color: var(--muted); font-size: var(--fs-body); }
@@ -913,7 +961,9 @@ body.catalog-view .catalog-editor-panel {
 .gc-muted { color: var(--muted); font-size: var(--fs-label); margin-left: auto; }
 .gc-row { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
 .gc-field { display: flex; flex-direction: column; gap: 4px; color: var(--text-soft); font-size: var(--fs-label); }
-.gc-field input, .gc-field select, .gc-field textarea { background: var(--surface-sunk); color: var(--text-color); border: 1px solid var(--line-strong); border-radius: var(--r-row); padding: 6px 7px; font: inherit; }
+.gc-field input, .gc-field select, .gc-field textarea { background-color: var(--surface-sunk); color: var(--text-color); border: 1px solid var(--line-strong); border-radius: var(--r-row); padding: 5px 8px;
+}
+.gc-field select { padding-right: 24px; font: inherit; }
 .gc-field input:focus, .gc-field select:focus, .gc-field textarea:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
 .gc-field textarea { resize: vertical; }
 .gc-strings { display: flex; flex-direction: column; gap: 4px; }
@@ -923,24 +973,23 @@ body.catalog-view .catalog-editor-panel {
 .gc-chip input { accent-color: var(--accent); margin: 0; }
 .gc-error { color: #ff8888; background: rgba(244, 67, 54, 0.12); border: 1px solid rgba(244, 67, 54, 0.35); border-radius: var(--r-row); padding: 6px 8px; font-size: var(--fs-label); }
 .gc-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px; }
-.gc-btn { background: var(--line-strong); color: var(--text-strong); border: 1px solid var(--line-strong); border-radius: var(--r-row); padding: 7px 12px; font-weight: 600; cursor: pointer; }
+.gc-btn { background: var(--line-strong); color: var(--text-strong); border: 1px solid var(--line-strong); border-radius: var(--r-row); padding: 5px 10px 7px; font-weight: 600; font-size: var(--fs-label); cursor: pointer; }
 .gc-btn:hover:not(:disabled) { background: var(--line-strong); }
 .gc-btn.gc-save { background: var(--accent); border-color: var(--accent); color: var(--surface-sunk); }
 .gc-btn:disabled { opacity: 0.5; cursor: default; }
-
 
 /* ------------------------------- Songbook -------------------------------- */
 /* Controls of the Songbook view: same look as the rest of the forms. Selects
    and the date/colour pickers are not covered by the global input rule, so
    they are styled here instead of being added to a list of ids. */
+/* The Songbook's selects and date picker are covered by the global control rule
+   now; what stays here is only what is specific to this view. */
 #viewSongbook select,
-#viewSongbook input[type=date] {
-    background: var(--surface-sunk); color: var(--text-color); border: 1px solid var(--line-strong); border-radius: var(--r-row);
-    padding: 8px 10px; font-family: inherit; font-size: var(--fs-body); min-width: 0;
-}
+#viewSongbook input[type=date] { min-width: 0; }
+#viewSongbook select { padding-right: 24px; }
 #viewSongbook input[type=date] { width: 100%; }
 #viewSongbook input[type=color] {
-    width: 46px; height: 38px; padding: 2px; background: var(--surface-sunk);
+    width: 44px; height: 31px; padding: 2px; background: var(--surface-sunk);
     border: 1px solid var(--line-strong); border-radius: var(--r-row);
 }
 #viewSongbook input[type=text]:read-only,
@@ -1045,7 +1094,7 @@ body.catalog-view .catalog-editor-panel {
 
 /* FreqBlog: one button next to Title / Artist; its matches open under it. */
 .sb-fb-wrap { position: relative; flex: 0 0 auto; margin-bottom: 12px; }
-.sb-fb-btn { height: 2.25rem; }
+
 /* The button sits at the right edge of the editor, so the menu grows towards
    the left: anchored to the right it stays inside the scrollable panel (an
    absolute box that overflows it would be clipped). */

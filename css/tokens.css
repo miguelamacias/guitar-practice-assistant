@@ -47,7 +47,6 @@
        paint the stored one as an inline style on <html> before this loads, so
        this value is only the fallback for a first start. */
     --accent: #ff8040;
-    --accent-pink: var(--accent);
     --accent-blue: #2196f3;
     --accent-orange: #ff9800;
     --accent-red: #f44336;
