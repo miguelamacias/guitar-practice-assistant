@@ -215,8 +215,17 @@
         }
 
         let shownBpm = null;
+        let lastData = null;
         let pollTimer = null;
         let busy = false;
+
+        // The last lookup survives a reload, the same way the drums and the Theory
+        // panels keep their state: without it you had to search again every time.
+        function saveState() {
+            if (!GPH.settings || !GPH.settings.set) return;
+            const state = { q: input.value.trim(), bpm: shownBpm, data: lastData };
+            GPH.settings.set('ui_song_state', JSON.stringify(state)).catch(function () {});
+        }
 
         function msg(text, isErr) {
             if (!msgEl) return;
@@ -247,6 +256,7 @@
             }
         }
         function showResult(d) {
+            lastData = d;
             resEl.hidden = false;
             const m = d.matched || {};
             const bits = [];
@@ -257,6 +267,7 @@
             setBpm(d.bpm);
             setKey(d);
             msg('');
+            saveState();
         }
         function renderCandidates(list) {
             if (!candsEl) return;
@@ -361,13 +372,24 @@
         input.addEventListener('keydown', function (e) {
             if (e.key === 'Enter') { e.preventDefault(); search(); }
         });
-        if (doubleBtn) doubleBtn.addEventListener('click', function () { if (shownBpm) setBpm(Math.min(480, shownBpm * 2)); });
-        if (halfBtn) halfBtn.addEventListener('click', function () { if (shownBpm) setBpm(Math.max(20, shownBpm / 2)); });
+        if (doubleBtn) doubleBtn.addEventListener('click', function () { if (shownBpm) { setBpm(Math.min(480, shownBpm * 2)); saveState(); } });
+        if (halfBtn) halfBtn.addEventListener('click', function () { if (shownBpm) { setBpm(Math.max(20, shownBpm / 2)); saveState(); } });
         if (applyBtn) applyBtn.addEventListener('click', applyBpm);
         try {
             const last = localStorage.getItem('gph_song_query');
             if (last && !input.value) input.value = last;
         } catch (e) {}
+        // The result shown before the reload comes back with its numbers.
+        if (GPH.settings && GPH.settings.getOr) {
+            GPH.settings.getOr('ui_song_state').then(function (raw) {
+                let st = null;
+                try { st = raw ? JSON.parse(raw) : null; } catch (e) { st = null; }
+                if (!st || !st.data) return;
+                if (st.q) input.value = st.q;
+                showResult(st.data);
+                if (st.bpm != null) setBpm(st.bpm);
+            }).catch(function () {});
+        }
     }
 
     const SONG_HTML = `
@@ -383,16 +405,16 @@
                 <div class="song-numbers">
                     <div class="song-bpm-box">
                         <span class="song-bpm">--</span><span class="song-bpm-unit">BPM</span>
-                        <div class="song-tools">
-                            <button class="metro-btn song-half" title="Halve the BPM (half-time feel)">&divide;2</button>
-                            <button class="metro-btn song-double" title="Double the BPM (double-time feel)">&times;2</button>
-                        </div>
                     </div>
                     <div class="song-key-box">
                         <span class="song-key">--</span><span class="song-key-unit">key</span>
                     </div>
+                    <div class="song-tools" role="group" aria-label="Half or double the BPM">
+                        <button class="metro-btn song-half" title="Halve the BPM (half-time feel)">&divide;2</button>
+                        <button class="metro-btn song-double" title="Double the BPM (double-time feel)">&times;2</button>
+                    </div>
+                    <button class="metro-btn song-apply">Apply to metronome &amp; drums</button>
                 </div>
-                <button class="metro-btn song-apply">Apply to metronome &amp; drums</button>
             </div>
             <div class="song-foot">Audio analysis by FreqBlog</div>
         </div>`;
@@ -407,6 +429,7 @@
                     <button type="button" class="metro-btn transpose-step" data-transpose="1" title="Up one semitone">+1</button>
                     <button type="button" class="metro-btn transpose-step" data-transpose="12" title="Up an octave">+12</button>
                 </div>
+                <div id="transposeCapo" class="transposer-capo" aria-live="polite" hidden></div>
                 <div id="transposeKey" class="transpose-key is-empty" title="Guessed key of the displayed chords">—</div>
                 <button type="button" id="transposeReset" class="metro-btn transpose-reset" title="Back to the original chords">Reset</button>
             </div>
@@ -420,7 +443,6 @@
                     <div id="transposeOutput" class="transpose-output" aria-live="polite"></div>
                 </div>
             </div>
-            <div id="transposeCapo" class="transposer-capo" aria-live="polite">Enter chords to transpose.</div>
             <div id="transposeBest" class="transposer-best" aria-live="polite" hidden></div>
         </div>`;
 
@@ -706,30 +728,22 @@
         }
 
         function renderCapo() {
-            if (!input.value.trim()) {
-                capoEl.textContent = 'Enter chords to transpose.';
-                capoEl.classList.add('is-neutral');
+            if (!capoEl) return;
+            // A chip, not a paragraph: the fret is the data, the sentence is the tooltip.
+            const hasChords = !!input.value.trim();
+            let fret = 0;
+            if (hasChords && semitones < 0) fret = Math.abs(semitones) % 12 || 12;
+            else if (hasChords && semitones > 0) fret = (12 - (semitones % 12)) % 12;
+            if (!fret) {
+                capoEl.hidden = true;
+                capoEl.textContent = '';
+                capoEl.removeAttribute('title');
                 return;
             }
-            capoEl.classList.remove('is-neutral');
-            if (semitones === 0) {
-                capoEl.textContent = 'No capo — these are the original chords.';
-                return;
-            }
-            if (semitones < 0) {
-                const fret = Math.abs(semitones) % 12 || 12;
-                capoEl.textContent = 'Capo ' + fret + ' — put the capo on fret ' + fret +
-                    ' and play these shapes to sound in the original key.';
-            } else {
-                const fret = (12 - (semitones % 12)) % 12;
-                if (!fret) {
-                    capoEl.textContent = 'No capo — these shapes sound an octave higher.';
-                } else {
-                    capoEl.textContent = 'Capo ' + fret + ' — these shapes are ' + semitones +
-                        ' semitone' + (semitones === 1 ? '' : 's') +
-                        ' higher; use capo ' + fret + ' to return to the original key.';
-                }
-            }
+            capoEl.hidden = false;
+            capoEl.textContent = 'Capo ' + fret;
+            capoEl.title = 'Put the capo on fret ' + fret +
+                ' and play these shapes to sound in the original key.';
         }
 
         function renderBest() {

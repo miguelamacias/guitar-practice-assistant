@@ -47,10 +47,11 @@
             return {
                 board: typeof raw.board === 'string' ? raw.board : '',
                 open: typeof raw.open === 'number' ? raw.open : null,
-                tool: typeof raw.tool === 'string' ? raw.tool : ''
+                tool: typeof raw.tool === 'string' ? raw.tool : '',
+                toolTools: typeof raw.toolTools === 'string' ? raw.toolTools : ''
             };
         } catch (e) {
-            return { board: '', open: null, tool: '' };
+            return { board: '', open: null, tool: '', toolTools: '' };
         }
     }
 
@@ -340,15 +341,28 @@
         });
     }
 
+    // The tools as the Manager left them. The panel is only rebuilt when this
+    // changes, so switching tools (or panels) keeps each widget's own state.
+    function toolsSignature(items) {
+        return items.map(function (it) {
+            return it.url + '|' + (it.label || '');
+        }).join(';');
+    }
+
     function initTools() {
         const body = document.getElementById('toolsBody');
         if (!body) return;
-        // Rebuilt on every open: the Manager can add, hide or reorder the widgets.
+        const items = toolsWidgets();
+        const sig = toolsSignature(items);
+        if (body.dataset.toolsSig === sig) {
+            openTool('tools', toolState('tools'));      // same tools: keep them mounted
+            return;
+        }
+        body.dataset.toolsSig = sig;
         body.innerHTML = '';
-        body.dataset.toolsReady = '1';
         const tools = [];
         const rendered = {};
-        toolsWidgets().forEach(function (it) {
+        items.forEach(function (it) {
             const wrap = el('div', 'panel-tool');
             wrap.dataset.key = it.url;
             wrap.dataset.label = it.label || it.url;

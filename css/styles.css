@@ -2066,25 +2066,38 @@ body.manager-open { overflow: hidden; }
 .song-cand { text-align: left; font-weight: normal; font-size: 0.82rem; }
 .song-result { margin-top: 4px; }
 .song-matched { font-size: 0.78rem; color: #9a9a9a; margin-bottom: 8px; }
+/* BPM & Key at full width: the readouts keep the size of their content, both the same
+   height, and the ÷2 / ×2 pair lives in its own block so the row fills the panel. */
 .song-numbers {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 10px; margin-bottom: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 12px;
+    margin-bottom: 10px;
 }
-.song-bpm-box {
-    display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;
-    background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06);
-    border-radius: 6px; padding: 8px 12px;
-}
+.song-apply { margin-left: auto; align-self: center; }
+.song-bpm-box,
 .song-key-box {
-    display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
     background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06);
     border-radius: 6px; padding: 8px 12px;
 }
 .song-bpm { font-size: 2.1rem; font-weight: 800; line-height: 1; color: var(--sec-color, var(--accent)); }
 .song-bpm-unit { font-size: 0.7rem; letter-spacing: 0.12em; color: #9a9a9a; text-transform: uppercase; }
-.song-tools { display: flex; gap: 4px; margin-left: 6px; }
-.song-tools .metro-btn { padding: 2px 7px; font-size: 0.72rem; }
-.song-key-box { display: flex; align-items: baseline; gap: 6px; }
+/* Half / double: a segmented control of its own, not a tail on the BPM card. */
+.song-tools {
+    display: inline-flex; align-self: center;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 6px;
+    overflow: hidden;
+}
+.song-tools .metro-btn {
+    border: 0; border-radius: 0; background: transparent;
+    padding: 9px 13px; font-size: 0.82rem; line-height: 1;
+}
+.song-tools .metro-btn + .metro-btn { border-left: 1px solid rgba(255, 255, 255, 0.08); }
+.song-tools .metro-btn:hover { background: rgba(255, 255, 255, 0.07); }
 .song-key { font-size: 1.5rem; font-weight: 700; line-height: 1; color: var(--sec-color, var(--accent)); }
 /* "?" only when there really is a tooltip (see setKey in widgets.js) */
 .song-key[title]:not([title=""]) { cursor: help; }
@@ -2131,12 +2144,18 @@ body.manager-open { overflow: hidden; }
 .transpose-chord { white-space: nowrap; }
 .transpose-chord.is-borrowed { color: var(--accent-orange); text-decoration: underline dotted; }
 .transpose-chord.is-outside { color: #ff6b6b; text-decoration: underline dotted; }
+/* Capo: a chip beside the key. The fret is the data; the sentence lives in the
+   tooltip, so the row never turns into a paragraph. */
 .transposer-capo {
-    margin-top: 10px; padding: 8px 10px; border-left: 3px solid var(--sec-color, var(--accent));
-    border-radius: 4px; background: rgba(255, 255, 255, 0.04);
-    font-size: 0.82rem; line-height: 1.4; color: #ccc;
+    display: inline-flex; align-items: center;
+    padding: 5px 10px; border-radius: 999px;
+    font-size: 0.76rem; font-weight: 700; letter-spacing: 0.02em;
+    color: var(--sec-color, var(--accent));
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--bd-line, rgba(255, 255, 255, 0.08));
+    white-space: nowrap;
 }
-.transposer-capo.is-neutral { border-left-color: #555; color: #8f8f8f; }
+.transposer-capo[hidden] { display: none; }
 .transposer-best {
     display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
     margin-top: 8px; padding: 8px 10px; border-radius: 6px;
@@ -3074,8 +3093,8 @@ body.manager-open { overflow: hidden; }
    the tile cap is all it needs (the other tools keep their own measure). */
 .bd-tile-notes { --bd-widget-max: 100%; }
 .bd-tile-delay { --bd-widget-max: 100%; }
-.bd-tile-song { --bd-widget-max: 520px; }
-.bd-tile-transposer { --bd-widget-max: 900px; }
+.bd-tile-song { --bd-widget-max: 100%; }
+.bd-tile-transposer { --bd-widget-max: 100%; }
 .bd-tile .notes-widget, .bd-tile .delay-widget,
 .bd-tile .song-widget, .bd-tile .transposer-widget { margin: 0; }
 .bd-empty { color: var(--bd-muted); font-size: 0.85rem; padding: 8px 2px; }
