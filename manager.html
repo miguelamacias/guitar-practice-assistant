@@ -15,7 +15,7 @@
         } catch (e) { /* private mode: the CSS default is the shipped one */ }
     </script>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>%F0%9F%8E%B8</text></svg>">
-    <link rel="stylesheet" href="css/manager.css?v=94">
+    <link rel="stylesheet" href="css/manager.css?v=95">
 </head>
 <body>
 <div class="mgr" id="managerTopbar">
@@ -241,6 +241,7 @@
             <div class="field">
                 <select id="sbStatusFilter" aria-label="Status filter">
                     <option value="">All statuses</option>
+                    <option value="preview">Preview</option>
                     <option value="learning">Learning</option>
                     <option value="polishing">Polishing</option>
                     <option value="performance_ready">Ready</option>
@@ -294,6 +295,7 @@
                         <div class="field">
                             <label for="sbStatus">Status</label>
                             <select id="sbStatus">
+                                <option value="preview">Preview</option>
                                 <option value="learning">Learning</option>
                                 <option value="polishing">Polishing</option>
                                 <option value="performance_ready">Ready</option>
@@ -931,7 +933,7 @@
     </div>
 
     <div class="about-card">
-        <h2>About <span class="about-version">v1.6.1</span></h2>
+        <h2>About <span class="about-version">v1.6.2</span></h2>
         <p>A personal practice companion to organize your daily guitar routine. It combines a step-by-step practice assistant with a countdown timer, a metronome, a drum machine and your backing tracks &amp; resources — all in one place.</p>
         <ul class="about-list">
             <li><b>Practice Assistant</b> — guided routine with a per-exercise timer, progress bar, and an end-of-time chime + flash.</li>
@@ -978,7 +980,7 @@
 <script src="js/managerGuitars.js?v=3"></script>
 <script src="js/songMeta.js?v=3"></script>
 <script src="js/chordLines.js?v=3"></script>
-<script src="js/managerSongbook.js?v=20"></script>
+<script src="js/managerSongbook.js?v=23"></script>
 <script src="js/managerHistory.js?v=43"></script>
 </body>
 </html>

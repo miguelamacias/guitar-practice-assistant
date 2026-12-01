@@ -2469,8 +2469,9 @@
     }
 
     // Songbook resource: kind 'song' with cfg { song_id, mode }. `study` opens
-    // the song inside the Songbook section; `backing` only loads its backing
-    // (the pinned media, or the current primary).
+    // the song inside the Songbook section (and asks it to start its backing when
+    // the song has Auto-play on); `backing` only loads its backing (the pinned
+    // media, or the current primary).
     function songResourceId(res) {
         const cfg = (res && res.cfg) || {};
         let id = cfg.song_id;
@@ -2535,7 +2536,9 @@
                 if (mode === 'study') {
                     const sec = revealSongbook();
                     if (GPH.songbook && GPH.songbook.open) {
-                        GPH.songbook.open(songId).then(function (ok) {
+                        // `true`: a study open may start the backing (the song's
+                        // Auto-play decides, inside the Songbook).
+                        GPH.songbook.open(songId, true).then(function (ok) {
                             if (ok && sec && GPH.ui && GPH.ui.revealInPage) {
                                 GPH.ui.revealInPage(sec);
                             }

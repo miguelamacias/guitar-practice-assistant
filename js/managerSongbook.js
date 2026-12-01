@@ -6,7 +6,10 @@
 
     const { $, api, toast } = GPH.mgr;
 
-    const STATUS_LABELS = { learning: 'Learning', polishing: 'Polishing', performance_ready: 'Ready' };
+    const STATUS_LABELS = {
+        preview: 'Preview', learning: 'Learning', polishing: 'Polishing',
+        performance_ready: 'Ready'
+    };
     const MEDIA_KINDS = [['audio', 'Audio'], ['youtube', 'YouTube'],
         ['external', 'External'], ['file', 'File']];
     const MEDIA_ROLES = [['backing', 'Backing'], ['reference', 'Reference'],
@@ -16,10 +19,10 @@
         ['bridge', 'Bridge'], ['outro', 'Outro'], ['custom', 'Custom']];
     // Same palette the app uses when a section has no colour of its own. No
     // purple or magenta (the Songbook accent is #ba68c8) and no orange (the app
-    // accent is #ff8040): chorus is lime, bridge a dark teal.
+    // accent is #ff8040): the solo is lime, the bridge a dark teal.
     const SECTION_COLORS = {
         intro: '#4fc3f7', verse: '#7bd88f', pre_chorus: '#ffd54f',
-        chorus: '#c6ff00', solo: '#d32f2f', bridge: '#26a69a',
+        chorus: '#d32f2f', solo: '#c6ff00', bridge: '#26a69a',
         outro: '#9a9a9a', custom: '#607d8b'
     };
     const PANELS = ['details', 'theory', 'media', 'structure', 'chart', 'tools', 'logs'];
@@ -234,7 +237,7 @@
         item.className = 'sb-item' + (song.id === selectedId ? ' selected' : '') +
             (song.hidden ? ' is-hidden-song' : '');
         const dot = document.createElement('span');
-        dot.className = 'sb-status-dot is-' + (song.status || 'learning');
+        dot.className = 'sb-status-dot is-' + (song.status || 'preview');
         item.appendChild(dot);
 
         const text = document.createElement('div');
@@ -244,7 +247,7 @@
         name.textContent = song.title || 'Untitled';
         const meta = document.createElement('span');
         meta.className = 'sb-item-meta';
-        const bits = [STATUS_LABELS[song.status] || 'Learning'];
+        const bits = [STATUS_LABELS[song.status] || 'Preview'];
         if (song.key_shapes || song.key_concert) {
             bits.push('Key ' + (song.key_shapes && song.key_concert &&
                 song.key_shapes !== song.key_concert
@@ -344,7 +347,7 @@
     function renderDetails() {
         const song = current.song;
         $('sbDuration').value = fmtDuration(song.duration_seconds);
-        $('sbStatus').value = song.status || 'learning';
+        $('sbStatus').value = song.status || 'preview';
         $('sbDifficulty').value = String(song.difficulty || 0);
         $('sbNotes').value = song.notes || '';
     }
@@ -857,6 +860,9 @@
         return {
             items: rows.map(function (row) {
                 return {
+                    // The id keeps the section's identity across saves (the chart
+                    // selector, the app's folds and the logs point at it).
+                    id: row.id,
                     name: row.name,
                     kind: row.kind,
                     start_seconds: row.start,

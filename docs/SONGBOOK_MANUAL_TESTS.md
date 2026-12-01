@@ -31,6 +31,10 @@ acción exacta y lo que viste (§ *Cómo reportar*).
 
 - [ ] Songbook > **+ New song** → aparece una canción "New song" seleccionada y
   el editor con la pestaña **Details**.
+- [ ] Una canción recién creada nace en estado **Preview** (el select de Status
+  viene en Preview, y la tarjeta y el workspace muestran el chip *Preview* en
+  gris). Es el paso previo a *Learning*; el filtro **Preview** de la lista la
+  encuentra.
 - [ ] Pon título, artista, duración `4:10`, estado *Learning*, dificultad 3 y
   una nota. **Save song** → el botón deja de estar resaltado y sale el aviso
   "Song saved".
@@ -107,6 +111,10 @@ acción exacta y lo que viste (§ *Cómo reportar*).
   `D           Bm` / `Whole song line`) y, eligiendo "Verse 1" en el selector,
   su bloque. El **preview** muestra "WHOLE SONG" arriba y luego cada sección con
   acordes encima de la letra, en monoespaciado.
+- [ ] Con una sección concreta elegida en el selector del **Chart** (p. ej.
+  "Chorus"), escribe sus acordes y **Save song**: la sección **sigue elegida**
+  (no vuelve a la primera), sus acordes quedan guardados y al recargar sigue ahí.
+  Lo mismo si añades o quitas otra sección: la elegida no cambia de identidad.
 - [ ] Pega un chart copiado de otra web (suele traer espacios de ancho cero): las
   líneas de acordes deben salir **pintadas con el color de la sección** en *With
   lyrics* y **más grandes** en *Only chords*, y transponerse al pulsar `−`/`+`.
@@ -254,11 +262,11 @@ acción exacta y lo que viste (§ *Cómo reportar*).
   recargar. Los `−/+`, el chevron del modo y el propio chip **Follow** siguen
   funcionando sin plegar la tarjeta.
 - [ ] En **Backing Track**, junto al nombre del backing, hay un chip
-  **Auto-play**: al encenderlo se enciende también **Follow**. Cierra la canción,
-  vuelve a abrirla desde la lista → el backing arranca solo y el chart se coloca
-  en la sección que suena. Es por canción: en otra canción el chip está apagado.
-  Al recargar la página no arranca (el navegador exige un clic); con YouTube el
-  chip no aparece.
+  **Auto-play**: al encenderlo se enciende también **Follow**. Cierra la canción y
+  vuelve a abrirla **desde la lista** → **no** arranca nada (navegar a mano nunca
+  reproduce). Arranca al pulsar **Play** en un ejercicio que tenga la canción como
+  recurso en modo *study*. Es por canción: en otra canción el chip está apagado.
+  Al recargar la página no arranca; con YouTube el chip no aparece.
 - [ ] En la cabecera de **Chord chart** hay un **chevron con el modo** (*With
   lyrics ▾*): al elegir **Only chords** o **Free text** el bloque se repinta al
   momento y el modo queda guardado en la canción (reload y sigue). Cada modo

@@ -365,8 +365,8 @@ CREATE TABLE IF NOT EXISTS songbook_songs (
     title TEXT NOT NULL DEFAULT '',
     artist TEXT NOT NULL DEFAULT '',
     duration_seconds INTEGER NOT NULL DEFAULT 0,
-    status TEXT NOT NULL DEFAULT 'learning'
-        CHECK (status IN ('learning', 'polishing', 'performance_ready')),
+    status TEXT NOT NULL DEFAULT 'preview'
+        CHECK (status IN ('preview', 'learning', 'polishing', 'performance_ready')),
     hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
     bpm INTEGER NOT NULL DEFAULT 0,
     bpm_exact REAL,
@@ -677,8 +677,9 @@ def _migrate_songbook_chart_modes(conn):
         ('title', "TEXT NOT NULL DEFAULT ''"),
         ('artist', "TEXT NOT NULL DEFAULT ''"),
         ('duration_seconds', 'INTEGER NOT NULL DEFAULT 0'),
-        ('status', "TEXT NOT NULL DEFAULT 'learning'"
-                   " CHECK (status IN ('learning', 'polishing', 'performance_ready'))"),
+        ('status', "TEXT NOT NULL DEFAULT 'preview'"
+                   " CHECK (status IN ('preview', 'learning', 'polishing',"
+                   " 'performance_ready'))"),
         ('hidden', 'INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))'),
         ('bpm', 'INTEGER NOT NULL DEFAULT 0'),
         ('bpm_exact', 'REAL'),
@@ -712,6 +713,63 @@ def _migrate_songbook_chart_modes(conn):
     conn.execute("UPDATE songbook_songs_new"
                  " SET free_text = chart_text, chart_text = ''"
                  " WHERE chart_mode = 'free' AND chart_text <> ''")
+    conn.execute('DROP TABLE songbook_songs')
+    conn.execute('ALTER TABLE songbook_songs_new RENAME TO songbook_songs')
+    conn.commit()
+    return True
+
+
+def _migrate_songbook_status_preview(conn):
+    """`status` gains 'preview' (the step before Learning) and becomes the default.
+
+    SQLite cannot alter a CHECK nor a DEFAULT, so `songbook_songs` is rebuilt with
+    the same columns and rows 1:1. Every existing song keeps the status it already
+    has; only the column default changes, so a new song starts in 'preview'.
+    Idempotent: once the stored SQL knows 'preview', nothing happens.
+    """
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='songbook_songs'"
+    ).fetchone()
+    sql = (row[0] if row else '') or ''
+    if not sql or "'preview'" in sql:
+        return False
+    new_cols = [
+        ('id', 'INTEGER PRIMARY KEY AUTOINCREMENT'),
+        ('title', "TEXT NOT NULL DEFAULT ''"),
+        ('artist', "TEXT NOT NULL DEFAULT ''"),
+        ('duration_seconds', 'INTEGER NOT NULL DEFAULT 0'),
+        ('status', "TEXT NOT NULL DEFAULT 'preview'"
+                   " CHECK (status IN ('preview', 'learning', 'polishing',"
+                   " 'performance_ready'))"),
+        ('hidden', 'INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))'),
+        ('bpm', 'INTEGER NOT NULL DEFAULT 0'),
+        ('bpm_exact', 'REAL'),
+        ('bpm_alt', 'INTEGER'),
+        ('key_concert', "TEXT NOT NULL DEFAULT ''"),
+        ('key_shapes', "TEXT NOT NULL DEFAULT ''"),
+        ('capo', 'INTEGER NOT NULL DEFAULT 0'),
+        ('tuning', "TEXT NOT NULL DEFAULT 'Standard'"),
+        ('time_signature', "TEXT NOT NULL DEFAULT '4/4'"),
+        ('difficulty', 'INTEGER NOT NULL DEFAULT 0'),
+        ('notes', "TEXT NOT NULL DEFAULT ''"),
+        ('chart_mode', "TEXT NOT NULL DEFAULT 'lyrics'"
+                       " CHECK (chart_mode IN ('lyrics', 'chords', 'free'))"),
+        ('chart_text', "TEXT NOT NULL DEFAULT ''"),
+        ('chords_text', "TEXT NOT NULL DEFAULT ''"),
+        ('free_text', "TEXT NOT NULL DEFAULT ''"),
+        ('metronome_cfg_json', "TEXT NOT NULL DEFAULT ''"),
+        ('drums_cfg_json', "TEXT NOT NULL DEFAULT ''"),
+        ('metadata_source', "TEXT NOT NULL DEFAULT ''"),
+        ('metadata_confidence', 'REAL'),
+        ('created_at', "TEXT DEFAULT (datetime('now'))"),
+        ('updated_at', "TEXT DEFAULT (datetime('now'))"),
+    ]
+    old_cols = [r[1] for r in conn.execute('PRAGMA table_info(songbook_songs)').fetchall()]
+    shared = [name for name, _ddl in new_cols if name in old_cols]
+    conn.execute('CREATE TABLE songbook_songs_new (%s)'
+                 % ', '.join('%s %s' % (name, ddl) for name, ddl in new_cols))
+    conn.execute('INSERT INTO songbook_songs_new (%s) SELECT %s FROM songbook_songs'
+                 % (', '.join(shared), ', '.join(shared)))
     conn.execute('DROP TABLE songbook_songs')
     conn.execute('ALTER TABLE songbook_songs_new RENAME TO songbook_songs')
     conn.commit()
@@ -862,6 +920,7 @@ def _migrate(conn):
     _migrate_songbook_section_kinds(conn)
     add_cols('songbook_sections', [('chords_text', "TEXT NOT NULL DEFAULT ''")])
     _migrate_songbook_chart_modes(conn)
+    _migrate_songbook_status_preview(conn)
     _migrate_songbook_drop_columns(conn)
     # fretboard_cell_stats: `mode` joins the unique key so each mode keeps its own
     # timings (the grade uses a different speed scale per mode). Old rows -> ''.
@@ -3819,7 +3878,7 @@ def get_settings_prefix(conn, prefix):
 # Nothing here is shared with `songs`/`song_folders`, which index local files.
 # See docs/implemented-SONGBOOK_PLAN.md.
 
-SONGBOOK_STATUSES = ('learning', 'polishing', 'performance_ready')
+SONGBOOK_STATUSES = ('preview', 'learning', 'polishing', 'performance_ready')
 SONGBOOK_CHART_MODES = ('lyrics', 'chords', 'free')
 SONGBOOK_MEDIA_KINDS = ('audio', 'youtube', 'external', 'file')
 SONGBOOK_MEDIA_ROLES = ('backing', 'reference', 'chart', 'other')
@@ -3832,7 +3891,7 @@ SONGBOOK_SECTION_KINDS = ('intro', 'verse', 'pre_chorus', 'chorus', 'solo',
 # neutrals (outro/custom, 16), and every colour is >= 19.7 away from both accents.
 SONGBOOK_SECTION_COLORS = {
     'intro': '#4fc3f7', 'verse': '#7bd88f', 'pre_chorus': '#ffd54f',
-    'chorus': '#c6ff00', 'solo': '#d32f2f', 'bridge': '#26a69a',
+    'chorus': '#d32f2f', 'solo': '#c6ff00', 'bridge': '#26a69a',
     'outro': '#9a9a9a', 'custom': '#607d8b',
 }
 SONGBOOK_MAX_MEDIA = 100
@@ -4099,8 +4158,16 @@ def _sb_section_items(data):
         notes = str(it.get('notes') or '')
         if len(notes) > 5000:
             return None, 'invalid_section_notes'
-        items.append({'name': name, 'kind': kind, 'start_seconds': start,
-                      'end_seconds': end, 'color': color,
+        # The id is the identity the app and the logs lean on (folded blocks, last
+        # visited section, log rows), so a save keeps it: `_sb_sync_sections`
+        # updates that row instead of recreating the whole list.
+        section_id = None
+        if it.get('id') not in (None, ''):
+            section_id, ok = _sb_bounded_int(it.get('id'), 1, 2 ** 31 - 1)
+            if not ok:
+                return None, 'invalid_section_id'
+        items.append({'id': section_id, 'name': name, 'kind': kind,
+                      'start_seconds': start, 'end_seconds': end, 'color': color,
                       'chart_text': chart, 'chords_text': chords,
                       'notes': notes})
     return items, None
@@ -4113,7 +4180,7 @@ def _sb_song_dict(row):
         'title': row['title'] or '',
         'artist': row['artist'] or '',
         'duration_seconds': row['duration_seconds'] or 0,
-        'status': row['status'] or 'learning',
+        'status': row['status'] or 'preview',
         'hidden': bool(row['hidden']),
         'bpm': row['bpm'] or 0,
         'bpm_exact': row['bpm_exact'],
@@ -4245,7 +4312,7 @@ def _sb_card_dict(row, primary, backings_count):
         'title': row['title'] or '',
         'artist': row['artist'] or '',
         'duration_seconds': row['duration_seconds'] or 0,
-        'status': row['status'] or 'learning',
+        'status': row['status'] or 'preview',
         'hidden': bool(row['hidden']),
         'bpm': row['bpm'] or 0,
         'key_concert': row['key_concert'] or '',
@@ -4339,9 +4406,31 @@ def _sb_replace_media(conn, sid, items):
              it['duration_seconds'], it['is_primary'], pos, it['meta_json']))
 
 
-def _sb_replace_sections(conn, sid, items):
-    conn.execute('DELETE FROM songbook_sections WHERE song_id=?', (sid,))
+def _sb_sync_sections(conn, sid, items):
+    """Upserts the section list, keeping the ids that already exist.
+
+    Ids are what the app and the logs lean on (folded chart blocks, the last
+    visited section, the sections a practice log points at), so a save updates the
+    rows it still has and only deletes the ones missing from the payload: the
+    selection does not jump back to the first section after saving, and nothing
+    that pointed at a section is orphaned by an edit.
+    """
+    live = {r[0] for r in conn.execute(
+        'SELECT id FROM songbook_sections WHERE song_id=?', (sid,)).fetchall()}
+    keep = set()
     for pos, it in enumerate(items or []):
+        target = it.get('id')
+        if target in live and target not in keep:
+            conn.execute(
+                'UPDATE songbook_sections SET name=?, kind=?, position=?,'
+                ' start_seconds=?, end_seconds=?, color=?, chart_text=?,'
+                ' chords_text=?, notes=? WHERE id=? AND song_id=?',
+                (it['name'], it['kind'], pos, it['start_seconds'], it['end_seconds'],
+                 it['color'], it['chart_text'], it['chords_text'], it['notes'],
+                 target, sid))
+            keep.add(target)
+            continue
+        # New row, or an id that does not belong to this song: insert it.
         conn.execute(
             'INSERT INTO songbook_sections(song_id, name, kind, position,'
             ' start_seconds, end_seconds, color, chart_text, chords_text, notes)'
@@ -4349,6 +4438,8 @@ def _sb_replace_sections(conn, sid, items):
             (sid, it['name'], it['kind'], pos, it['start_seconds'],
              it['end_seconds'], it['color'], it['chart_text'],
              it['chords_text'], it['notes']))
+    for dead in live - keep:
+        conn.execute('DELETE FROM songbook_sections WHERE id=?', (dead,))
 
 
 def create_songbook_song(conn, data):
@@ -4370,7 +4461,7 @@ def create_songbook_song(conn, data):
         % (', '.join(cols), ', '.join('?' * len(cols))),
         [fields[c] for c in cols]).lastrowid
     _sb_replace_media(conn, sid, media)
-    _sb_replace_sections(conn, sid, sections)
+    _sb_sync_sections(conn, sid, sections)
     conn.commit()
     return songbook_song_detail(conn, sid)
 
@@ -4396,7 +4487,7 @@ def update_songbook_song(conn, sid, data):
     if media is not None:
         _sb_replace_media(conn, sid, media)
     if sections is not None:
-        _sb_replace_sections(conn, sid, sections)
+        _sb_sync_sections(conn, sid, sections)
     conn.commit()
     return songbook_song_detail(conn, sid)
 

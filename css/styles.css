@@ -2641,6 +2641,7 @@ body.manager-open { overflow: hidden; }
     font-size: 0.72rem; color: #ddd; background: rgba(255, 255, 255, 0.04);
     white-space: nowrap;
 }
+.sb-chip.is-preview { border-color: rgba(158, 158, 158, 0.45); color: #9e9e9e; }
 .sb-chip.is-learning { border-color: rgba(79, 195, 247, 0.45); color: #4fc3f7; }
 .sb-chip.is-polishing { border-color: rgba(255, 183, 77, 0.45); color: #ffb74d; }
 .sb-chip.is-performance_ready { border-color: rgba(123, 216, 143, 0.45); color: #7bd88f; }

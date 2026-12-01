@@ -6,13 +6,16 @@
     'use strict';
 
     const UI_KEY = 'gphSongbookUi';
-    const STATUS_LABELS = { learning: 'Learning', polishing: 'Polishing', performance_ready: 'Ready' };
+    const STATUS_LABELS = {
+        preview: 'Preview', learning: 'Learning', polishing: 'Polishing',
+        performance_ready: 'Ready'
+    };
     // Same palette as the Manager: a section without its own colour uses this.
     // No purple or magenta (the Songbook accent is #ba68c8), no orange (the app
     // accent is #ff8040).
     const SECTION_COLORS = {
         intro: '#4fc3f7', verse: '#7bd88f', pre_chorus: '#ffd54f',
-        chorus: '#c6ff00', solo: '#d32f2f', bridge: '#26a69a',
+        chorus: '#d32f2f', solo: '#c6ff00', bridge: '#26a69a',
         outro: '#9a9a9a', custom: '#607d8b'
     };
     // Generic name of each kind, for the "Only chords" summary: a progression is
@@ -443,8 +446,8 @@
         saveUi();
     }
 
-    // Starts the backing of the song that has just been opened. A page reload
-    // cannot autoplay (the browser wants a gesture), so the restore path skips it.
+    // Starts the backing of the song an exercise has just opened as a study
+    // resource. Only that flow asks for it: opening a song by hand never plays.
     function autostartBacking() {
         if (!song || !song.song || !autoplayOn(song.song.id)) return;
         const media = activeMedia();
@@ -658,8 +661,8 @@
         card.addEventListener('click', function () { open(item.id); });
 
         const head = el('span', 'sb-card-head');
-        head.appendChild(el('span', 'sb-chip is-' + (item.status || 'learning'),
-            STATUS_LABELS[item.status] || 'Learning'));
+        head.appendChild(el('span', 'sb-chip is-' + (item.status || 'preview'),
+            STATUS_LABELS[item.status] || 'Preview'));
         if (item.duration_seconds) head.appendChild(el('span', 'sb-card-dur', fmtTime(item.duration_seconds)));
         card.appendChild(head);
 
@@ -748,8 +751,8 @@
         const status = document.createElement('select');
         status.className = 'sb-app-filter';
         status.setAttribute('aria-label', 'Filter by status');
-        [['', 'All statuses'], ['learning', 'Learning'], ['polishing', 'Polishing'],
-            ['performance_ready', 'Ready']].forEach(function (pair) {
+        [['', 'All statuses'], ['preview', 'Preview'], ['learning', 'Learning'],
+            ['polishing', 'Polishing'], ['performance_ready', 'Ready']].forEach(function (pair) {
             const opt = document.createElement('option');
             opt.value = pair[0];
             opt.textContent = pair[1];
@@ -1274,16 +1277,16 @@
         chip.textContent = 'Auto-play';
         chip.setAttribute('aria-pressed', on ? 'true' : 'false');
         chip.title = on
-            ? 'This song opens with its backing already playing'
-            : 'Start the backing as soon as this song opens';
+            ? 'An exercise with this song starts its backing'
+            : 'Start the backing when an exercise opens this song';
         chip.addEventListener('click', function () {
             const next = !autoplayOn(song.song.id);
             setAutoplay(song.song.id, next);
             chip.classList.toggle('is-on', next);
             chip.setAttribute('aria-pressed', next ? 'true' : 'false');
             chip.title = next
-                ? 'This song opens with its backing already playing'
-                : 'Start the backing as soon as this song opens';
+                ? 'An exercise with this song starts its backing'
+                : 'Start the backing when an exercise opens this song';
             if (!next) return;
             // Following is the other half of the mode: switch it on once, so the
             // hybrid works out of the box (it can still be turned off on its own).
@@ -1579,8 +1582,8 @@
         const titleLine = el('div', 'sb-ws-titleline');
         titleLine.appendChild(el('h3', 'sb-ws-title', data.title || 'Untitled'));
         if (data.artist) titleLine.appendChild(el('span', 'sb-ws-artist', data.artist));
-        titleLine.appendChild(el('span', 'sb-chip is-' + (data.status || 'learning'),
-            STATUS_LABELS[data.status] || 'Learning'));
+        titleLine.appendChild(el('span', 'sb-chip is-' + (data.status || 'preview'),
+            STATUS_LABELS[data.status] || 'Preview'));
         titleBox.appendChild(titleLine);
         head.appendChild(titleBox);
 
@@ -1646,6 +1649,8 @@
         songs = data.songs || [];
     }
 
+    // `autostart` is true only when the resource flow opens the song (an exercise
+    // with the song as a study resource): clicking a card never starts the backing.
     async function open(id, autostart) {
         try {
             const detail = await apiGet('/api/songbook/songs/' + id);
@@ -1678,8 +1683,8 @@
             subscribePlayer();
             // Where the user left this song: highlight, never a jump on load.
             if (ui.sections[id] != null) activateSection(ui.sections[id], false);
-            // Study + play: the backing starts with the song (see autostartBacking).
-            if (autostart !== false) autostartBacking();
+            // Only the resource flow asks for it (see autostartBacking).
+            if (autostart === true) autostartBacking();
             return true;
         } catch (e) {
             say('Could not open the song');
@@ -1707,8 +1712,7 @@
             if (ui.songId != null) {
                 const exists = songs.some(function (item) { return item.id === ui.songId; });
                 if (exists) {
-                    // Restore, not a click: no browser gesture, so no autoplay.
-                    await open(ui.songId, false);
+                    await open(ui.songId);
                 } else {
                     ui.songId = null;
                     saveUi();

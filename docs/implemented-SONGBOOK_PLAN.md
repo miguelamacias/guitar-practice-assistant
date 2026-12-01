@@ -1194,8 +1194,11 @@ Dos vistas:
 
 - Paleta fija de tipos (defaults guardados como hex), sin morados/rosas y sin
   naranja (es el acento de la app):
-  - intro `#4fc3f7`; verse `#7bd88f`; pre_chorus `#ffd54f`; chorus `#c6ff00`;
-    solo `#d32f2f`; bridge `#26a69a`; outro `#9a9a9a`; custom `#607d8b`.
+  - intro `#4fc3f7`; verse `#7bd88f`; pre_chorus `#ffd54f`; chorus `#d32f2f`;
+    solo `#c6ff00`; bridge `#26a69a`; outro `#9a9a9a`; custom `#607d8b`.
+  - Chorus y solo intercambiaron sus colores (2026-12-01): el coro es lo que más se
+    repite y el rojo se lee mejor; el lima queda para el solo. El conjunto de
+    colores es el mismo, así que las distancias medidas no cambian.
   - Verificada con CIEDE2000: los tipos cromáticos quedan a ΔE ≥ 21 entre sí y
     a ΔE ≥ 19,7 de ambos acentos (`#ff8040` naranja, `#ba68c8` morado *Songbook*).
 - El color se guarda por sección; si está vacío se usa el default de su `kind`.
@@ -2072,20 +2075,22 @@ solo, para seguir los acordes sin pulsar play. Pedido con chip en el bloque
   selector (el nombre del backing). `sb-chip is-toggle` con `aria-pressed`. Solo
   se pinta si el medio activo es audio local: YouTube no se puede gobernar desde
   la app.
-- **Qué hace**: con el chip encendido, al abrir la canción (clic en la tarjeta o
-  desde un recurso en modo *study*) se carga el backing en el reproductor
-  compartido y arranca. Al encenderlo también se enciende **Follow** una vez, para
-  que el chart vaya solo (después Follow se puede apagar por su cuenta).
+- **Qué hace**: con el chip encendido, al abrir la canción **desde el recurso de un
+  ejercicio** (modo *study*, al pulsar su Play) se carga el backing en el
+  reproductor compartido y arranca. Abrir la canción a mano desde su tarjeta, o
+  recargar la página, **no** reproduce nada. Al encender el chip también se enciende
+  **Follow** una vez, para que el chart vaya solo (después Follow se puede apagar
+  por su cuenta).
 - **Persistencia**: por canción, `ui.autoplay[songId]` en `gphSongbookUi`. Una
   canción que se estudia despacio no arranca sola mientras otra sí.
-- **Política del navegador**: el autoplay solo se intenta cuando la apertura viene
-  de un clic. La restauración al recargar (`load()` → `open(id, false)`) no
-  arranca nada, porque sin gesto el navegador lo bloquearía y quedaría un play
-  fantasma. Si al abrir ya está sonando ese mismo medio, no se recarga (no
-  reinicia la canción).
-- **Afecta a**: solo `js/songbook.js` (`autoplayOn`/`setAutoplay`,
+- **Política del navegador**: el autoplay solo se intenta en esa apertura, que nace
+  de un clic (el Play del ejercicio), así que el navegador no lo bloquea. Si ya está
+  sonando ese mismo medio, no se recarga (no reinicia la canción).
+- **Afecta a**: `js/songbook.js` (`autoplayOn`/`setAutoplay`,
   `autostartBacking()`, `autoplayChip()`, `paintFollowChip()` y el parámetro
-  `autostart` de `open()`). Sin BD, sin Manager, sin API.
+  `autostart` de `open()`, que sólo pasa a `true` el flujo de recursos) y
+  `js/practiceAssistant.js` (`open(songId, true)` en el recurso *study*). Sin BD,
+  sin Manager, sin API.
 
 ## 28. Cabeceras del chart en *Only chords* (2026-12-01)
 
@@ -2108,4 +2113,61 @@ progresión.
 - **No cambia**: color del bloque, orden, transposición, Follow y pliegues (van por
   `id` de sección, no por el título).
 - **Afecta a**: `js/songbook.js` (`SECTION_LABELS`, `chordsSummary()`,
+
+## 29. Estado *Preview* (2026-12-01)
+
+Las canciones nacían en *Learning*, como si ya estuvieran en estudio. Falta el paso
+previo: la canción existe, tiene su ficha y su chart, pero todavía no se ha
+empezado con ella.
+
+- **Cuatro estados**: `preview | learning | polishing | performance_ready`, con
+  **`preview` por defecto** al crear. Etiqueta **Preview**, en gris neutro
+  (`#9e9e9e`), por delante del azul de *Learning* en chips, puntos y filtros.
+- **Esquema**: `status` amplía su CHECK y cambia su DEFAULT. SQLite no permite
+  `ALTER` de ninguno de los dos, así que `_migrate_songbook_status_preview()`
+  reconstruye `songbook_songs` 1:1 (26 columnas, copiando sólo las compartidas) e
+  es idempotente (`'preview'` en el SQL guardado → no hace nada). Va **después** de
+  la migración de `chart_mode`, para que una base antigua acabe con el DDL bueno.
+- **Datos existentes**: ninguna fila se reescribe; cada canción conserva su estado.
+  Sólo cambia el default de las nuevas.
+- **Verificación**: backup verificado
+  (`backups\practice.db.pre-status-preview-20261201-123903.bak`, integrity ok y
+  filas idénticas), ensayo en copia (26 → 26 columnas, estado `learning` intacto,
+  alta sin estado → `preview`, CHECK rechaza `nope`) y aplicación al arrancar el
+  servidor. Probado además por la ruta real de creación
+  (`create_songbook_song`): `preview` explícito → ok, sin estado → `preview`,
+  inválido → `invalid_status`.
+- **Afecta a**: `db.py` (esquema, `SONGBOOK_STATUSES`, migración, defaults de
+  `_sb_song_dict`/`_sb_card_dict`), `manager.html` (los dos selects), app y Manager
+  (`STATUS_LABELS`, fallbacks), `css/styles.css` (`.sb-chip.is-preview`) y
+  `css/manager.css` (`.sb-status-dot.is-preview`).
+
+## 30. Guardar una canción sin recrear sus secciones (2026-12-01)
+
+El selector de sección del panel *Chart* volvía a la primera sección al guardar,
+«como si refrescara». La causa no era el refresco: el Manager no enviaba los ids y
+el servidor hacía `DELETE` + `INSERT` de todas las secciones, así que cada guardado
+les daba ids nuevos y la sección elegida desaparecía.
+
+Arreglado en la causa, no en el síntoma:
+
+- **Manager**: `collectSections()` envía el `id` de cada fila (las nuevas van sin
+  id, o con el hueco vacío).
+- **Servidor**: `_sb_section_items()` valida ese id (entero ≥ 1, o ausente →
+  `invalid_section_id`) y `_sb_replace_sections()` pasa a `_sb_sync_sections()`:
+  actualiza las filas que ya existen, inserta las nuevas y **sólo borra** las que
+  faltan en el payload. Un id de otra canción no se puede secuestrar: se inserta
+  como fila nueva.
+- **Efecto de rebote**: se arreglan también la memoria de pliegues del chart en la
+  app (`gphSongbookUi.charts` va por id de sección), la última sección visitada
+  (`ui.sections`) y los enlaces sección↔log, que quedaban huérfanos con cada
+  guardado.
+- **Compatibilidad**: un cliente antiguo que no mande ids sigue funcionando (sus
+  filas se borran y se recrean, comportamiento anterior); la app manda `PUT`
+  parciales sin `sections`, así que no toca la lista.
+- **Verificado sobre una copia**: alta (dos secciones) → edición con ids (ids
+  conservados y charts actualizados) → quitar una y añadir otra (la superviviente
+  mantiene su id, la nueva entra con otro) → id de otra canción (no se reutiliza) →
+  id inválido (`invalid_section_id`).
+
   `chartBlockTitle()` y la nota de `chartEl()`). Sin BD, sin CSS, sin API.
