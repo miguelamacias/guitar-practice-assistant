@@ -2433,10 +2433,17 @@ body.manager-open { overflow: hidden; }
     border-radius: 6px; padding: 12px 14px; margin: 5px 0;
     color: var(--text); font-size: 0.86rem;
 }
-.gw-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.gw-heading { display: flex; flex-direction: column; gap: 2px; }
-.gw-title { font-weight: 700; color: var(--accent); font-size: 0.95rem; }
-.gw-sub { color: var(--muted); font-size: 0.76rem; }
+/* Two columns: the guitars on the left, the calendar on the right. The tool is
+   already named by its header, so there is no title to repeat (B·Tools pass). */
+.guitars-widget {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 18px;
+    align-items: start;
+}
+.gw-cards { margin-top: 0; }
+.gw-calendar { margin-top: 0; border-top: 0; padding-top: 0; }
+.gw-months { max-width: none; margin: 0; }
 .gw-btn {
     background: var(--hover-bg); color: #fff; border: 1px solid #444; border-radius: 5px;
     padding: 6px 9px; font-size: 0.78rem; cursor: pointer; font-weight: 600;
@@ -2447,7 +2454,7 @@ body.manager-open { overflow: hidden; }
 .gw-card {
     background: #202020; border: 1px solid #333; border-left: 3px solid var(--guitar-color);
     border-radius: 6px; padding: 7px 8px; display: flex; align-items: center;
-    gap: 8px; min-width: 0;
+    gap: 8px; min-width: 0; flex-wrap: wrap;
 }
 .gw-card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .gw-card-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -2499,8 +2506,16 @@ body.manager-open { overflow: hidden; }
 }
 .gw-day:hover { border-color: #555; background: #262626; }
 .gw-day-blank { background: transparent; border-color: transparent; cursor: default; }
-.gw-day.gw-today { border-color: var(--accent); }
-.gw-day.gw-selected { background: rgba(255, 128, 64, 0.16); border-color: var(--accent); }
+/* Today is only marked (accent digits); the picked day is the one that fills. They
+   used to look alike, so today — the 1st of the month right now — seemed selected
+   even after picking another day. */
+.gw-day.gw-today { color: var(--sec-color, var(--accent)); font-weight: 800; border-color: transparent; }
+.gw-day.gw-selected {
+    background: var(--sec-color, var(--accent));
+    border-color: transparent;
+    color: #101010;
+}
+.gw-day.gw-selected .gw-day-num { color: #101010; }
 .gw-day-num { font-size: 0.64rem; font-weight: 600; line-height: 1.1; }
 .gw-dots { display: flex; align-items: center; justify-content: center; gap: 1px; min-height: 4px; }
 
@@ -2554,6 +2569,10 @@ body.manager-open { overflow: hidden; }
 .gc-btn:hover:not(:disabled) { background: #3a3a3a; }
 .gc-btn.gc-save { background: var(--accent); border-color: var(--accent); color: #111; }
 .gc-btn:disabled { opacity: 0.5; cursor: default; }
+/* Same form, but grown inside the widget (under its own guitar) instead of floating:
+   no backdrop and no heavy shadow. */
+.gc-inline { flex-basis: 100%; margin-top: 4px; }
+.gc-inline .gc-modal { width: 100%; max-width: none; box-shadow: none; background: #1a1a1a; }
 
 /* ------------------------------ Songbook ------------------------------ */
 /* Fixed wide card of the main page: the cards of the songs, or the
@@ -3095,6 +3114,7 @@ body.manager-open { overflow: hidden; }
 .bd-tile-delay { --bd-widget-max: 100%; }
 .bd-tile-song { --bd-widget-max: 100%; }
 .bd-tile-transposer { --bd-widget-max: 100%; }
+.bd-tile-guitars { --bd-widget-max: 100%; }
 .bd-tile .notes-widget, .bd-tile .delay-widget,
 .bd-tile .song-widget, .bd-tile .transposer-widget { margin: 0; }
 .bd-empty { color: var(--bd-muted); font-size: 0.85rem; padding: 8px 2px; }

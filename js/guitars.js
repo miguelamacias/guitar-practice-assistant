@@ -184,13 +184,26 @@
         const guitarPromise = opts.guitar ? Promise.resolve(opts.guitar)
             : api('GET', '/api/guitars/' + (opts.guitarId || (change && change.guitar_id)));
         return guitarPromise.then(function (guitar) {
-            if (!guitar || document.getElementById('guitarsChangeModal')) return;
+            if (!guitar) return;
+            // `inline` = an element to grow the form into (the widget's guitar card);
+            // without it the form is the floating dialog the Manager uses.
+            const inline = opts.inline || null;
+            if (inline) {
+                const prev = inline.querySelector('.gc-inline');
+                if (prev) prev.remove();
+            } else if (document.getElementById('guitarsChangeModal')) {
+                return;
+            }
             const kind = (change && change.type) || opts.type || 'full';
             const overlay = document.createElement('div');
-            overlay.id = 'guitarsChangeModal';
-            overlay.className = 'gc-modal-backdrop';
+            if (inline) {
+                overlay.className = 'gc-inline';
+            } else {
+                overlay.id = 'guitarsChangeModal';
+                overlay.className = 'gc-modal-backdrop';
+            }
             overlay.innerHTML = changeModalHtml(guitar, change, kind, opts.date);
-            document.body.appendChild(overlay);
+            (inline || document.body).appendChild(overlay);
 
             const form = overlay.querySelector('.gc-form');
             const typeSel = form.querySelector('[name="type"]');
@@ -218,9 +231,16 @@
             typeSel.addEventListener('change', syncType);
             overlay.querySelector('.gc-x').addEventListener('click', close);
             overlay.querySelector('.gc-cancel').addEventListener('click', close);
-            overlay.addEventListener('mousedown', function (ev) {
-                if (ev.target === overlay) close();
-            });
+            if (!inline) {
+                overlay.addEventListener('mousedown', function (ev) {
+                    if (ev.target === overlay) close();
+                });
+            } else if (overlay.scrollIntoView) {
+                // Grown inside the card: bring it into view and let you type at once.
+                try { overlay.scrollIntoView({ block: 'nearest' }); } catch (e) { /* noop */ }
+                const first = overlay.querySelector('input, select, textarea');
+                if (first) { try { first.focus(); } catch (e) { /* noop */ } }
+            }
             function escClose(ev) {
                 if (ev.key === 'Escape') {
                     close();

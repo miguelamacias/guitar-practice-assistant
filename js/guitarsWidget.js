@@ -4,16 +4,12 @@
 
     const HTML =
         '<div class="guitars-widget">' +
-            '<div class="gw-head">' +
-                '<div class="gw-heading"><span class="gw-title">String health</span>' +
-                    '<span class="gw-sub">Full sets and partial string changes</span></div>' +
-            '</div>' +
             '<div class="gw-cards"><div class="gw-empty">No guitars yet.</div></div>' +
             '<div class="gw-calendar">' +
                 '<div class="gw-cal-head">' +
-                    '<button type="button" class="gw-nav gw-prev" aria-label="Previous two months">&#8249;</button>' +
+                    '<button type="button" class="gw-nav gw-prev" aria-label="Previous month">&#8249;</button>' +
                     '<span class="gw-month"></span>' +
-                    '<button type="button" class="gw-nav gw-next" aria-label="Next two months">&#8250;</button>' +
+                    '<button type="button" class="gw-nav gw-next" aria-label="Next month">&#8250;</button>' +
                 '</div>' +
                 '<div class="gw-months"></div>' +
                 '<div class="gw-day-detail" hidden></div>' +
@@ -30,7 +26,9 @@
         const G = GPH.guitars;
         const state = {
             guitars: [], changes: [], models: [],
-            month: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+            // The pair shown is [previous month, current month]: the present sits on the
+            // right and the past on the left (no string change ever happens in the future).
+            month: new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1),
             selectedDay: G.todayIso(), loadSeq: 0
         };
         const cards = el.querySelector('.gw-cards');
@@ -84,7 +82,9 @@
                     : 'No partial changes yet';
                 card.querySelector('.gw-card-add').addEventListener('click', function () {
                     G.openChangeDialog({
-                        guitar: g, onSaved: function (saved) { afterSaved(saved); }
+                        guitar: g,
+                        inline: card,           // grows inside the card, not a floating dialog
+                        onSaved: function (saved) { afterSaved(saved); }
                     });
                 });
                 cards.appendChild(card);
@@ -204,9 +204,12 @@
             monthsEl.appendChild(monthPanel(second, byDay, today));
         }
 
+        // Only the picked date is echoed under the calendar: the entries themselves are
+        // shown inside each guitar card (see renderCards).
         function renderDayDetail() {
+            if (!detail) return;
             if (!state.selectedDay) { detail.hidden = true; return; }
-            const list = state.changes.filter(function (c) {
+            const list = (state.changes || []).filter(function (c) {
                 return c.date === state.selectedDay;
             });
             detail.hidden = false;
@@ -249,7 +252,8 @@
         function afterSaved(saved) {
             if (saved && saved.date) {
                 const d = G.parseIso(saved.date);
-                if (d) state.month = new Date(d.getFullYear(), d.getMonth(), 1);
+                // The saved month lands on the right, so the present stays there.
+                if (d) state.month = new Date(d.getFullYear(), d.getMonth() - 1, 1);
                 state.selectedDay = saved.date;
             }
             loadAll();
