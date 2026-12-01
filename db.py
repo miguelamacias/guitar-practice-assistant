@@ -113,6 +113,16 @@ CREATE TABLE IF NOT EXISTS exercises (
     catalog_path_id INTEGER REFERENCES catalog_paths(id) ON DELETE SET NULL,
     created_at TEXT DEFAULT (datetime('now'))
 );
+/* The icon strip: one group per icon, with the sections behind it. Declared before
+   `sections` so its foreign key has a parent to point at. */
+CREATE TABLE IF NOT EXISTS section_groups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL DEFAULT '',
+    icon TEXT NOT NULL DEFAULT '',
+    color TEXT NOT NULL DEFAULT '',
+    position INTEGER NOT NULL DEFAULT 0,
+    hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))
+);
 CREATE TABLE IF NOT EXISTS sections (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
@@ -121,7 +131,11 @@ CREATE TABLE IF NOT EXISTS sections (
     accent_color TEXT DEFAULT '',
     position INTEGER DEFAULT 0,
     full_width INTEGER DEFAULT 0,
-    hidden INTEGER NOT NULL DEFAULT 0
+    hidden INTEGER NOT NULL DEFAULT 0,
+    group_id INTEGER REFERENCES section_groups(id) ON DELETE SET NULL,
+    kind TEXT NOT NULL DEFAULT 'list',
+    widget TEXT NOT NULL DEFAULT '',
+    url TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS section_items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -828,7 +842,11 @@ def _migrate(conn):
             if name not in have:
                 conn.execute('ALTER TABLE %s ADD COLUMN %s %s' % (table, name, ddl))
 
-    add_cols('sections', [('hidden', 'INTEGER NOT NULL DEFAULT 0')])
+    add_cols('sections', [('hidden', 'INTEGER NOT NULL DEFAULT 0'),
+                          ('group_id', 'INTEGER'),
+                          ('kind', "TEXT NOT NULL DEFAULT 'list'"),
+                          ('widget', "TEXT NOT NULL DEFAULT ''"),
+                          ('url', "TEXT NOT NULL DEFAULT ''")])
     add_cols('section_items', [('hidden', 'INTEGER NOT NULL DEFAULT 0')])
     add_cols('routine_session_items', [('elapsed_seconds', 'INTEGER NOT NULL DEFAULT 0'),
                                        ('started_at', 'TEXT')])
@@ -1389,6 +1407,10 @@ WIDGETS = [
     {'key': 'song', 'name': 'Song Info (BPM/Key)'},
     {'key': 'guitars', 'name': 'Guitar Maintenance'},
 ]
+# A subsection is a list of items, a widget mounted in place, or a single link
+# that opens a destination (see docs/pending-BOARDS_PLAN.md, D19).
+SECTION_KINDS = ('list', 'widget', 'link')
+SECTION_WIDGET_KEYS = tuple(w['key'] for w in WIDGETS)
 AUDIO_EXTS = ('.mp3', '.m4a', '.wav', '.ogg', '.flac')
 COLORS = ['#ff9800', '#2196f3', '#4caf50', '#f44336', '#e91e63',
           '#9c27b0', '#009688', '#3f51b5', '#ffc107', '#00bcd4']
@@ -1435,7 +1457,8 @@ def _is_media_allowed(conn, target):
 
 def api_sections(conn):
     secs = conn.execute(
-        'SELECT id, title, subtitle, accent_color, position, full_width, lane, hidden FROM sections'
+        'SELECT id, title, subtitle, accent_color, position, full_width, lane, hidden,'
+        ' group_id, kind, widget, url FROM sections'
         ' ORDER BY lane, position, id'
     ).fetchall()
     out = []
@@ -1448,6 +1471,8 @@ def api_sections(conn):
             'id': s['id'], 'title': s['title'], 'description': s['subtitle'],
             'color': s['accent_color'], 'position': s['position'], 'full_width': s['full_width'],
             'lane': s['lane'], 'hidden': s['hidden'],
+            'group_id': s['group_id'], 'kind': s['kind'] or 'list',
+            'widget': s['widget'] or '', 'url': s['url'] or '',
             'items': [
                 {'id': i['id'], 'kind': i['kind'], 'label': i['label'], 'tag': i['tag'],
                  'url': i['url'], 'position': i['position'], 'hidden': i['hidden'],
@@ -1762,6 +1787,105 @@ def list_string_models(conn):
              'use_count': r['use_count']} for r in rows]
 
 
+def _section_kind(data, fallback='list'):
+    kind = str(data.get('kind') or fallback).strip().lower()
+    return kind if kind in SECTION_KINDS else fallback
+
+
+def _section_widget(data, kind):
+    """The widget of a `widget` subsection; anything else keeps no widget."""
+    if kind != 'widget':
+        return ''
+    widget = str(data.get('widget') or '').strip().lower()
+    return widget if widget in SECTION_WIDGET_KEYS else ''
+
+
+def _section_url(data, kind):
+    """The destination of a `link` subsection; anything else keeps no url."""
+    return str(data.get('url') or '').strip() if kind == 'link' else ''
+
+
+def _section_group(conn, data):
+    """The group of a section: None when absent, the id when it exists."""
+    raw = data.get('group_id')
+    if raw in (None, '', 0, '0'):
+        return None
+    try:
+        gid = int(raw)
+    except (TypeError, ValueError):
+        return None
+    row = conn.execute('SELECT id FROM section_groups WHERE id=?', (gid,)).fetchone()
+    return gid if row else None
+
+
+def api_section_groups(conn):
+    """Groups of the icon strip, with how many sections sit behind each one."""
+    rows = conn.execute(
+        'SELECT id, name, icon, color, position, hidden FROM section_groups'
+        ' ORDER BY position, id').fetchall()
+    counts = {r['group_id']: r['n'] for r in conn.execute(
+        'SELECT group_id, COUNT(*) n FROM sections WHERE group_id IS NOT NULL'
+        ' GROUP BY group_id').fetchall()}
+    return [{'id': r['id'], 'name': r['name'] or '', 'icon': r['icon'] or '',
+             'color': r['color'] or '', 'position': r['position'],
+             'hidden': r['hidden'], 'sections': counts.get(r['id'], 0)}
+            for r in rows]
+
+
+def create_section_group(conn, data):
+    name = (data.get('name') or 'New group').strip()[:120]
+    icon = (data.get('icon') or '').strip()[:40]
+    color = (data.get('color') or '').strip()[:20]
+    pos = conn.execute(
+        'SELECT COALESCE(MAX(position), -1) + 1 FROM section_groups').fetchone()[0]
+    cur = conn.execute(
+        'INSERT INTO section_groups(name, icon, color, position) VALUES(?,?,?,?)',
+        (name, icon, color, pos))
+    conn.commit()
+    return {'id': cur.lastrowid}
+
+
+def update_section_group(conn, gid, data):
+    if conn.execute('SELECT id FROM section_groups WHERE id=?', (gid,)).fetchone() is None:
+        return None
+    if data.get('name') is not None:
+        conn.execute('UPDATE section_groups SET name=? WHERE id=?',
+                     ((str(data['name']).strip()[:120] or 'Group'), gid))
+    if data.get('icon') is not None:
+        conn.execute('UPDATE section_groups SET icon=? WHERE id=?',
+                     (str(data['icon']).strip()[:40], gid))
+    if data.get('color') is not None:
+        conn.execute('UPDATE section_groups SET color=? WHERE id=?',
+                     (str(data['color']).strip()[:20], gid))
+    if data.get('hidden') is not None:
+        conn.execute('UPDATE section_groups SET hidden=? WHERE id=?',
+                     (1 if data['hidden'] else 0, gid))
+    conn.commit()
+    return {'updated': gid}
+
+
+def delete_section_group(conn, gid):
+    """Deletes the group; its sections stay, without a group (they get their own
+    icon in the strip). Nothing else is touched."""
+    conn.execute('UPDATE sections SET group_id=NULL WHERE group_id=?', (gid,))
+    conn.execute('DELETE FROM section_groups WHERE id=?', (gid,))
+    conn.commit()
+    return {'deleted': gid}
+
+
+def reorder_section_groups(conn, order):
+    if not isinstance(order, list):
+        return {'error': 'invalid_order'}
+    for pos, raw in enumerate(order):
+        try:
+            gid = int(raw)
+        except (TypeError, ValueError):
+            continue
+        conn.execute('UPDATE section_groups SET position=? WHERE id=?', (pos, gid))
+    conn.commit()
+    return {'ok': True}
+
+
 def create_section(conn, data):
     title = (data.get('title') or 'New Section').strip()
     desc = data.get('description') or ''
@@ -1773,19 +1897,37 @@ def create_section(conn, data):
         lane = 1
     if lane not in (1, 2, 3):
         lane = 1
+    kind = _section_kind(data)
+    widget = _section_widget(data, kind)
+    url = _section_url(data, kind)
+    group_id = _section_group(conn, data)
     pos = conn.execute('SELECT COALESCE(MAX(position), -1) + 1 FROM sections').fetchone()[0]
     cur = conn.execute(
-        'INSERT INTO sections(title, subtitle, accent_color, position, full_width, lane)'
-        ' VALUES(?,?,?,?,?,?)',
-        (title, desc, color, pos, fw, lane),
+        'INSERT INTO sections(title, subtitle, accent_color, position, full_width, lane,'
+        ' kind, widget, url, group_id)'
+        ' VALUES(?,?,?,?,?,?,?,?,?,?)',
+        (title, desc, color, pos, fw, lane, kind, widget, url, group_id),
     )
     conn.commit()
     return {'id': cur.lastrowid}
 
 
 def update_section(conn, sid, data):
-    if conn.execute('SELECT id FROM sections WHERE id=?', (sid,)).fetchone() is None:
+    row = conn.execute('SELECT kind, widget, url FROM sections WHERE id=?', (sid,)).fetchone()
+    if row is None:
         return None
+    # The kind decides whether a widget or a url make sense: keep the stored value
+    # unless the payload brings a new one, and drop what no longer applies.
+    kind = _section_kind(data, row['kind'] or 'list')
+    widget = _section_widget({'widget': data['widget'] if 'widget' in data else row['widget']},
+                             kind)
+    url = _section_url({'url': data['url'] if 'url' in data else row['url']}, kind)
+    if 'kind' in data or 'widget' in data or 'url' in data:
+        conn.execute('UPDATE sections SET kind=?, widget=?, url=? WHERE id=?',
+                     (kind, widget, url, sid))
+    if 'group_id' in data:
+        conn.execute('UPDATE sections SET group_id=? WHERE id=?',
+                     (_section_group(conn, data), sid))
     if data.get('title') is not None:
         conn.execute('UPDATE sections SET title=? WHERE id=?', (data['title'], sid))
     if data.get('description') is not None:

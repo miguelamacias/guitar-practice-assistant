@@ -2968,3 +2968,102 @@ body.manager-open { overflow: hidden; }
     outline: 2px solid var(--accent);
     outline-offset: 2px;
 }
+
+/* ===== Boards (B2 · docs/pending-BOARDS_PLAN.md) ===========================
+   The dashboard is one icon strip and one open board. The tokens are prefixed
+   --bd- on purpose: this pass only dresses the board, the rest of the app keeps
+   its own values until the style phase touches each zone. */
+:root {
+    --bd-surface: #151515;
+    --bd-line: rgba(255, 255, 255, 0.08);
+    --bd-muted: #8a8a8a;
+    --bd-r: 8px;
+    --bd-r-lg: 10px;
+    --bd-gap: 8px;
+    --bd-widget-max: 560px;
+}
+
+/* Wide screens reserved a 1200px left column for the old lanes: with one board
+   the column takes the width it has. */
+@media (min-width: 1840px) {
+    .grid-layout .layout-left { flex: 1 1 auto; width: auto; }
+}
+
+.bd-strip {
+    display: flex; align-items: center; gap: 6px; flex-wrap: nowrap;
+    overflow-x: auto; padding: 6px; margin-top: 16px;
+    border: 1px solid var(--bd-line); border-radius: var(--bd-r-lg);
+    background: var(--bd-surface);
+}
+.bd-strip[hidden] { display: none; }
+.bd-sep { flex: 0 0 auto; width: 1px; height: 22px; background: var(--bd-line); margin: 0 6px; }
+.bd-btn {
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px;
+    background: transparent; color: var(--bd-muted); border: 1px solid transparent;
+    border-radius: var(--bd-r); padding: 6px 10px; font: inherit; font-size: 0.82rem;
+    cursor: pointer; white-space: nowrap;
+}
+.bd-btn svg { width: 18px; height: 18px; }
+.bd-btn:hover { background: rgba(255, 255, 255, 0.05); color: var(--text-color); }
+.bd-btn[aria-pressed="true"] {
+    background: rgba(255, 255, 255, 0.06); color: #fff; border-color: var(--g, var(--accent));
+}
+.bd-btn[aria-pressed="true"] svg { color: var(--g, var(--accent)); }
+.bd-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bd-count {
+    font-size: 0.68rem; color: var(--bd-muted);
+    background: rgba(255, 255, 255, 0.07); border-radius: 999px; padding: 1px 6px;
+}
+
+.bd-area { margin-top: 12px; }
+#boardPanelHost:empty, #boardContent:empty { display: none; }
+/* The panels keep their markup (and their modules), not their own frame: inside
+   the board they are the board. */
+#boardPanelHost .section-card {
+    margin: 0; padding: 10px 14px 14px;
+    background: var(--bd-surface); border: 1px solid var(--bd-line);
+    border-radius: var(--bd-r-lg);
+}
+
+.bd-board {
+    background: var(--bd-surface); border: 1px solid var(--bd-line);
+    border-radius: var(--bd-r-lg); padding: 10px 14px 14px;
+}
+.bd-head { display: flex; align-items: baseline; gap: 10px; margin: 2px 0 10px; }
+.bd-head h2 { margin: 0; font-size: 1rem; color: var(--g, var(--accent)); }
+.bd-hint { color: var(--bd-muted); font-size: 0.74rem; }
+
+/* Subsection headers: one card for a list, a widget or a link (D19). */
+.bd-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: var(--bd-gap);
+}
+.bd-card {
+    display: flex; align-items: center; gap: 8px; text-align: left; min-width: 0;
+    background: rgba(255, 255, 255, 0.03); color: var(--text-color);
+    border: 1px solid transparent; border-radius: var(--bd-r);
+    padding: 9px 10px; font: inherit; font-size: 0.85rem; cursor: pointer;
+}
+.bd-card:hover { background: rgba(255, 255, 255, 0.06); }
+.bd-card[aria-expanded="true"] { background: rgba(255, 255, 255, 0.07); border-color: var(--s, var(--accent)); }
+.bd-card .bd-dot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; background: var(--s, var(--bd-muted)); }
+.bd-card-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-card-count { margin-left: auto; color: var(--bd-muted); font-size: 0.72rem; }
+.bd-card .bd-caret { color: var(--bd-muted); font-size: 0.78rem; }
+.bd-card svg { flex: 0 0 auto; width: 14px; height: 14px; color: var(--bd-muted); }
+
+.bd-body { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--bd-line); }
+.bd-body-who {
+    color: var(--bd-muted); font-size: 0.72rem; letter-spacing: 0.12em;
+    text-transform: uppercase; margin-bottom: 6px;
+}
+/* Widgets keep their natural width instead of stretching (D18). */
+.bd-tile { max-width: var(--bd-widget-max); }
+.bd-tile-notes { --bd-widget-max: 720px; }
+.bd-tile-delay { --bd-widget-max: 560px; }
+.bd-tile-song { --bd-widget-max: 520px; }
+.bd-tile-transposer { --bd-widget-max: 900px; }
+.bd-tile .notes-widget, .bd-tile .delay-widget,
+.bd-tile .song-widget, .bd-tile .transposer-widget { margin: 0; }
+.bd-empty { color: var(--bd-muted); font-size: 0.85rem; padding: 8px 2px; }
+

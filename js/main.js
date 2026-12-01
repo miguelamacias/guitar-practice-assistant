@@ -42,7 +42,9 @@
     }
 
     function wireMetronome() {
-        if (!$('metronomeBox')) return;
+        const box = $('metronomeBox');
+        if (!box || box.dataset.wired) return;
+        box.dataset.wired = '1';
         $('bpmSlider').addEventListener('input', function () { GPH.metronome.updateBpm(this.value); });
         $('metroPlayBtn').addEventListener('click', GPH.metronome.toggleMetronome);
         $('metronomeBox').addEventListener('keydown', GPH.metronome.handleMetroKeyboard);
@@ -69,7 +71,9 @@
     }
 
     function wireDrumMachine() {
-        if (!$('drumMachineBox')) return;
+        const box = $('drumMachineBox');
+        if (!box || box.dataset.wired) return;
+        box.dataset.wired = '1';
         $('drumBpmSlider').addEventListener('input', function () { GPH.drumMachine.updateDrumBpm(this.value); });
         $('drumPlayBtn').addEventListener('click', GPH.drumMachine.toggleDrumMachine);
         $('drumGridContainer').addEventListener('click', GPH.drumMachine.onGridClick);
@@ -92,6 +96,14 @@
         if (drumDisp) drumDisp.addEventListener('click', function () { $('drumMachineBox').focus(); GPH.drumMachine.tap(); });
         GPH.drumMachine.updateDrumBpm(GPH.drumMachine.getBpm());
     }
+
+    // The metronome and the drums can appear later (a board body is built when it
+    // is opened), so the wiring is public and runs after each render.
+    function wireWidgets() {
+        wireMetronome();
+        wireDrumMachine();
+    }
+    GPH.wireWidgets = wireWidgets;
 
     function wirePracticeAssistant() {
         $('startRoutineBtn').addEventListener('click', GPH.practiceAssistant.startRoutineSession);
@@ -117,20 +129,22 @@
         const sectionsReady = (GPH.api && GPH.api.getSections)
             ? GPH.api.getSections().catch(function () { return null; })
             : Promise.resolve(null);
+        const groupsReady = (GPH.api && GPH.api.getSectionGroups)
+            ? GPH.api.getSectionGroups().catch(function () { return null; })
+            : Promise.resolve(null);
         GPH.api.loadState().then(async function () {
             if (GPH.settings) GPH.settings.loadAccent();
             loadFretboardFixed();
             loadAssistantPref();
             loadSongbookPref();
             const secs = await sectionsReady;
+            const grps = await groupsReady;
             if (secs) {
-                const js = safeJson(secs || []);
+                const js = safeJson([secs || [], grps || []]);
                 if (js !== lastSectionsJson) {
                     lastSectionsJson = js;
-                    document.querySelectorAll('.dyn-section').forEach(function (e) { e.remove(); });
-                    GPH.sections.renderDynamicSections(secs || []);
-                    wireMetronome();
-                    wireDrumMachine();
+                    if (GPH.boards) GPH.boards.render(secs || [], grps || []);
+                    wireWidgets();
                 }
             }
             if (GPH.practiceAssistant && GPH.practiceAssistant.refresh) {
@@ -218,13 +232,18 @@
             { setting: 'fretboard_chord_diagrams_enabled', elId: 'sub-fretboard-chord-diagrams' }
         ];
         Promise.all(['fretboard_enabled', 'fretboard_strings', 'fretboard_frets', 'fretboard_color'].map(S.getOr)).then(function (res) {
-            if (!S.isOn(res[0])) { sec.style.display = 'none'; return; }
+            if (!S.isOn(res[0])) {
+                sec.style.display = 'none';
+                if (GPH.boards) GPH.boards.syncPanels();
+                return;
+            }
             const enabled = U.parseCsvInts(res[1], 1, 6, [1, 2, 3, 4, 5, 6]);
             const frets = Math.max(1, Math.min(24, parseInt(res[2], 10) || 12));
             const color = U.normalizeHex(res[3]) || S.DEFAULTS.fretboard_color;
             sec.style.setProperty('--sec-color', color);
             const cfg = enabled.join(',') + '|' + frets + '|' + color;
             sec.style.display = '';
+            if (GPH.boards) GPH.boards.syncPanels();
             if (fbMountedConfig !== cfg) {
                 fbMountedConfig = cfg;
                 if (GPH.sections && GPH.sections.mountFretboard) {
@@ -268,6 +287,7 @@
                 if (color) sec.style.setProperty('--sec-color', color);
                 sec.style.display = on ? '' : 'none';
                 if (on && GPH.songbook) GPH.songbook.init();
+                if (GPH.boards) GPH.boards.syncPanels();
             }).catch(function () {});
     }
 
@@ -285,13 +305,17 @@
         const sectionsReady = (GPH.api && GPH.api.getSections)
             ? GPH.api.getSections().catch(function () { return null; })
             : Promise.resolve(null);
+        const groupsReady = (GPH.api && GPH.api.getSectionGroups)
+            ? GPH.api.getSectionGroups().catch(function () { return null; })
+            : Promise.resolve(null);
         await stateReady;
         wireToggles();
         wireGlobalClicks();
         const secs = await sectionsReady;
+        const grps = await groupsReady;
         if (secs) {
-            lastSectionsJson = safeJson(secs || []);
-            if (secs.length) { GPH.sections.renderDynamicSections(secs); }
+            lastSectionsJson = safeJson([secs || [], grps || []]);
+            if (GPH.boards) GPH.boards.render(secs || [], grps || []);
         }
         if (GPH.sections) GPH.sections.applyCollapsedStates();
         loadFretboardFixed();

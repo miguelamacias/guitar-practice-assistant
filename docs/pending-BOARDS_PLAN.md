@@ -1,6 +1,7 @@
 # Tablero por grupos y paneles — Documento de diseño
 
-> **Estado:** diseño en curso. **Nada implementado.**
+> **Estado:** diseño cerrado. Implementación en curso: **B1 y B2 aplicados**
+> (esquema + API de grupos, tira de iconos y tablero, 2026-12-01). Lo demás, pendiente.
 > **Fecha del diseño:** 2026-12-01
 > **Ámbito:** sustituir el dashboard de secciones apiladas (3 columnas masonry) por
 > una **tira de iconos** y **un solo tablero abierto**, con grupos de subsecciones y
@@ -229,8 +230,8 @@ por dentro, Manager.
 | Fase | Contenido | Verificación |
 |---|---|---|
 | **B0 · Tokens** | variables nuevas + reglas de uso, aplicadas sólo al tablero nuevo | visual (usuario) |
-| **B1 · Esquema** | `section_groups` + `sections.group_id`, `sections.kind`, `sections.widget`, `sections.url` (nullable) + API de grupos (CRUD mínimo) | backup verificado + ensayo en copia + API |
-| **B2 · Tira y tablero** | tira de iconos (grupos + paneles + sueltas), un tablero abierto, rejilla de cabeceras + cuerpo, `Esc` | visual + estados |
+| **B1 · Esquema** | ✅ **aplicado 2026-12-01**: `section_groups` + `sections.group_id`, `sections.kind`, `sections.widget`, `sections.url` + `/api/section-groups` (CRUD y reorden) | backup verificado + ensayo en copia + API |
+| **B2 · Tira y tablero** | ✅ **aplicado 2026-12-01**: tira de iconos (paneles + sueltas), un tablero abierto, rejilla de cabeceras + cuerpo, `Esc` y memoria del último tablero | visual + estados |
 | **B3 · Asistente plegable** | tira ancha, memoria del estado, aplicación al comenzar rutina | visual + recarga |
 | **B4 · Panel Rhythm** | metrónomo + drums lado a lado con sus topes de ancho, listas debajo; los botones del ejercicio abren el panel con foco (D17) | audio real |
 | **B4b · Anchos de herramientas** | `--widget-max` por herramienta (notes 720 · delay 560 · BPM 520 · transposer ~900 · metrónomo 520) + **reflow** de *Delay* (rejilla de tarjetas) y *BPM & Key* (stat-cards) | visual |

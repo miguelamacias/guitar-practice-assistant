@@ -16,7 +16,7 @@
             }
         } catch (e) { /* private mode: the CSS default is the shipped one */ }
     </script>
-    <link rel="stylesheet" href="css/styles.css?v=191">
+    <link rel="stylesheet" href="css/styles.css?v=192">
 
     <!-- App modules (classic scripts, in dependency order) -->
     <!-- Debug dry-run + sandbox badge (?debug=1). Must load before the other modules
@@ -32,7 +32,7 @@
     <script defer src="js/metronome.js?v=7"></script>
     <script defer src="js/drumMachine.js?v=15"></script>
     <script defer src="js/practiceAssistant.js?v=111"></script>
-    <script defer src="js/api.js?v=1"></script>
+    <script defer src="js/api.js?v=2"></script>
     <script defer src="js/settings.js?v=7"></script>
     <script defer src="js/prefs.js?v=1"></script>
     <script defer src="js/chords.js?v=4"></script>
@@ -43,7 +43,8 @@
     <script defer src="js/fretboardBoard.js?v=3"></script>
     <script defer src="js/fretboard.js?v=18"></script>
     <script defer src="js/theory.js?v=27"></script>
-    <script defer src="js/sections.js?v=54"></script>
+    <script defer src="js/sections.js?v=55"></script>
+    <script defer src="js/boards.js?v=1"></script>
     <script defer src="js/sectionLayout.js?v=2"></script>
     <script defer src="js/chordLines.js?v=3"></script>
     <script defer src="js/songbook.js?v=41"></script>
@@ -203,6 +204,15 @@
             </div>
         </div>
 
+        <!-- The board: one icon strip and one open board (see
+             docs/pending-BOARDS_PLAN.md). The fixed panels below rest in
+             #boardHolders; js/boards.js moves one into the board when opened. -->
+        <nav class="bd-strip" id="boardStrip" aria-label="Sections"></nav>
+        <div class="bd-area" id="boardArea">
+            <div id="boardPanelHost"></div>
+            <div id="boardContent"></div>
+        </div>
+        <div id="boardHolders" hidden>
         <div class="section-card fretboard-section" id="fretboardSection" style="display:none; --sec-color:#607d8b;">
             <h2>Theory</h2>
             <div class="fretboard-body" id="fretboardBody">
@@ -298,15 +308,8 @@
             <div class="songbook-body" id="songbookBody"></div>
         </div>
 
-        <div class="section-lanes">
-            <div class="masonry-col" id="sectionsColA"></div>
-            <div class="masonry-col" id="sectionsColB"></div>
-        </div>
+        </div><!-- /#boardHolders -->
         </div><!-- /.layout-left -->
-
-        <div class="layout-right">
-            <div class="masonry-col" id="sectionsColC"></div>
-        </div><!-- /.layout-right -->
     </div>
 </div>
 

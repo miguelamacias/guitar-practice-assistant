@@ -189,34 +189,16 @@
         });
     }
 
-    // Three independent lanes: 1-2 are the left column (under Theory), 3 is the
-    // right rail. Each lane stacks on its own, so a tall section never holds up
-    // a short neighbour. The lane comes from the DB (sections.lane).
-    function renderDynamicSections(sections) {
-        const lanes = ['sectionsColA', 'sectionsColB', 'sectionsColC']
-            .map(function (id) { return document.getElementById(id); });
-        if (!lanes[0]) return;
-        lanes.forEach(function (col) { if (col) col.innerHTML = ''; });
-        const rendered = {};
-        const collapsedMap = loadCollapsed();
-        sections.forEach(function (sec) {
-            if (sec.hidden) return;
-            const card = document.createElement('div');
-            card.className = 'section-card dyn-section';
-            card.dataset.secId = String(sec.id);
-            card.style.setProperty('--sec-color', sec.color || '#ff9800');
-            const h2 = document.createElement('h2'); h2.className = 'section-heading'; h2.textContent = sec.title; card.appendChild(h2);
-            const ul = document.createElement('ul'); ul.className = 'link-list';
-            if (collapsedMap[sec.id]) { h2.classList.add('collapsed'); ul.classList.add('collapsed'); }
-            (sec.items || []).forEach(function (it) {
-                if (it.hidden) return;
-                ul.appendChild(renderItemLi(it, rendered));
-            });
-            card.appendChild(ul);
-            const idx = (sec.lane >= 1 && sec.lane <= 3) ? sec.lane - 1 : 0;
-            const target = lanes[idx] || lanes[0];
-            target.appendChild(card);
+    // The items of one section as the board body shows them: same rows, links,
+    // widgets, folders and dividers as ever, just not wrapped in a card.
+    function renderSectionList(sec, rendered) {
+        const ul = document.createElement('ul');
+        ul.className = 'link-list';
+        (sec.items || []).forEach(function (it) {
+            if (it.hidden) return;
+            ul.appendChild(renderItemLi(it, rendered || {}));
         });
+        return ul;
     }
 
     // The trainer lives in js/fretboard.js; the delegate is kept in the public API.
@@ -225,7 +207,7 @@
     }
 
     GPH.sections = {
-        renderDynamicSections: renderDynamicSections,
+        renderSectionList: renderSectionList,
         saveCollapsed: saveCollapsed,
         saveSubfolder: saveSubfolder,
         mountFretboard: mountFretboard,
