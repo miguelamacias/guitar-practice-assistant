@@ -1,9 +1,9 @@
 # Tablero por grupos y paneles — Documento de diseño
 
 > **Estado:** diseño cerrado e **implementado (B1-B7, 2026-12-01)**, más
-> **B8 (paneles como secciones)** y **B0 segunda pasada de cabecera/track rows**.
-> Pendiente: la segunda pasada de tokens por zonas (asistente/ejercicio, Rhythm,
-> Songbook, modales y estadísticas) y probar en la app e iterar la UI.
+> **B8 (paneles como secciones)** y **B0 completo** (dos pasadas de tokens, todas
+> las zonas). Pendiente: la escala tipográfica, los tokens del Manager y probar en
+> la app e iterar la UI.
 
 ---
 
@@ -185,14 +185,30 @@ existe (fase D10):
 
 | Token | Valor | Sustituye a |
 |---|---|---|
-| `--bg` | `#0d0d0d` | varios negros mezclados |
-| `--surface` | `#151515` | `rgba(255,255,255,.03/.05)` y `rgba(0,0,0,.3)` |
-| `--line` | `rgba(255,255,255,.08)` | `#444`, `rgba(255,255,255,.15)` |
-| `--muted` | `#8a8a8a` | `#bbb`, `#ccc`, `#aaa` mezclados |
+| `--bg-color` | `#0d0d0d` | varios negros mezclados |
+| `--surface` | `#151515` | el bloque (tarjeta de sección, panel) |
+| `--surface-field` | `#1c1c1c` | campos y controles: inputs, selects, chips, cabeceras de modal |
+| `--surface-sunk` | `#101010` | pozos: textareas, carátulas, marcos de imagen, la tarjeta del ejercicio |
+| `--line` | `rgba(255,255,255,.08)` | la hairline por defecto |
+| `--line-soft` / `--line-strong` | `.06` / `.15` | la más tenue (separadores internos) y la de controles |
+| `--wash` | `rgba(255,255,255,.03)` | bandas de cebra y rellenos mudos |
+| `--text-strong` | `#ffffff` | el valor que manda (nombre activo, cifra) |
+| `--text-color` | `#e0e0e0` | el cuerpo |
+| `--text-soft` | `#bdbdbd` | el cuerpo secundario (descripciones de fila) |
+| `--muted` / `--muted-dim` | `#8a8a8a` / `#6f6f6f` | etiquetas y pistas (dos escalones mudos) |
 | `--accent` | el de la app (`#ff8040`) | igual, pero **usado menos** |
-| radios | 6 filas · 8 tarjetas · 10 tableros | 5/6/10/12/999 |
+| radios | `--r-row: 6px` · `--r-card: 8px` · `--r-board: 10px` | 2/3/4/5/6/10/12/999 (los 2–3 px quedan para puntos y barras) |
 | espaciado | 4 / 8 / 12 / 16 / 24 | 10/12/14/15/16 |
-| tipografía | 0.75 mudo · 0.85 cuerpo · 1 título | tamaños y pesos sueltos |
+| tipografía | 0.75 mudo · 0.85 cuerpo · 1 título | tamaños y pesos sueltos (**pendiente**: 46 tamaños distintos) |
+
+**Segunda pasada (2026-12-01, completa):** todas las zonas usan estos tokens. En
+`css/styles.css` los literales neutros pasan de **446 hex (107 distintos)** y **216
+`rgba()` (74 distintos)** a **74 hex y 97 `rgba()`**, y lo que queda son colores
+semánticos o de paleta: acentos y colores de sección (`#4fc3f7`, `#ba68c8`…),
+avisos (`#ff8888`), la matriz de acordes, la tinta `#101010` sobre chips claros y
+las sombras de las capas flotantes. Fuera del alcance de B0 a propósito: la escala
+tipográfica y el Manager (compartirá tokens más adelante). De paso se corrigieron
+9 `var(--text)` que nunca se definieron.
 
 Reglas de uso (las que de verdad hacen el efecto):
 1. **Un marco por bloque.** Dentro de un tablero no se pinta otra tarjeta: aire y
@@ -203,6 +219,17 @@ Reglas de uso (las que de verdad hacen el efecto):
 4. **Etiquetas mudas** en versalitas 0.72rem con `letter-spacing`; nunca repetir el
    contexto (`Theory - X` dentro de Theory).
 5. **Nada de `translateX` en hover** en filas planas (se lee como temblor).
+6. **Los badges de hover cabalgan el texto, no cuelgan de él**: caja de `1em` y
+   `vertical-align: -0.2em` en las filas de tablero **y** de `.panel-extras` (el
+   mismo badge). Deja su centro 4,8 px sobre la línea base: medio camino entre el
+   `-0.1em` de antes (6,4 px) y `middle` (3,4 px, que se leía bajo). Cada 0,05em
+   mueve el badge ~0,8 px.
+7. **Cero emoji del sistema**: todo icono es SVG del set compartido (`js/icons.js`,
+   `GPH.icons.get('trash')`…), también en el Manager (`.btn.small.icon-btn` para un
+   botón que solo lleva icono: el `title` da el nombre accesible). Lo que queda en
+   texto es tipografía a propósito: las flechas de los menús (`→`, `↑`/`↓`), el
+   rating de estrellas del `<option>` (no admite SVG) y los caret `▼`/`▾` de las
+   cabeceras plegables.
 
 
 ## 8. Qué pasa con lo de hoy
@@ -224,7 +251,7 @@ por dentro, Manager.
 
 | Fase | Contenido | Verificación |
 |---|---|---|
-| **B0 · Tokens** | ✅ **aplicado 2026-12-01** (primera pasada): tokens en `:root` (`--surface`, `--line`, `--muted`, radios, paleta unificada), filas planas sin `translateX`, etiquetas en versalitas mudas, tarjetas sin sombra y widgets sin placa propia. Pendiente por zonas: asistente/ejercicio, Rhythm, Songbook, modales y estadísticas | visual (usuario) |
+| **B0 · Tokens** | ✅ **aplicado 2026-12-01**, **dos pasadas**. Primera: tokens en `:root`, filas planas sin `translateX`, etiquetas en versalitas mudas, tarjetas sin sombra y widgets sin placa propia. Segunda (completa, todas las zonas: asistente/ejercicio, Rhythm, Songbook, modales y estadísticas): cuatro superficies (`--surface`, `--surface-field`, `--surface-sunk`), tres hairlines (`--line`, `--line-soft`, `--line-strong`), `--wash`, cinco pasos de texto (`--text-strong`, `--text-color`, `--text-soft`, `--muted`, `--muted-dim`) y los tres radios. Literales neutros 446+216 → 74+97; quedan solo colores semánticos/de paleta y sombras. Cifras tabulares añadidas a `.welcome-stat-time`, `.exercise-start-time`, `.ex-duration` y `.ex-index`; corregidos 9 `var(--text)` inexistentes. Verificado: CSSOM 1037/1037 reglas, tokens resueltos y geometría del asistente intacta (423 / 77). Pendiente a propósito: escala tipográfica (46 tamaños) y tokens del Manager | visual (usuario) + smoke CDP |
 | **B1 · Esquema** | ✅ **aplicado 2026-12-01**: `section_groups` + `sections.group_id`, `sections.kind`, `sections.widget`, `sections.url` + `/api/section-groups` (CRUD y reorden) | backup verificado + ensayo en copia + API |
 | **B2 · Tira y tablero** | ✅ **aplicado 2026-12-01**: tira de iconos (paneles + sueltas), un tablero abierto, rejilla de cabeceras + cuerpo, `Esc` y memoria del último tablero | visual + estados |
 | **B3 · Asistente plegable** | ✅ **aplicado 2026-12-01**: tira ancha (título + área·ejercicio + timer + barra + botones), memoria del estado, aplicada al empezar rutina; el caret sólo aparece practicando | visual + recarga |
@@ -232,15 +259,19 @@ por dentro, Manager.
 | **B4b · Anchos de herramientas** | ✅ **aplicado 2026-12-01**: topes `--widget-max` por herramienta (notes 720 · delay 560 · BPM 520 · transposer ~900), **reflow** de *Delay* (tarjetas `división → straight/dotted/triplet`, fuera la tabla de 4 columnas) y de *BPM & Key* (stat-cards en rejilla); los acentos de los widgets toman el color del tablero | visual |
 | **B5 · Manager** | ✅ **aplicado 2026-12-01**: bloque **Groups** (nombre, color, orden con ↑/↓, borrar) y campo **Group** por sección en el editor; guarda `group_id`. API probada de punta a punta (crear · renombrar · reordenar · borrar) | API + UI |
 | **B6 · Migración de contenido** | ✅ **aplicado 2026-12-01** (backup `pre-boards-b6-20261201-160941.bak`, ensayo + comparación fila a fila): grupo **Backing Tracks** (`#4fc3f7`) con sus 4 secciones; grupo **Tools** (`#cddc39`) con las 7 filas convertidas en 7 secciones (2 `link` + 5 `widget`: notes, delay, song, transposer, guitars) y la sección Tools borrada con sus filas. `sections` 6→12, `section_items` 51→44, `integrity_check ok` | backup + comprobación fila a fila |
-| **B7 · Limpieza** | ✅ **aplicado 2026-12-01**: fuera `js/sectionLayout.js`, lanes/masonry/`is-dragging-section`/`layout-toast`/`dyn-section` en CSS, el badge L1/R y el select *Column* del Manager, `balanceLanes` y *Reset layout*; `api_sections` ordena por `position, id` y `reorder_sections` ya solo acepta la lista plana. Pendiente propuesto: borrar las columnas muertas `lane` y `full_width` | grep + endpoints en BD temporal |
+| **B7 · Limpieza** | ✅ **aplicado 2026-12-01**: fuera `js/sectionLayout.js`, lanes/masonry/`is-dragging-section`/`layout-toast`/`dyn-section` en CSS, el badge L1/R y el select *Column* del Manager, `balanceLanes` y *Reset layout*; `api_sections` ordena por `position, id` y `reorder_sections` ya solo acepta la lista plana. Las columnas muertas `lane` y `full_width` **ya no están en la BD real** (comprobado con `PRAGMA table_info`) | grep + endpoints en BD temporal |
 
 | **B8 · Paneles como secciones** | ✅ **aplicado 2026-12-01**: `sections.key`
   convierte Theory, Songbook, Rhythm y **Tools** en paneles editables desde el
   Manager (filas debajo, ojo, color en la cabecera, fijas arriba). Tools dejó de
   ser un grupo: sus 5 widgets son **items** (kind widget) y sus 2 enlaces, filas.
-  Columnas muertas `kind` y `widget` borradas (backup verificado). Con el panel,
+  Las columnas `kind` y `widget` de `sections` se dieron por borradas entonces,
+  pero seguían declaradas en el esquema (`CREATE TABLE` + `add_cols`), así que
+  **volvían a crearse en cada arranque**: limpiadas de verdad el 2026-12-01
+  (backup `pre-drop-sections-kind-widget`, ensayo en copia, `_migrate_drop_section_columns`
+  y constante `SECTION_KINDS` muerta fuera). Con el panel,
   *Notes* y *Delay* ocupan todo el ancho y Delay vuelve a una **matriz de 4 columnas**
-  (una fila por división, cifras alineadas) | arnés CDP |
+  (una fila por división, cifras alineadas) | arnés CDP + backup y ensayo |
 
 ## 10. Verificación
 

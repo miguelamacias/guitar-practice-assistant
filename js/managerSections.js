@@ -497,10 +497,19 @@
         });
     }
 
-    function mkBtn(txt, title, cls, fn) {
+    // `icon` is optional: the shared SVG set draws the face, and an icon-only
+    // button takes the accessible name from the title (no OS emoji). `icon-btn`
+    // is the manager's own style for a button with no label.
+    function mkBtn(txt, title, cls, fn, icon) {
         const b = document.createElement('button');
-        b.className = 'btn small' + (cls ? ' ' + cls : '');
-        b.textContent = txt; b.title = title; b.addEventListener('click', fn);
+        b.className = 'btn small' + (cls ? ' ' + cls : '') + (icon && !txt ? ' icon-btn' : '');
+        if (icon && GPH.icons && GPH.icons.get) {
+            b.innerHTML = GPH.icons.get(icon) + (txt ? '<span>' + txt + '</span>' : '');
+            if (!txt) b.setAttribute('aria-label', title);
+        } else {
+            b.textContent = txt;
+        }
+        b.title = title; b.addEventListener('click', fn);
         return b;
     }
 
@@ -575,7 +584,7 @@
 
         const actions = document.createElement('div'); actions.className = 'item-actions';
         if (it.kind === 'folder') {
-            actions.appendChild(mkBtn('🔄', 'Rescan folder', null, function () { refreshFolder(it.id); }));
+            actions.appendChild(mkBtn('', 'Rescan folder', null, function () { refreshFolder(it.id); }, 'reset'));
         }
         const up = mkBtn('↑', 'Move up', null, function () { moveItem(idx, -1); }); up.disabled = idx === 0;
         const down = mkBtn('↓', 'Move down', null, function () { moveItem(idx, 1); }); down.disabled = idx === total - 1;
@@ -602,7 +611,7 @@
         actions.appendChild(hide);
         actions.appendChild(move);
         actions.appendChild(up); actions.appendChild(down);
-        actions.appendChild(mkBtn('🗑', 'Delete', 'danger', function () { delItem(it.id); }));
+        actions.appendChild(mkBtn('', 'Delete', 'danger', function () { delItem(it.id); }, 'trash'));
 
         const foot = document.createElement('div'); foot.className = 'item-foot';
         if (isDivider) {
@@ -728,7 +737,7 @@
             newFields.tag = input(tagSlot, 'Tag (optional)');
             newFields.label = input(labelSlot, 'Label (optional)');
         } else if (kind === 'folder' || kind === 'song' || kind === 'file') {
-            main.appendChild(mkBtn(kind === 'folder' ? '📁 Select folder' : '📄 Select file', 'Native dialog', 'primary', function () { choosePath(kind); }));
+            main.appendChild(mkBtn(kind === 'folder' ? 'Select folder' : 'Select file', 'Native dialog', 'primary', function () { choosePath(kind); }, kind === 'folder' ? 'folder' : 'file'));
             newFields.pathInfo = document.createElement('span'); newFields.pathInfo.className = 'mini';
             newFields.pathInfo.textContent = 'none selected';
             main.appendChild(newFields.pathInfo);

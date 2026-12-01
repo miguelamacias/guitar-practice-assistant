@@ -28,6 +28,8 @@
         external: '<path d="M13.4 4.6h6v6"/><path d="M19.4 4.6l-8.6 8.6"/><path d="M18.4 14.2V18a1.6 1.6 0 0 1-1.6 1.6H5.8A1.6 1.6 0 0 1 4.2 18V7.2a1.6 1.6 0 0 1 1.6-1.6H9.4"/>',
         video: '<rect x="3" y="6.2" width="18" height="11.6" rx="3.2"/><path d="M10.4 9.6l4.8 2.4-4.8 2.4z" fill="currentColor" stroke="none"/>',
         file: '<path d="M6.6 3.6h6.6l4.2 4.2v12.6H6.6z"/><path d="M13.2 3.6v4.2h4.2"/>',
+        folder: '<path d="M3.6 6.6h5.6l2.1 2.4h9.1v10.4H3.6z"/><path d="M3.6 9h16.8"/>',
+        close: '<path d="M6.8 6.8l10.4 10.4"/><path d="M17.2 6.8L6.8 17.2"/>',
         globe: '<circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4"/><path d="M12 3.8c3 2.6 3 13.8 0 16.4"/><path d="M12 3.8c-3 2.6-3 13.8 0 16.4"/>',
         music: '<circle cx="8.2" cy="17" r="2.5"/><circle cx="17.2" cy="14.8" r="2.5"/><path d="M10.7 17V7.4l9-1.9v9.3"/>',
         grip: '<circle cx="9" cy="6.4" r="1.35" fill="currentColor" stroke="none"/><circle cx="15" cy="6.4" r="1.35" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.35" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.35" fill="currentColor" stroke="none"/><circle cx="9" cy="17.6" r="1.35" fill="currentColor" stroke="none"/><circle cx="15" cy="17.6" r="1.35" fill="currentColor" stroke="none"/>',

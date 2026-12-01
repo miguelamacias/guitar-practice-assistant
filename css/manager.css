@@ -61,6 +61,10 @@ body {
     padding: 4px 7px;
 }
 .btn.small.icon-btn .ico { width: 15px; height: 15px; }
+/* Icon + label in one button: the shared SVG set draws the face now, so there are
+   no OS emoji left in the Manager. */
+.btn .ico { width: 15px; height: 15px; }
+.btn .ico + span { margin-left: 6px; }
 .btn:disabled { opacity: 0.4; cursor: default; }
 .btn.block { width: 100%; margin-top: 12px; }
 /* Create buttons moved to the top of their panel: they need air below them,

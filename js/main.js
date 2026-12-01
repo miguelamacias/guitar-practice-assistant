@@ -29,7 +29,7 @@
                 const videoId = GPH.players.getYouTubeId(link.href);
                 if (videoId) {
                     event.preventDefault();
-                    const titleText = link.textContent.replace('🎬', '').trim();
+                    const titleText = link.textContent.trim();
                     GPH.players.openYouTube(videoId, titleText, link.href);
                 }
             }

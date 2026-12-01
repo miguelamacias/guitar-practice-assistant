@@ -325,10 +325,17 @@
         });
     }
 
-    function mk(txt, title, fn) {
+    // `icon` is optional: the face comes from the shared SVG set, and an icon-only
+    // button takes its accessible name from the title (no OS emoji).
+    function mk(txt, title, fn, icon) {
         const b = document.createElement('button');
-        b.className = 'btn small';
-        b.textContent = txt;
+        b.className = 'btn small' + (icon && !txt ? ' icon-btn' : '');
+        if (icon && GPH.icons && GPH.icons.get) {
+            b.innerHTML = GPH.icons.get(icon) + (txt ? '<span>' + txt + '</span>' : '');
+            if (!txt) b.setAttribute('aria-label', title);
+        } else {
+            b.textContent = txt;
+        }
         b.title = title;
         b.addEventListener('click', fn);
         return b;
@@ -1121,7 +1128,7 @@
         upBtn.disabled = idx === 0;
         const downBtn = mk('↓', 'Move down', function () { moveExercise(idx, 1); });
         downBtn.disabled = idx === total - 1;
-        const delBtn = mk('🗑', 'Delete', function () { deleteExercise(ex.id); });
+        const delBtn = mk('', 'Delete', function () { deleteExercise(ex.id); }, 'trash');
         delBtn.classList.add('danger');
 
         actions.appendChild(upBtn);

@@ -132,8 +132,6 @@ CREATE TABLE IF NOT EXISTS sections (
     position INTEGER DEFAULT 0,
     hidden INTEGER NOT NULL DEFAULT 0,
     group_id INTEGER REFERENCES section_groups(id) ON DELETE SET NULL,
-    kind TEXT NOT NULL DEFAULT 'list',
-    widget TEXT NOT NULL DEFAULT '',
     url TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS section_items (
@@ -813,6 +811,26 @@ def _migrate_songbook_drop_columns(conn):
     return dropped
 
 
+def _migrate_drop_section_columns(conn):
+    """Drops `sections.kind` and `sections.widget`, which nothing uses.
+
+    They were left over from the days when a subsection could be a widget; the
+    panel work moved that to `section_items.kind`, and both columns had stayed
+    behind with a constant value (`list`, `''`). No index, trigger or view reads
+    them, so SQLite's DROP COLUMN is enough. Idempotent: each drop is skipped once
+    its column is gone.
+    """
+    dropped = []
+    for column in ('kind', 'widget'):
+        cols = [r[1] for r in conn.execute('PRAGMA table_info(sections)').fetchall()]
+        if cols and column in cols:
+            conn.execute('ALTER TABLE sections DROP COLUMN ' + column)
+            dropped.append('sections.' + column)
+    if dropped:
+        conn.commit()
+    return dropped
+
+
 def _migrate(conn):
     """Anade columnas nuevas a tablas existentes (bases de datos antiguas)."""
     # Session log: wall clock and per-exercise clock (added after 3-b).
@@ -829,9 +847,12 @@ def _migrate(conn):
 
     add_cols('sections', [('hidden', 'INTEGER NOT NULL DEFAULT 0'),
                           ('group_id', 'INTEGER'),
-                          ('kind', "TEXT NOT NULL DEFAULT 'list'"),
-                          ('widget', "TEXT NOT NULL DEFAULT ''"),
                           ('url', "TEXT NOT NULL DEFAULT ''")])
+    # `kind` and `widget` are gone from `sections` for good: nothing read or wrote
+    # them since the panel work, and the `add_cols` above used to bring them back
+    # on every start (a zombie pair). The drop runs after it, so a database that
+    # still carries them ends up clean.
+    _migrate_drop_section_columns(conn)
     add_cols('section_items', [('hidden', 'INTEGER NOT NULL DEFAULT 0')])
     add_cols('routine_session_items', [('elapsed_seconds', 'INTEGER NOT NULL DEFAULT 0'),
                                        ('started_at', 'TEXT')])
@@ -1392,9 +1413,6 @@ WIDGETS = [
     {'key': 'song', 'name': 'Song Info (BPM/Key)'},
     {'key': 'guitars', 'name': 'Guitar Maintenance'},
 ]
-# A subsection is a list of items, a widget mounted in place, or a single link
-# that opens a destination (see docs/pending-BOARDS_PLAN.md, D19).
-SECTION_KINDS = ('list', 'widget', 'link')
 AUDIO_EXTS = ('.mp3', '.m4a', '.wav', '.ogg', '.flac')
 COLORS = ['#ff9800', '#2196f3', '#4caf50', '#f44336', '#e91e63',
           '#9c27b0', '#009688', '#3f51b5', '#ffc107', '#00bcd4']
