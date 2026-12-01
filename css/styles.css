@@ -538,12 +538,12 @@
     --ex-col-gap: 20px;
 }
 .assistant-content { padding-top: 4px; }
-/* The welcome screen and the practice view are swapped in the same place, so
-   the section must not change size when one replaces the other (it used to
-   jump ~190px). The floor is the practice view's own height, bounded by the
-   sidebar (max-height 340px) plus the card paddings; the welcome screen
-   centres its content inside the same box. border-box so the two cards agree
-   on what "380" means (they have different paddings). */
+/* The card is a fixed frame: the welcome screen and the practice view are swapped in
+   the same place, so the section must not change size when one replaces the other
+   (it used to jump ~190px). border-box so the two cards agree on what "380" means
+   (they have different paddings). Inside it, the exercise body fills the frame (see
+   .exercise-body) so a short routine leaves the left list short — as it should be —
+   without pulling the right column's buttons up. */
 .assistant-content > .card-panel { min-height: var(--assistant-h); box-sizing: border-box; }
 
 .card-panel {
@@ -852,10 +852,18 @@
     grid-template-columns: var(--ex-sidebar-w) 1fr;
     gap: var(--ex-col-gap);
     align-items: stretch;      /* both columns start at the same top edge */
+    /* The body takes the rest of the card's fixed frame: the right column then has
+       the same height with a long routine and with a short one, so its buttons stay
+       at the bottom instead of riding up when the list is short. */
+    flex: 1 1 auto;
+    min-height: 0;
     text-align: left;
 }
 
 .exercise-sidebar {
+    /* The list keeps its own height (it is a short panel when the routine is short);
+       only the right column fills the frame. */
+    align-self: start;
     background: var(--surface-sunk);
     border: 1px solid var(--line-soft);
     border-radius: var(--r-row);
@@ -955,16 +963,18 @@
 }
 .ex-res-icon { flex-shrink: 0; display: inline-flex; align-items: center; color: var(--accent); opacity: 0.9; cursor: help; }
 .ex-res-icon svg { width: 13px; height: 13px; }
-/* Fixed slot: the area is always reserved (16 px) even when the exercise has no
-   resource, so switching exercises never makes the rest of the panel jump. */
+/* Fixed slot: the area is always reserved even when the exercise has no resource,
+   so switching exercises never makes the rest of the panel jump. min-height, not a
+   fixed 16px: the type scale made this line 0.85rem and the descenders (g, p, y)
+   were being clipped by the box. */
 .ex-resource-tag {
     display: block;
     text-align: center;
     font-size: var(--fs-body);
     color: var(--muted);
     margin: 12px 0 0;
-    height: 16px;
-    line-height: 16px;
+    min-height: 18px;
+    line-height: 1.35;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -3170,10 +3180,8 @@ body.manager-open { overflow: hidden; }
 .practice-assistant-section.is-folded .exercise-head,
 .practice-assistant-section.is-folded #freeNoteWrap { display: none; }
 .practice-assistant-section.is-folded .exercise-body { grid-template-columns: 1fr; gap: 0; }
-/* Folded, the strip is exactly as tall as its single row. The 380px floor exists
-   to keep the welcome screen and the practice view the same size; kept while
-   folded it held an empty box under the row (measured: 41px of content in a
-   380px card, so the section was 423px tall instead of 81). */
+/* Folded, the strip is exactly as tall as its single row: the 380px frame is for the
+   full card, and kept while folded it would hold an empty box under the row. */
 .practice-assistant-section.is-folded .assistant-content > .card-panel { min-height: 0; }
 /* With the title hidden there is nothing above the card, so those 4px would be
    dead space over the strip. They also pushed the section's midpoint 2px above
