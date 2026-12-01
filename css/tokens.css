@@ -1,5 +1,5 @@
 /* ===================================================================
-   Tokens: the single style contract of docs/pending-BOARDS_PLAN.md §7.
+   Tokens: the single style contract of docs/implemented-BOARDS_PLAN.md §7.
    Both pages load this BEFORE their own stylesheet (index.html ->
    styles.css, manager.html -> manager.css), so the app and the Manager
    paint with the same values and there is only one place to change them.

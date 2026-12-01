@@ -1,9 +1,10 @@
 # Tablero por grupos y paneles — Documento de diseño
 
-> **Estado:** diseño cerrado e **implementado (B1-B7, 2026-12-01)**, más
-> **B8 (paneles como secciones)** y **B0 completo** (dos pasadas de tokens, todas
-> las zonas). Pendiente: la escala tipográfica, los tokens del Manager y probar en
-> la app e iterar la UI.
+> **Estado: cerrado e integrado en `main` (v1.7.0, 2026-12-01).** Todos los bloques
+> están aplicados (B0-B8): tableros por grupos y paneles, el asistente plegable, el
+> contrato de estilo completo —colores, radios y tipografía en `css/tokens.css`,
+> compartido por la app y el Manager— y la propia integración del Manager, además
+> de la iteración de UI y las pruebas manuales (`docs/BOARDS_MANUAL_TESTS.md`).
 
 ---
 

@@ -67,7 +67,7 @@
             display: block;
         }
 
-        /* The board wrapper (docs/pending-BOARDS_PLAN.md): one column, whatever
+        /* The board wrapper (docs/implemented-BOARDS_PLAN.md): one column, whatever
            the width. The old three-lane dashboard is gone. */
         .layout-left { min-width: 0; }
 
@@ -2989,7 +2989,7 @@ body.manager-open { overflow: hidden; }
     outline-offset: 2px;
 }
 
-/* ===== Boards (B2 · docs/pending-BOARDS_PLAN.md) ===========================
+/* ===== Boards (B2 · docs/implemented-BOARDS_PLAN.md) ===========================
    The dashboard is one icon strip and one open board. The tokens are prefixed
    --bd- on purpose: this pass only dresses the board, the rest of the app keeps
    its own values until the style phase touches each zone. */

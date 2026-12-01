@@ -1,4 +1,4 @@
-// The dashboard as boards (docs/pending-BOARDS_PLAN.md, phase B2): one icon strip
+// The dashboard as boards (docs/implemented-BOARDS_PLAN.md, phase B2): one icon strip
 // and one open board. Groups show their subsections as a header grid with the open
 // one's body at full width; an ungrouped section gets its own icon; the fixed
 // panels (Theory, Songbook) keep their own markup, which the board moves in and out
