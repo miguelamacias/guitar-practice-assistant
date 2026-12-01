@@ -174,19 +174,19 @@
             background-color: var(--surface);
         }
 
+        /* The tag keeps the case it was typed in: "Am" is a minor chord, not "AM".
+           Without the caps it needs a touch more size to sit with the row text. */
         .link-item a span.tag, .audio-trigger span.tag {
             font-weight: 600;
-            font-size: 0.72rem;
+            font-size: 0.8rem;
             letter-spacing: 0.09em;
-            text-transform: uppercase;
             color: var(--muted);
         }
 
         .subfolder-toggle span.tag {
             font-weight: 600;
-            font-size: 0.72rem;
+            font-size: 0.8rem;
             letter-spacing: 0.09em;
-            text-transform: uppercase;
             color: var(--muted);
         }
 
@@ -2002,26 +2002,43 @@ body.manager-open { overflow: hidden; }
 .delay-controls { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .delay-controls label { font-size: 0.85rem; color: #aaa; }
 .delay-bpm { width: 90px; background: #1b1b1b; color: #eee; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; padding: 6px 8px; font-size: 0.95rem; }
-/* Delay calculator: one card per division, with the three delays as a readout
-   (B4b: the old four-column table broke as soon as it got width). */
-.delay-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
-.delay-card {
-    background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06);
-    border-radius: 6px; padding: 8px 10px;
+/* Delay calculator: a four-column matrix, one row per division. Every delay keeps
+   its own column (aligned, tabular numbers), so the whole width is used and nothing
+   wraps: the old grid of six cards left half the panel empty and squeezed the values. */
+.delay-table { display: flex; flex-direction: column; }
+.delay-head,
+.delay-row {
+    display: grid;
+    grid-template-columns: minmax(90px, 0.9fr) repeat(3, minmax(110px, 1fr));
+    align-items: center;
+    gap: 10px;
 }
-.delay-card-head {
-    display: flex; align-items: center; gap: 6px;
-    font-size: 0.82rem; font-weight: 700; color: var(--sec-color, #ccc);
+.delay-head {
+    font-size: 0.66rem;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 0 10px 6px;
 }
-.delay-values { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 6px; }
-.delay-value {
-    display: flex; flex-direction: column; gap: 1px;
-    font-size: 0.8rem; color: #eee; font-variant-numeric: tabular-nums;
+.delay-head span:not(:first-child) { text-align: right; }
+.delay-row { padding: 7px 10px; border-radius: 6px; }
+.delay-row.is-alt { background: rgba(255, 255, 255, 0.03); }
+.delay-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--sec-color, #ccc);
 }
-.delay-value-label {
-    color: #8a8a8a; font-size: 0.64rem; letter-spacing: 0.06em; text-transform: uppercase;
+.delay-note .note-icon { flex: 0 0 auto; }
+.delay-cell {
+    text-align: right;
+    font-size: 0.92rem;
+    color: #eee;
+    font-variant-numeric: tabular-nums;
 }
-.delay-note .note-icon { vertical-align: middle; }
+.delay-cell span { margin-left: 3px; font-size: 0.7rem; color: var(--muted); }
 
 
 
@@ -3053,8 +3070,10 @@ body.manager-open { overflow: hidden; }
 .bd-card[hidden] { display: none; }
 /* The tool dots take the panel's colour, like a group's subsections do. */
 .bd-tools .bd-card { --s: var(--sec-color, var(--bd-muted)); }
-.bd-tile-notes { --bd-widget-max: 720px; }
-.bd-tile-delay { --bd-widget-max: 560px; }
+/* Notes takes the whole width of the panel: its textarea is width:100%, so lifting
+   the tile cap is all it needs (the other tools keep their own measure). */
+.bd-tile-notes { --bd-widget-max: 100%; }
+.bd-tile-delay { --bd-widget-max: 100%; }
 .bd-tile-song { --bd-widget-max: 520px; }
 .bd-tile-transposer { --bd-widget-max: 900px; }
 .bd-tile .notes-widget, .bd-tile .delay-widget,

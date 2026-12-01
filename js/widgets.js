@@ -62,7 +62,12 @@
                 <label>BPM</label>
                 <input type="number" class="delay-bpm" min="20" max="300" step="1" value="120">
             </div>
-            <div class="delay-grid delay-rows"></div>
+            <div class="delay-table">
+                <div class="delay-head">
+                    <span>Division</span><span>Straight</span><span>Dotted</span><span>Triplet</span>
+                </div>
+                <div class="delay-rows"></div>
+            </div>
         </div>`;
 
     const NOTES_SETTINGS_KEY = 'quick_notes';
@@ -149,34 +154,27 @@
             if (bpm > 300) bpm = 300;
             const quarter = 60000 / bpm;
             tbody.innerHTML = '';
-            // One card per division: the three delays as a small readout, which
-            // holds up at any width (the old four-column table did not).
-            notes.forEach(function (n) {
+            // One row per division on a four-column grid: each delay keeps its column,
+            // so the numbers line up and nothing wraps at any width.
+            notes.forEach(function (n, idx) {
                 const base = quarter * n.units;
-                const card = document.createElement('div');
-                card.className = 'delay-card';
-                const head = document.createElement('div');
-                head.className = 'delay-card-head delay-note';
-                head.appendChild(noteIcon(n.filled, n.flags, n.stem));
-                head.appendChild(document.createTextNode(' ' + n.label));
-                card.appendChild(head);
-                const values = document.createElement('div');
-                values.className = 'delay-values';
-                [['Straight', base], ['Dotted', base * 1.5], ['Triplet', base * 2 / 3]]
-                    .forEach(function (pair) {
-                        const cell = document.createElement('div');
-                        cell.className = 'delay-value';
-                        const label = document.createElement('span');
-                        label.className = 'delay-value-label';
-                        label.textContent = pair[0];
-                        const value = document.createElement('span');
-                        value.textContent = Math.round(pair[1]) + ' ms';
-                        cell.appendChild(label);
-                        cell.appendChild(value);
-                        values.appendChild(cell);
-                    });
-                card.appendChild(values);
-                tbody.appendChild(card);
+                const row = document.createElement('div');
+                row.className = 'delay-row' + (idx % 2 ? ' is-alt' : '');
+                const name = document.createElement('div');
+                name.className = 'delay-note';
+                name.appendChild(noteIcon(n.filled, n.flags, n.stem));
+                name.appendChild(document.createTextNode(n.label));
+                row.appendChild(name);
+                [base, base * 1.5, base * 2 / 3].forEach(function (ms) {
+                    const cell = document.createElement('div');
+                    cell.className = 'delay-cell';
+                    cell.appendChild(document.createTextNode(String(Math.round(ms))));
+                    const unit = document.createElement('span');
+                    unit.textContent = 'ms';
+                    cell.appendChild(unit);
+                    row.appendChild(cell);
+                });
+                tbody.appendChild(row);
             });
         }
         try { const saved = parseInt(localStorage.getItem('gph_delay_bpm'), 10); if (saved >= 20 && saved <= 300) input.value = saved; } catch (e) {}

@@ -236,7 +236,9 @@ por dentro, Manager.
   convierte Theory, Songbook, Rhythm y **Tools** en paneles editables desde el
   Manager (filas debajo, ojo, color en la cabecera, fijas arriba). Tools dejó de
   ser un grupo: sus 5 widgets son **items** (kind widget) y sus 2 enlaces, filas.
-  Columnas muertas `kind` y `widget` borradas (backup verificado) | arnés CDP |
+  Columnas muertas `kind` y `widget` borradas (backup verificado). Con el panel,
+  *Notes* y *Delay* ocupan todo el ancho y Delay vuelve a una **matriz de 4 columnas**
+  (una fila por división, cifras alineadas) | arnés CDP |
 
 ## 10. Verificación
 

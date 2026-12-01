@@ -237,16 +237,24 @@
         return [lead.concat(rows.slice(0, half)), rows.slice(half)];
     }
 
+    // Blocks are contiguous: the first ones fill the left column and the rest the right
+    // one, so reading a column top to bottom and then the next keeps the list order.
+    // The split sits where the left column has carried half the rows.
     function dealColumns(blocks) {
         const wrap = document.createElement('div');
         wrap.className = 'link-cols';
+        const rowsOf = function (block) {
+            return block.filter(function (li) { return !isDivider(li); }).length;
+        };
+        let total = 0;
+        blocks.forEach(function (b) { total += rowsOf(b); });
         const cols = [[], []];
-        const weight = [0, 0];
+        let acc = 0;
+        let col = 0;
         blocks.forEach(function (block) {
-            const rows = block.filter(function (li) { return !isDivider(li); }).length;
-            const idx = weight[0] <= weight[1] ? 0 : 1;
-            cols[idx] = cols[idx].concat(block);
-            weight[idx] += rows;
+            if (col === 0 && acc > 0 && acc >= total / 2 && acc < total) col = 1;
+            cols[col] = cols[col].concat(block);
+            acc += rowsOf(block);
         });
         cols.forEach(function (nodes) {
             if (!nodes.length) return;
