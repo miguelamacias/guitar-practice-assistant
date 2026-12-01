@@ -1,54 +1,5 @@
-﻿        :root {
-            --bg-color: #0d0d0d;
-            /* The style contract of docs/pending-BOARDS_PLAN.md §7, complete: four
-               surfaces (page, block, control, well), three hairlines, four steps of
-               text and three radii. Every neutral colour in this file is one of
-               these tokens (B0, second pass). */
-            --surface: #151515;
-            --surface-field: #1c1c1c;
-            --surface-sunk: #101010;
-            --line: rgba(255, 255, 255, 0.08);
-            --line-soft: rgba(255, 255, 255, 0.06);
-            --line-strong: rgba(255, 255, 255, 0.15);
-            /* A hair above the surface, for zebra bands and quiet fills. */
-            --wash: rgba(255, 255, 255, 0.03);
-            /* Text, loudest to quietest: a value, the body, one step softer and the
-               two muted steps labels and hints are written in. */
-            --text-strong: #ffffff;
-            --text-soft: #bdbdbd;
-            --muted: #8a8a8a;
-            --muted-dim: #6f6f6f;
-            --r-row: 6px;
-            --r-card: 8px;
-            --r-board: 10px;
-            /* The type scale (B0): every font-size in this file is one of these nine
-               steps. `nano` is for the tiny superscripts, `readout` for the timer and
-               the BPM, `hero` for the one score that has to fill its box. */
-            --fs-nano: 0.6rem;
-            --fs-micro: 0.72rem;
-            --fs-label: 0.75rem;
-            --fs-body: 0.85rem;
-            --fs-lead: 0.95rem;
-            --fs-title: 1.1rem;
-            --fs-display: 1.5rem;
-            --fs-readout: 2rem;
-            --fs-hero: 3rem;
-            --card-bg: var(--surface);
-            --text-color: #e0e0e0;
-            --accent-blue: #2196f3;
-            --accent-orange: #ff9800;
-            --hover-bg: #1d1d1d;
-            /* Hover background for list rows (links, folders, widgets) */
-            --row-hover: #1d1d1d;
-			--accent-red: #f44336;
-            --accent-green: #4caf50;
-            /* Shipped accent (matches settings.DEFAULTS.accent_color): the page
-               paints this one until the stored value lands, so it must be the
-               real default and not a placeholder colour. */
-            --accent: #ff8040;
-            --accent-pink: var(--accent);
-            color-scheme: dark;
-        }
+﻿        /* The tokens live in css/tokens.css, shared with the Manager: it loads
+           before this sheet, so every var() below resolves there. */
 
         /* Dark, thin scrollbars (no arrows) */
         ::-webkit-scrollbar { width: 9px; height: 9px; }

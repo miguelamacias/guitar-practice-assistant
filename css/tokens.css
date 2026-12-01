@@ -1,0 +1,56 @@
+/* ===================================================================
+   Tokens: the single style contract of docs/pending-BOARDS_PLAN.md §7.
+   Both pages load this BEFORE their own stylesheet (index.html ->
+   styles.css, manager.html -> manager.css), so the app and the Manager
+   paint with the same values and there is only one place to change them.
+   B0, second pass. Every neutral colour, radius and font size in both
+   stylesheets is one of these tokens.
+   =================================================================== */
+:root {
+    --bg-color: #0d0d0d;
+    /* Four surfaces: page, block, control, well. */
+    --surface: #151515;
+    --surface-field: #1c1c1c;
+    --surface-sunk: #101010;
+    /* Three hairlines and one wash. */
+    --line: rgba(255, 255, 255, 0.08);
+    --line-soft: rgba(255, 255, 255, 0.06);
+    --line-strong: rgba(255, 255, 255, 0.15);
+    --wash: rgba(255, 255, 255, 0.03);
+    /* Text, loudest to quietest. */
+    --text-strong: #ffffff;
+    --text-color: #e0e0e0;
+    --text-soft: #bdbdbd;
+    --muted: #8a8a8a;
+    --muted-dim: #6f6f6f;
+    /* Radii: row, card, board. */
+    --r-row: 6px;
+    --r-card: 8px;
+    --r-board: 10px;
+    /* Type scale, smallest to largest: micro labels, labels, body, lead, title,
+       display, readout (timer / BPM) and hero (the score that fills its box). */
+    --fs-nano: 0.6rem;
+    --fs-micro: 0.72rem;
+    --fs-label: 0.75rem;
+    --fs-body: 0.85rem;
+    --fs-lead: 0.95rem;
+    --fs-title: 1.1rem;
+    --fs-display: 1.5rem;
+    --fs-readout: 2rem;
+    --fs-hero: 3rem;
+    /* Aliases kept for the blocks that read them. */
+    --card-bg: var(--surface);
+    --hover-bg: #1d1d1d;
+    /* Hover background for list rows (links, folders, widgets) */
+    --row-hover: #1d1d1d;
+    /* The shipped accent (matches settings.DEFAULTS.accent_color). Both pages
+       paint the stored one as an inline style on <html> before this loads, so
+       this value is only the fallback for a first start. */
+    --accent: #ff8040;
+    --accent-pink: var(--accent);
+    --accent-blue: #2196f3;
+    --accent-orange: #ff9800;
+    --accent-red: #f44336;
+    --accent-green: #4caf50;
+    color-scheme: dark;
+}

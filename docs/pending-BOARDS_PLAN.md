@@ -181,7 +181,9 @@ y renombrar un grupo exigiría tocar N filas.
 ## 7. Estilo: tokens y reglas
 
 El «se ve más limpio» del mockup no es casualidad; es esto, y se aplica a lo que ya
-existe (fase D10):
+existe (fase D10). Los tokens viven en **`css/tokens.css`**, que la app
+(`index.html`) y el Manager (`manager.html`) cargan **antes** de su propia hoja:
+una sola fuente de verdad para las dos páginas.
 
 | Token | Valor | Sustituye a |
 |---|---|---|
@@ -208,9 +210,13 @@ semánticos o de paleta: acentos y colores de sección (`#4fc3f7`, `#ba68c8`…)
 avisos (`#ff8888`), la matriz de acordes, la tinta `#101010` sobre chips claros y
 las sombras de las capas flotantes. La tipografía queda en **9 pasos**: las 262
 declaraciones `font-size` pasan a `var(--fs-…)` salvo tres que son relativas al
-padre a propósito (`0.66em`, `0.92em`, `inherit`). Fuera del alcance de B0: los
-tokens del Manager (`css/manager.css` es otra hoja, con sus propias variables). De
-paso se corrigieron 9 `var(--text)` que nunca se definieron.
+padre a propósito (`0.66em`, `0.92em`, `inherit`). El **Manager** entra en el mismo
+contrato: sus tokens salen de `css/manager.css` y los toma de `tokens.css` (su
+paleta `--bg/--card/--panel/--text/--hover/--blue/--green/--red` pasa a los nombres
+compartidos), y sus literales quedan en 19 hex + 30 `rgba()` semánticos o de sombra
+frente a 136 + 101. El viejo rosa `#e91e63` desaparece: los resaltados de fila
+seleccionada usan `color-mix` con el acento. De paso se corrigieron 9 `var(--text)`
+que nunca se definieron.
 
 Reglas de uso (las que de verdad hacen el efecto):
 1. **Un marco por bloque.** Dentro de un tablero no se pinta otra tarjeta: aire y
@@ -253,7 +259,7 @@ por dentro, Manager.
 
 | Fase | Contenido | Verificación |
 |---|---|---|
-| **B0 · Tokens** | ✅ **aplicado 2026-12-01**, **dos pasadas**. Primera: tokens en `:root`, filas planas sin `translateX`, etiquetas en versalitas mudas, tarjetas sin sombra y widgets sin placa propia. Segunda (completa, todas las zonas: asistente/ejercicio, Rhythm, Songbook, modales y estadísticas): cuatro superficies (`--surface`, `--surface-field`, `--surface-sunk`), tres hairlines (`--line`, `--line-soft`, `--line-strong`), `--wash`, cinco pasos de texto (`--text-strong`, `--text-color`, `--text-soft`, `--muted`, `--muted-dim`) y los tres radios. Literales neutros 446+216 → 74+97; quedan solo colores semánticos/de paleta y sombras. Cifras tabulares añadidas a `.welcome-stat-time`, `.exercise-start-time`, `.ex-duration` y `.ex-index`; corregidos 9 `var(--text)` inexistentes. Tipografía en **9 pasos** (`--fs-nano`…`--fs-hero`): 259 de las 262 declaraciones `font-size` son tokens y no queda ningún `rem`/`px` suelto (las tres restantes son `0.66em`, `0.92em` e `inherit`, relativas a propósito). Verificado: CSSOM 1037/1037 reglas, tokens resueltos y geometría del asistente intacta (423 / 77). Pendiente a propósito: tokens del Manager (`css/manager.css` es otra hoja) | visual (usuario) + smoke CDP |
+| **B0 · Tokens** | ✅ **aplicado 2026-12-01**, **dos pasadas**. Primera: tokens en `:root`, filas planas sin `translateX`, etiquetas en versalitas mudas, tarjetas sin sombra y widgets sin placa propia. Segunda (completa, todas las zonas: asistente/ejercicio, Rhythm, Songbook, modales y estadísticas): cuatro superficies (`--surface`, `--surface-field`, `--surface-sunk`), tres hairlines (`--line`, `--line-soft`, `--line-strong`), `--wash`, cinco pasos de texto (`--text-strong`, `--text-color`, `--text-soft`, `--muted`, `--muted-dim`) y los tres radios. Literales neutros 446+216 → 74+97; quedan solo colores semánticos/de paleta y sombras. Cifras tabulares añadidas a `.welcome-stat-time`, `.exercise-start-time`, `.ex-duration` y `.ex-index`; corregidos 9 `var(--text)` inexistentes. Tipografía en **9 pasos** (`--fs-nano`…`--fs-hero`): 259 de las 262 declaraciones `font-size` son tokens y no queda ningún `rem`/`px` suelto (las tres restantes son `0.66em`, `0.92em` e `inherit`, relativas a propósito). Verificado: CSSOM 1037/1037 reglas, tokens resueltos y geometría del asistente intacta (423 / 77). Sin pendientes dentro de B0: el Manager comparte `css/tokens.css` y ya no quedan literales neutros ni tamaños sueltos en ninguna de las dos hojas | visual (usuario) + smoke CDP |
 | **B1 · Esquema** | ✅ **aplicado 2026-12-01**: `section_groups` + `sections.group_id`, `sections.kind`, `sections.widget`, `sections.url` + `/api/section-groups` (CRUD y reorden) | backup verificado + ensayo en copia + API |
 | **B2 · Tira y tablero** | ✅ **aplicado 2026-12-01**: tira de iconos (paneles + sueltas), un tablero abierto, rejilla de cabeceras + cuerpo, `Esc` y memoria del último tablero | visual + estados |
 | **B3 · Asistente plegable** | ✅ **aplicado 2026-12-01**: tira ancha (título + área·ejercicio + timer + barra + botones), memoria del estado, aplicada al empezar rutina; el caret sólo aparece practicando | visual + recarga |
