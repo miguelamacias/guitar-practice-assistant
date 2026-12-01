@@ -538,19 +538,6 @@
 
 		.practice-assistant-section a:hover { box-shadow: inset 3px 0 0 var(--accent); }
 		
-		.assistant-container {
-			max-height: 1000px;
-			overflow: hidden;
-			transition: max-height 0.3s ease-in-out, padding 0.3s ease;
-		}
-
-		.assistant-container.collapsed {
-			max-height: 0;
-			padding-top: 0 !important;
-			padding-bottom: 0 !important;
-			margin: 0;
-		}
-
 /* ===================================================================
    Classes added in the refactor to remove inline styles.
    State is handled with classes (element.classList), not with
@@ -3164,33 +3151,95 @@ body.manager-open { overflow: hidden; }
    The card keeps its markup: folding hides the sidebar, the toolbar and the
    free-note row and turns the content column into one row with title, timer, bar
    and the three buttons. Nothing is duplicated, so the timer and the buttons keep
-   working exactly as they are. */
+   working exactly as they are.
+   One state class (`is-folded`) and only this block: the old `collapsed` fold
+   (max-height on the wrapper) is gone, so there is no ceiling to lift and no
+   leftover rule to fight. */
 .practice-assistant-section { position: relative; }
 .asst-fold {
-    position: absolute; top: 8px; right: 10px; z-index: 2;
+    /* 24px = the section's 14px padding + the card's own 10px padding: the button
+       ends flush with the card's inner right edge. With `right: 10px` it sat 4px
+       past the card's border (measured: card right 1367, button right 1371), so in
+       the folded strip it looked like it was hanging outside the box. */
+    position: absolute; top: 8px; right: 24px; z-index: 2;
     width: 26px; height: 26px; display: inline-flex; align-items: center;
-    justify-content: center; background: transparent; border: 1px solid var(--bd-line);
-    border-radius: var(--bd-r); color: var(--bd-muted); font: inherit;
-    font-size: 0.72rem; line-height: 1; cursor: pointer;
+    justify-content: center;
+    /* No box: a bare chevron, like the caret next to the exercise name. The framed
+       chip competed with the row it is supposed to tuck away. */
+    background: transparent; border: 0; padding: 0;
+    border-radius: 6px; color: var(--bd-muted); font: inherit; cursor: pointer;
+    transition: color 0.15s, background-color 0.15s;
 }
+.asst-fold svg { width: 16px; height: 16px; display: block; transition: transform 0.18s ease; }
 .asst-fold:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
 .asst-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* One chevron, two states: up folds, and folding turns it round to point down.
+   The shape lives in the markup, so the script only flips the state class. */
+.practice-assistant-section.is-folded .asst-fold svg { transform: rotate(180deg); }
 
 .practice-assistant-section.is-folded .assistant-title,
 .practice-assistant-section.is-folded .exercise-sidebar,
 .practice-assistant-section.is-folded .exercise-head,
 .practice-assistant-section.is-folded #freeNoteWrap { display: none; }
 .practice-assistant-section.is-folded .exercise-body { grid-template-columns: 1fr; gap: 0; }
+/* Folded, the strip is exactly as tall as its single row. The 380px floor exists
+   to keep the welcome screen and the practice view the same size; kept while
+   folded it held an empty box under the row (measured: 41px of content in a
+   380px card, so the section was 423px tall instead of 81). */
+.practice-assistant-section.is-folded .assistant-content > .card-panel { min-height: 0; }
+/* With the title hidden there is nothing above the card, so those 4px would be
+   dead space over the strip. They also pushed the section's midpoint 2px above
+   the card's, which is where the fold button centres itself (measured 16.5px of
+   air above it and 20.5 below). */
+.practice-assistant-section.is-folded .assistant-content { padding-top: 0; }
 .practice-assistant-section.is-folded .exercise-content {
     flex-direction: row; flex-wrap: wrap; align-items: center;
     justify-content: flex-start; gap: 12px 16px;
     padding: 2px 34px 2px 2px; text-align: left;
 }
-.practice-assistant-section.is-folded .ex-info { flex: 1 1 260px; min-width: 0; }
-.practice-assistant-section.is-folded .ex-title { font-size: 1.05rem; margin-top: 0; }
-.practice-assistant-section.is-folded .ex-desc { font-size: 0.82rem; min-height: 0; }
-.practice-assistant-section.is-folded .ex-resource-tag { margin: 2px 0 0; text-align: left; }
+/* One line for the exercise: the title and the slot's exercise share it, and the
+   resource (the third line of the card) is not shown at all. The area goes with
+   them — with title + area + exercise the line does not fit in the 1200px card
+   where the strip lives, and the exercise is what has to be read. The caret
+   stays, so the exercise can still be changed from the strip. */
+.practice-assistant-section.is-folded .ex-info {
+    flex: 1 1 320px; min-width: 0;
+    flex-direction: row; align-items: baseline; gap: 8px;
+}
+.practice-assistant-section.is-folded .ex-title {
+    flex: 0 1 auto; min-width: 0; max-width: 42%;
+    font-size: 1.05rem; margin-top: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* The base rule is `#exDescription` (an id), so it needs the id here too: with
+   its `flex-wrap: wrap` the name and the caret broke into two lines as soon as
+   the exercise name was long (measured: 61px tall description in a 41px row). */
+.practice-assistant-section.is-folded #exDescription {
+    flex: 1 1 auto; min-width: 0;
+    font-size: 0.82rem; min-height: 0;
+    justify-content: flex-start; flex-wrap: nowrap;
+}
+/* `area · exercise` loses its dot with the area, so the dot that separated the
+   two halves of the card is drawn here, between the title and the exercise. */
+.practice-assistant-section.is-folded .ex-desc::before {
+    content: '\00b7'; color: #6f6f6f; flex: 0 0 auto;
+}
+.practice-assistant-section.is-folded .ex-area-inline,
+.practice-assistant-section.is-folded .ex-area-pick,
+.practice-assistant-section.is-folded .ex-area-caret,
+.practice-assistant-section.is-folded .ex-sep,
+.practice-assistant-section.is-folded .ex-resource-tag { display: none; }
+/* The card caps the name at 60vw; in the strip the ellipsis is the row's job. */
+.practice-assistant-section.is-folded .ex-main { max-width: none; min-width: 0; }
 .practice-assistant-section.is-folded .ex-timer { font-size: 1.9rem; }
+/* In the column the timer and the buttons are pushed to the bottom with
+   `margin-top: auto`. In the folded row those auto margins beat
+   `align-items: center` (an auto cross margin swallows the free space), so they
+   ended up against the bottom edge, out of line with the progress bar (measured
+   centres: 133.8 / 130.5 vs 115). The timer's rule is `#exTimer`, so it needs the
+   id here to win. */
+.practice-assistant-section.is-folded #exTimer,
+.practice-assistant-section.is-folded .ex-controls { margin-top: 0; }
 .practice-assistant-section.is-folded .ex-progress {
     flex: 1 1 200px; margin: 0; align-self: center;
 }

@@ -597,7 +597,8 @@
     }
 
     // The welcome screen is always whole; the remembered fold applies while an
-    // exercise is on screen, which is when the caret is offered.
+    // exercise is on screen, which is when the chevron is offered. The arrow
+    // itself is CSS (the same SVG, turned round by `.is-folded`).
     function paintAssistant() {
         const section = document.querySelector('.practice-assistant-section');
         const button = document.getElementById('asstFoldBtn');
@@ -608,7 +609,6 @@
         button.hidden = !practising;
         const folded = section.classList.contains('is-folded');
         button.setAttribute('aria-expanded', String(!folded));
-        button.innerHTML = folded ? '&#9662;' : '&#9652;';
         button.title = folded ? 'Unfold the assistant' : 'Fold the assistant';
     }
 

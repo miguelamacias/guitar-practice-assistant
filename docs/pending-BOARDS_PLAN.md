@@ -171,8 +171,10 @@ y renombrar un grupo exigiría tocar N filas.
 
 ### 6.4 Asistente (dos estados)
 - **Completo**: la tarjeta de hoy, sin cambios funcionales.
-- **Plegado**: tira ancha (~64-72 px) con nombre + `área · ejercicio` + timer
-  grande + barra + `Play / Mark done / Skip`; borde izquierdo de acento siempre.
+- **Plegado**: tira ancha (~64-72 px) con el nombre del slot y el ejercicio en
+  **una línea** (sin `área` ni recurso: las tres cosas no caben y el ejercicio es
+  lo que hay que leer), timer grande + barra + `Play / Mark done / Skip`, todo
+  centrado en vertical; los textos largos se recortan con `…`.
 - El estado se recuerda (`localStorage`, como los pliegues) y se aplica al
   **comenzar rutina**; la pantalla de inicio siempre se ve desplegada.
 

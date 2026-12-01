@@ -140,9 +140,15 @@ de iconos** arriba y **un board abierto** debajo. Ya no existen el botón
 - [ ] Sin ejercicio en pantalla, el asistente se ve **entero** y **no** hay
   botón de plegar.
 - [ ] Elige un ejercicio (que aparezca la tarjeta de ejercicio): arriba a la
-  derecha del asistente aparece el botón de plegar (`⌃`).
-- [ ] Plegar → el asistente queda en una franja ancha con su título. Volver a
-  pulsar (`⌄`) lo despliega.
+  derecha del asistente aparece el botón de plegar, un chevron suelto (sin caja)
+  dentro del borde de la tarjeta, que se ilumina al pasar por encima.
+- [ ] Plegar → el asistente queda en una franja ancha y baja: el título, la lista
+  de ejercicios y la barra de herramientas desaparecen. En una sola línea quedan
+  el nombre del slot y el ejercicio (separados por `·`, sin el área ni el
+  recurso), el timer, la barra y los tres botones, todos centrados en vertical;
+  los textos largos se recortan con `…` en vez de bajar a una segunda línea. La
+  franja ocupa solo su alto: no deja un hueco vacío debajo. El mismo chevron gira
+  para apuntar hacia abajo; volver a pulsarlo despliega.
 - [ ] Practica un rato y recarga: se recuerda si estaba plegado **mientras hay
   ejercicio**; al volver a la pantalla de bienvenida se ve entero otra vez.
 - [ ] Con el asistente plegado, todo lo demás (board, tira, ejercicio) sigue
