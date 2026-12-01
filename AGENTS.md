@@ -9,6 +9,13 @@ The project rules live in `.clinerules/rules.md`. Read that file and follow it a
 - Do **not** mount a browser harness (test or sandbox server, headless Edge/Chrome, CDP, Playwright, screenshots, fixtures, temporary databases, re-running past suites) for retouches on existing UI — including adding or removing a small control (a play button, a "new" bar, a chip) or changing the layout of a section that already exists.
 - The harness is allowed only when (a) the user asks for it, or (b) the change is not visible by eye: schema/DB, data, endpoints, statistics, shared logic or migrations.
 - When in doubt: no harness. Report, say what was not tested and move on.
+- **Escalate after two failed fixes.** If the user says a fix does not work, or the same symptom comes
+  back twice, stop guessing and — on your own initiative, without waiting to be asked — build a
+  reproduction harness (headless Edge/Chrome over CDP, a script against a temporary database, whatever
+  reproduces it), measure the real values over time, fix against the measurement and measure again.
+  This overrides the "no harness for UI retouches" bullet above: that rule exists to save time on what
+  the user sees in seconds; once the user reports it is still broken, the harness is the way. Report
+  the measurements, then delete the harness and any instrumentation from the production code.
 - Never negotiated, whatever the size: a verified backup before touching schema or data, nothing destructive without permission, and always saying what was not tested.
 
 ## Correct solution vs. the rules (binding)
