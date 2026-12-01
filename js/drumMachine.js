@@ -16,7 +16,7 @@
     let currentRes = 8;              // 8 = eighths per bar, 16 = sixteenths
     let currentStyle = 'custom';
     let swingPending = null;        // swing saved in the state, applied once the DOM exists
-    const SIGNATURES = ['4/4', '3/4', '6/8'];
+    const SIGNATURES = ['4/4', '3/4', '2/4', '6/8'];
 
     // Factory patterns, on the base grid of each signature (8 / 6 steps).
     const drumPatterns = {
@@ -43,6 +43,14 @@
             ride:  [0, 0, 0,  0, 0, 0],
             tom:   [0, 0, 0,  0, 0, 0],
             splash:[1, 0, 0,  0, 0, 0]
+        },
+        '2/4': {
+            kick:  [1, 0, 0,  0],
+            snare: [0, 0, 1,  0],
+            hihat: [1, 1, 1,  1],
+            ride:  [0, 0, 0,  0],
+            tom:   [0, 0, 0,  0],
+            splash:[1, 0, 0,  0]
         }
     };
 
@@ -258,8 +266,8 @@
 
     // Custom is per signature: "Custom" = 4/4, "Custom (3/4)" and
     // "Custom (6/8)" keep their own patterns instead of overwriting each other.
-    const CUSTOM_STYLE_IDS = { '4/4': 'custom', '3/4': 'custom34', '6/8': 'custom68' };
-    const CUSTOM_STYLE_SIGS = { custom: '4/4', custom34: '3/4', custom68: '6/8' };
+    const CUSTOM_STYLE_IDS = { '4/4': 'custom', '3/4': 'custom34', '2/4': 'custom24', '6/8': 'custom68' };
+    const CUSTOM_STYLE_SIGS = { custom: '4/4', custom34: '3/4', custom24: '2/4', custom68: '6/8' };
 
     function isCustomStyle(id) { return !!CUSTOM_STYLE_SIGS[id]; }
     function customStyleId(sig) { return CUSTOM_STYLE_IDS[sig] || 'custom'; }
@@ -303,10 +311,22 @@
     function eighthsPerBar() { return currentSig === '4/4' ? 8 : 6; }
     function stepsPerEighth() { return currentRes === 16 ? 2 : 1; }
     function totalSteps() { return eighthsPerBar() * stepsPerEighth(); }
-    function baseSteps(sig) { return sig === '4/4' ? 8 : 6; }
+    // Compas helpers, derived from the signature itself so every meter the
+    // metronome offers (4/4 · 3/4 · 2/4 · 6/8) works here too.
+    function sigParts(sig) {
+        const bits = String(sig || '4/4').split('/');
+        return { n: parseInt(bits[0], 10) || 4, d: parseInt(bits[1], 10) || 4 };
+    }
+    function baseSteps(sig) {
+        const p = sigParts(sig);
+        return p.d === 8 ? p.n : p.n * 2;   // steps on the base grid (eighth notes)
+    }
     function stepsFor(sig, res) { return baseSteps(sig) * (res === 16 ? 2 : 1); }
-    function beatCount(sig) { return sig === '4/4' ? 4 : (sig === '3/4' ? 3 : 6); }
-    function accentBeats(sig) { return sig === '4/4' ? 4 : (sig === '3/4' ? 3 : 2); }
+    function beatCount(sig) { return sigParts(sig).n; }
+    function accentBeats(sig) {
+        const p = sigParts(sig);
+        return p.d === 8 ? Math.max(1, Math.round(p.n / 3)) : p.n;
+    }
 
     function toArray(str, n) {
         const out = new Array(n).fill(0);
@@ -598,14 +618,11 @@
         toggleDrumStep(btn.dataset.inst, parseInt(btn.dataset.step, 10), btn);
     }
 
+    // Tempo and time signature are shared with the metronome (js/rhythm.js).
     function updateDrumBpm(val) {
         let v = parseInt(val, 10);
         if (isNaN(v)) v = drumBpm;
-        v = Math.max(40, Math.min(240, v));
-        drumBpm = v;
-        document.getElementById('drumBpmVal').textContent = drumBpm;
-        document.getElementById('drumBpmSlider').value = drumBpm;
-        try { localStorage.setItem(LS_BPM, String(drumBpm)); } catch (e) {}
+        drumBpm = Math.max(40, Math.min(240, v));
     }
 
     function adjustDrumBpm(delta) {
@@ -613,32 +630,21 @@
         if (newBpm >= 40 && newBpm <= 240) updateDrumBpm(newBpm);
     }
 
+    // Arrows and tap belong to the shared engine too.
     function handleDrumKeyboard(event) {
         if (event.key === 'ArrowLeft') {
             event.preventDefault();
             event.stopPropagation();
-            adjustDrumBpm(-1);
+            if (GPH.rhythm) GPH.rhythm.adjust(-1);
+            else adjustDrumBpm(-1);
         } else if (event.key === 'ArrowRight') {
             event.preventDefault();
             event.stopPropagation();
-            adjustDrumBpm(1);
-        } else if (event.key === ' ' || event.key === 'Spacebar' || event.code === 'Space') {
-            if (event.target.closest && event.target.closest('button, input, select, textarea')) return;
-            event.preventDefault();
-            event.stopPropagation();
-            tap();
+            if (GPH.rhythm) GPH.rhythm.adjust(1);
+            else adjustDrumBpm(1);
         }
     }
 
-    let drumTapTimes = [];
-    function tap() {
-        const now = (window.performance && performance.now) ? performance.now() : Date.now();
-        if (drumTapTimes.length && (now - drumTapTimes[drumTapTimes.length - 1]) > 2000) drumTapTimes = [];
-        drumTapTimes.push(now);
-        if (drumTapTimes.length > 8) drumTapTimes.shift();
-        const fromTap = GPH.util.tapBpm(drumTapTimes);
-        if (fromTap) updateDrumBpm(fromTap);
-    }
     function getBpm() { return drumBpm; }
 
     // Reset: back to the selected preset (or to the factory pattern when custom)
@@ -674,14 +680,23 @@
             nextDrumTime = GPH.audio.getCtx().currentTime;
             currentDrumStep = 0;
             drumScheduler();
-            btn.innerHTML = GPH.icons.get('stop') + ' Stop';
-            btn.classList.add('playing');
+            if (btn) {
+                btn.innerHTML = GPH.icons.get('stop') + ' Stop';
+                btn.classList.add('playing');
+            }
         } else {
             clearTimeout(drumTimerID);
-            btn.innerHTML = GPH.icons.get('play') + ' Play';
-            btn.classList.remove('playing');
             clearDrumStepHighlights();
+            if (btn) {
+                btn.innerHTML = GPH.icons.get('play') + ' Play';
+                btn.classList.remove('playing');
+            }
         }
+    }
+
+    // The shared transport drives this engine (js/rhythm.js).
+    function startDrumMachine() {
+        if (!isDrumRunning) toggleDrumMachine();
     }
 
     function drumScheduler() {
@@ -830,7 +845,12 @@
     // meter, grid and swing), then the saved grid and swing.
     function applyConfig(cfg) {
         if (!cfg || typeof cfg !== 'object') return;
-        if (SIGNATURES.indexOf(cfg.sig) >= 0) setDrumSig(cfg.sig);
+        if (SIGNATURES.indexOf(cfg.sig) >= 0) {
+            // The signature is shared with the metronome: change it through the
+            // engine so the header and the other widget follow.
+            if (GPH.rhythm && GPH.rhythm.setSig) GPH.rhythm.setSig(cfg.sig);
+            else setDrumSig(cfg.sig);
+        }
         let style = cfg.style;
         // Legacy "custom" belongs to 4/4; recover a 6/8/3/4 legacy state.
         if (style === 'custom' && cfg.sig && cfg.sig !== '4/4') style = customStyleId(cfg.sig);
@@ -857,7 +877,8 @@
         updateDrumBpm,
         adjustDrumBpm,
         toggleDrumMachine,
-        stopDrumMachine,
+        start: startDrumMachine,
+        stop: stopDrumMachine,
         toggleTimeSignature,
         toggleSwing,
         getConfig,
@@ -865,7 +886,6 @@
         resetDrumPattern,
         clearDrumPattern,
         handleDrumKeyboard,
-        tap,
         getBpm,
         setStyle: setDrumStyle,
         setSig: setDrumSig,

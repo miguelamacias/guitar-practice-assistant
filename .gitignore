@@ -25,6 +25,8 @@ _tmp_*
 *.orig
 *~
 *.swp
+# Tool state folder (empty, recreated by tooling when needed)
+.pi/
 
 # Layout mockups used to pick the dashboard design (scratch, not shipped)
 docs/layout-mockups/

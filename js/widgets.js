@@ -9,16 +9,11 @@
 
     const METRONOME_HTML = `
         <div class="metronome-box" tabindex="0" id="metronomeBox">
-            <div class="metro-bpm-display" title="Click to tap tempo - arrow keys change BPM"><span id="bpmVal">120</span> <small class="bpm-unit">BPM</small></div>
+            <div class="metro-topbar">
+                <button id="metroPlayBtn" class="metro-play-btn">\u25B6 Play</button>
+            </div>
             <div id="metroBeats" class="metro-beats"></div>
-            <input type="range" id="bpmSlider" class="metro-slider" min="40" max="240" value="120">
             <div class="metro-flags">
-                <select id="metroSig" class="metro-select" title="Time signature: the first beat is accented">
-                    <option value="4/4">4/4</option>
-                    <option value="3/4">3/4</option>
-                    <option value="2/4">2/4</option>
-                    <option value="6/8">6/8</option>
-                </select>
                 <div id="metroPattern" class="metro-patterns" role="group" aria-label="Click pattern">
                     <button type="button" class="metro-pattern-btn" data-pattern="1" title="Quarter notes" aria-label="Quarter notes" aria-pressed="false">${icon('note-quarter')}</button>
                     <button type="button" class="metro-pattern-btn" data-pattern="2" title="Eighth notes" aria-label="Eighth notes" aria-pressed="false">${icon('note-eighths')}</button>
@@ -29,44 +24,28 @@
                 <span class="metro-flag-sep" aria-hidden="true"></span>
                 <button type="button" id="metroAccentBtn" class="metro-pattern-btn metro-accent-btn" title="Accent on beat 1: on" aria-label="Accent on beat 1" aria-pressed="true">${icon('accent-one')}</button>
             </div>
-            <div class="metro-controls">
-                <button class="metro-btn" data-metro-adjust="-5">-5</button>
-                <button class="metro-btn" data-metro-adjust="-1">-1</button>
-                <button id="metroPlayBtn" class="metro-play-btn">\u25B6 Play</button>
-                <button class="metro-btn" data-metro-adjust="1">+1</button>
-                <button class="metro-btn" data-metro-adjust="5">+5</button>
-            </div>
         </div>`;
 
     const DRUM_HTML = `
         <div class="metronome-box" tabindex="0" id="drumMachineBox">
             <div class="drum-topbar">
-                <div class="metro-bpm-display drum-bpm" title="Click to tap tempo - arrow keys change BPM"><span id="drumBpmVal">120</span> <small class="bpm-unit">BPM</small></div>
+                <button id="drumPlayBtn" class="metro-play-btn drum-play">\u25B6 Play</button>
                 <div class="drum-style-group">
+                    <button id="drumResBtn" class="metro-btn drum-res-btn" title="Grid resolution: eighth / sixteenth notes">8ths</button>
                     <select id="drumStyleSel" class="drum-style-sel" title="Pattern preset">
                         <option value="custom">Custom</option>
                     </select>
-                    <button id="drumResBtn" class="metro-btn drum-res-btn" title="Grid resolution: eighth / sixteenth notes">8ths</button>
-                </div>
-                <div class="drum-adjust-group">
-                    <button class="metro-btn drum-adjust--wide" data-drum-adjust="-5">-5</button>
-                    <button class="metro-btn drum-adjust" data-drum-adjust="-1">-1</button>
-                    <button id="drumPlayBtn" class="metro-play-btn drum-play">\u25B6 Play</button>
-                    <button class="metro-btn drum-adjust" data-drum-adjust="1">+1</button>
-                    <button class="metro-btn drum-adjust--wide" data-drum-adjust="5">+5</button>
                 </div>
             </div>
-            <input type="range" id="drumBpmSlider" class="metro-slider" min="40" max="240" value="120">
             <div id="drumGridContainer" class="drum-grid-container"></div>
             <div class="drum-bottombar">
-                <button class="metro-btn drum-sig-btn" id="timeSigBtn">Time Signature: 4/4</button>
                 <div class="drum-swing">
                     <span class="drum-swing-label">Swing:</span>
                     <button id="swingToggleBtn" class="metro-btn drum-swing-btn">OFF</button>
                 </div>
                 <div class="drum-act-group">
-                    <button class="metro-btn drum-reset-btn" id="drumResetBtn" title="Reset">\uD83D\uDD04</button>
-                    <button class="metro-btn drum-clear-btn" id="drumClearBtn" title="Clear">\uD83D\uDDD1</button>
+                    <button class="metro-btn drum-reset-btn" id="drumResetBtn" title="Reset to the preset" aria-label="Reset to the preset">${icon('reset')}</button>
+                    <button class="metro-btn drum-clear-btn" id="drumClearBtn" title="Clear the grid" aria-label="Clear the grid">${icon('trash')}</button>
                 </div>
             </div>
         </div>`;
@@ -83,11 +62,11 @@
                 <label>BPM</label>
                 <input type="number" class="delay-bpm" min="20" max="300" step="1" value="120">
             </div>
-            <div class="delay-table-wrap">
-                <table class="delay-table">
-                    <thead><tr><th>Note</th><th>Straight</th><th>Dotted</th><th>Triplet</th></tr></thead>
-                    <tbody class="delay-rows"></tbody>
-                </table>
+            <div class="delay-table">
+                <div class="delay-head">
+                    <span>Division</span><span>Straight</span><span>Dotted</span><span>Triplet</span>
+                </div>
+                <div class="delay-rows"></div>
             </div>
         </div>`;
 
@@ -175,17 +154,27 @@
             if (bpm > 300) bpm = 300;
             const quarter = 60000 / bpm;
             tbody.innerHTML = '';
-            notes.forEach(function (n) {
+            // One row per division on a four-column grid: each delay keeps its column,
+            // so the numbers line up and nothing wraps at any width.
+            notes.forEach(function (n, idx) {
                 const base = quarter * n.units;
-                const tr = document.createElement('tr');
-                const tdN = document.createElement('td'); tdN.className = 'delay-note';
-                tdN.appendChild(noteIcon(n.filled, n.flags, n.stem));
-                tdN.appendChild(document.createTextNode(' ' + n.label));
-                const tdS = document.createElement('td'); tdS.textContent = Math.round(base) + ' ms';
-                const tdD = document.createElement('td'); tdD.textContent = Math.round(base * 1.5) + ' ms';
-                const tdT = document.createElement('td'); tdT.textContent = Math.round(base * 2 / 3) + ' ms';
-                tr.appendChild(tdN); tr.appendChild(tdS); tr.appendChild(tdD); tr.appendChild(tdT);
-                tbody.appendChild(tr);
+                const row = document.createElement('div');
+                row.className = 'delay-row' + (idx % 2 ? ' is-alt' : '');
+                const name = document.createElement('div');
+                name.className = 'delay-note';
+                name.appendChild(noteIcon(n.filled, n.flags, n.stem));
+                name.appendChild(document.createTextNode(n.label));
+                row.appendChild(name);
+                [base, base * 1.5, base * 2 / 3].forEach(function (ms) {
+                    const cell = document.createElement('div');
+                    cell.className = 'delay-cell';
+                    cell.appendChild(document.createTextNode(String(Math.round(ms))));
+                    const unit = document.createElement('span');
+                    unit.textContent = 'ms';
+                    cell.appendChild(unit);
+                    row.appendChild(cell);
+                });
+                tbody.appendChild(row);
             });
         }
         try { const saved = parseInt(localStorage.getItem('gph_delay_bpm'), 10); if (saved >= 20 && saved <= 300) input.value = saved; } catch (e) {}
@@ -226,8 +215,17 @@
         }
 
         let shownBpm = null;
+        let lastData = null;
         let pollTimer = null;
         let busy = false;
+
+        // The last lookup survives a reload, the same way the drums and the Theory
+        // panels keep their state: without it you had to search again every time.
+        function saveState() {
+            if (!GPH.settings || !GPH.settings.set) return;
+            const state = { q: input.value.trim(), bpm: shownBpm, data: lastData };
+            GPH.settings.set('ui_song_state', JSON.stringify(state)).catch(function () {});
+        }
 
         function msg(text, isErr) {
             if (!msgEl) return;
@@ -258,6 +256,7 @@
             }
         }
         function showResult(d) {
+            lastData = d;
             resEl.hidden = false;
             const m = d.matched || {};
             const bits = [];
@@ -268,6 +267,7 @@
             setBpm(d.bpm);
             setKey(d);
             msg('');
+            saveState();
         }
         function renderCandidates(list) {
             if (!candsEl) return;
@@ -372,13 +372,24 @@
         input.addEventListener('keydown', function (e) {
             if (e.key === 'Enter') { e.preventDefault(); search(); }
         });
-        if (doubleBtn) doubleBtn.addEventListener('click', function () { if (shownBpm) setBpm(Math.min(480, shownBpm * 2)); });
-        if (halfBtn) halfBtn.addEventListener('click', function () { if (shownBpm) setBpm(Math.max(20, shownBpm / 2)); });
+        if (doubleBtn) doubleBtn.addEventListener('click', function () { if (shownBpm) { setBpm(Math.min(480, shownBpm * 2)); saveState(); } });
+        if (halfBtn) halfBtn.addEventListener('click', function () { if (shownBpm) { setBpm(Math.max(20, shownBpm / 2)); saveState(); } });
         if (applyBtn) applyBtn.addEventListener('click', applyBpm);
         try {
             const last = localStorage.getItem('gph_song_query');
             if (last && !input.value) input.value = last;
         } catch (e) {}
+        // The result shown before the reload comes back with its numbers.
+        if (GPH.settings && GPH.settings.getOr) {
+            GPH.settings.getOr('ui_song_state').then(function (raw) {
+                let st = null;
+                try { st = raw ? JSON.parse(raw) : null; } catch (e) { st = null; }
+                if (!st || !st.data) return;
+                if (st.q) input.value = st.q;
+                showResult(st.data);
+                if (st.bpm != null) setBpm(st.bpm);
+            }).catch(function () {});
+        }
     }
 
     const SONG_HTML = `
@@ -394,16 +405,16 @@
                 <div class="song-numbers">
                     <div class="song-bpm-box">
                         <span class="song-bpm">--</span><span class="song-bpm-unit">BPM</span>
-                        <div class="song-tools">
-                            <button class="metro-btn song-half" title="Halve the BPM (half-time feel)">&divide;2</button>
-                            <button class="metro-btn song-double" title="Double the BPM (double-time feel)">&times;2</button>
-                        </div>
                     </div>
                     <div class="song-key-box">
                         <span class="song-key">--</span><span class="song-key-unit">key</span>
                     </div>
+                    <div class="song-tools" role="group" aria-label="Half or double the BPM">
+                        <button class="metro-btn song-half" title="Halve the BPM (half-time feel)">&divide;2</button>
+                        <button class="metro-btn song-double" title="Double the BPM (double-time feel)">&times;2</button>
+                    </div>
+                    <button class="metro-btn song-apply">Apply to metronome &amp; drums</button>
                 </div>
-                <button class="metro-btn song-apply">Apply to metronome &amp; drums</button>
             </div>
             <div class="song-foot">Audio analysis by FreqBlog</div>
         </div>`;
@@ -418,6 +429,7 @@
                     <button type="button" class="metro-btn transpose-step" data-transpose="1" title="Up one semitone">+1</button>
                     <button type="button" class="metro-btn transpose-step" data-transpose="12" title="Up an octave">+12</button>
                 </div>
+                <div id="transposeCapo" class="transposer-capo" aria-live="polite" hidden></div>
                 <div id="transposeKey" class="transpose-key is-empty" title="Guessed key of the displayed chords">—</div>
                 <button type="button" id="transposeReset" class="metro-btn transpose-reset" title="Back to the original chords">Reset</button>
             </div>
@@ -431,7 +443,6 @@
                     <div id="transposeOutput" class="transpose-output" aria-live="polite"></div>
                 </div>
             </div>
-            <div id="transposeCapo" class="transposer-capo" aria-live="polite">Enter chords to transpose.</div>
             <div id="transposeBest" class="transposer-best" aria-live="polite" hidden></div>
         </div>`;
 
@@ -717,30 +728,22 @@
         }
 
         function renderCapo() {
-            if (!input.value.trim()) {
-                capoEl.textContent = 'Enter chords to transpose.';
-                capoEl.classList.add('is-neutral');
+            if (!capoEl) return;
+            // A chip, not a paragraph: the fret is the data, the sentence is the tooltip.
+            const hasChords = !!input.value.trim();
+            let fret = 0;
+            if (hasChords && semitones < 0) fret = Math.abs(semitones) % 12 || 12;
+            else if (hasChords && semitones > 0) fret = (12 - (semitones % 12)) % 12;
+            if (!fret) {
+                capoEl.hidden = true;
+                capoEl.textContent = '';
+                capoEl.removeAttribute('title');
                 return;
             }
-            capoEl.classList.remove('is-neutral');
-            if (semitones === 0) {
-                capoEl.textContent = 'No capo — these are the original chords.';
-                return;
-            }
-            if (semitones < 0) {
-                const fret = Math.abs(semitones) % 12 || 12;
-                capoEl.textContent = 'Capo ' + fret + ' — put the capo on fret ' + fret +
-                    ' and play these shapes to sound in the original key.';
-            } else {
-                const fret = (12 - (semitones % 12)) % 12;
-                if (!fret) {
-                    capoEl.textContent = 'No capo — these shapes sound an octave higher.';
-                } else {
-                    capoEl.textContent = 'Capo ' + fret + ' — these shapes are ' + semitones +
-                        ' semitone' + (semitones === 1 ? '' : 's') +
-                        ' higher; use capo ' + fret + ' to return to the original key.';
-                }
-            }
+            capoEl.hidden = false;
+            capoEl.textContent = 'Capo ' + fret;
+            capoEl.title = 'Put the capo on fret ' + fret +
+                ' and play these shapes to sound in the original key.';
         }
 
         function renderBest() {

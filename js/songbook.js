@@ -601,7 +601,8 @@
         range.setAttribute('aria-label', 'A-B loop of this section, click to clear');
         const rangeText = el('span', null, '');
         range.appendChild(rangeText);
-        const clear = el('span', 'sb-ab-chip-x', '✕');
+        const clear = el('span', 'sb-ab-chip-x');
+        if (GPH.icons && GPH.icons.get) clear.innerHTML = GPH.icons.get('close');
         clear.title = 'Clear the A-B loop';
         range.appendChild(clear);
         range.addEventListener('click', function () {

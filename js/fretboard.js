@@ -221,19 +221,12 @@
             if (results) results.hidden = true;
             if (welcome) welcome.hidden = false;
         }
-        // Expands every collapsed container between the page and the trainer
-        // (the Theory card and the trainer subfolder) and brings it into view.
+        // Brings the trainer into view: the Theory board opens its tool (the old
+        // card and its collapsible row are gone) and the page scrolls to it.
         function expandSelf() {
+            if (GPH.boards && GPH.boards.openPanel) GPH.boards.openPanel('theory');
+            if (GPH.boards && GPH.boards.showTool) GPH.boards.showTool('trainer');
             if (GPH.ui && GPH.ui.revealInPage) { GPH.ui.revealInPage(content); return; }
-            var card = content.closest ? content.closest('.section-card') : null;
-            if (card) {
-                var h = card.querySelector('.section-heading') || card.querySelector('h2');
-                var ul = card.querySelector('.link-list');
-                var body = card.querySelector('.fretboard-body');
-                if (h) h.classList.remove('collapsed');
-                if (ul) ul.classList.remove('collapsed');
-                if (body) body.classList.remove('collapsed');
-            }
             if (content.scrollIntoView) { try { content.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* noop */ } }
         }
         function startAuto() {

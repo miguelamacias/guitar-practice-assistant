@@ -19,6 +19,8 @@ from db import (
     delete_routine, activate_routine, duplicate_routine,
     create_exercise, update_exercise, delete_exercise, reorder_exercises,
     WIDGETS, api_sections, create_section, update_section, delete_section,
+    api_section_groups, create_section_group, update_section_group,
+    delete_section_group, reorder_section_groups,
     reorder_sections, create_section_item, update_item, delete_item,
     reorder_items, refresh_item_folder, move_item, get_setting, set_setting,
     add_fretboard_stat, get_fretboard_stats,
@@ -754,8 +756,23 @@ class Handler(SimpleHTTPRequestHandler):
                 if method == 'POST':
                     return self._send_json(create_section(conn, data), 201)
             if path == '/api/sections/reorder' and method == 'POST':
-                return self._send_json(reorder_sections(conn, data.get('order', []),
-                                                        data.get('layout')))
+                return self._send_json(reorder_sections(conn, data.get('order', [])))
+            if path == '/api/section-groups':
+                if method == 'GET':
+                    return self._send_json(api_section_groups(conn))
+                if method == 'POST':
+                    return self._send_json(create_section_group(conn, data), 201)
+            if path == '/api/section-groups/reorder' and method == 'POST':
+                return self._send_json(reorder_section_groups(conn, data.get('order', [])))
+            m = re.fullmatch(r'/api/section-groups/(\d+)', path)
+            if m:
+                gid = int(m.group(1))
+                if method == 'PUT':
+                    r = update_section_group(conn, gid, data)
+                    return self._send_json(r if r else {'error': 'not_found'},
+                                           200 if r else 404)
+                if method == 'DELETE':
+                    return self._send_json(delete_section_group(conn, gid))
             m = re.fullmatch(r'/api/sections/(\d+)', path)
             if m:
                 sid = int(m.group(1))

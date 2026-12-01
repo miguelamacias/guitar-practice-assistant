@@ -26,6 +26,12 @@
         return r.json();
     }
 
-    GPH.api = { loadState, getSections };
+    async function getSectionGroups() {
+        const r = await fetch('/api/section-groups', { cache: 'no-store' });
+        if (!r.ok) throw new Error('section-groups ' + r.status);
+        return r.json();
+    }
+
+    GPH.api = { loadState, getSections, getSectionGroups };
 
 })(window.GPH = window.GPH || {});

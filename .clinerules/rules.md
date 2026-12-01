@@ -93,6 +93,17 @@
   - decir lo que **no** se ha probado.
 - Si un retoque empieza a pedir pruebas grandes, sobra el arnés: entregar y dejar que el usuario mire. Si de verdad el cambio era grande (datos, endpoints, lógica compartida), decirlo antes de probar.
 
+## Cuando el arreglo no funciona: medir, no adivinar
+
+- **Regla del arnés a la tercera**: si el usuario reporta que un arreglo **no funciona**, o el mismo síntoma vuelve **tras dos intentos**, se acaba el "a ver si con esto suena la flauta". **Por iniciativa del agente**, sin esperar a que el usuario lo pida:
+  1. proponer (o montar directamente si ya hay luz verde) un **banco de pruebas que reproduzca el síntoma** en real: navegador headless por CDP, script contra una BD temporal, o el instrumento mínimo que haga falta;
+  2. medir de verdad (valores, muestras en el tiempo, eventos), no razonar sobre lo que "debería" pasar;
+  3. arreglar contra la medida y **volver a medir** hasta que el número cuadre;
+  4. reportar las medidas, no impresiones.
+- Esta regla **manda sobre** la de "retoques de UI: prohibido montar pruebas". Esa prohibición existe para no gastar tiempo en lo que el usuario ve en segundos; cuando el usuario ya ha dicho que sigue roto, el arnés deja de ser opcional y pasa a ser el camino.
+- **Una hipótesis, una medida.** No acumular cambios en el mismo intento: si se tocan tres cosas a la vez y mejora, no se sabe cuál era el fallo.
+- Receta que ya funcionó (barata, sin dependencias): `node` (con `WebSocket` nativo) lanza `msedge --headless=new --remote-debugging-port=…`, se conecta al CDP, navega a la app real, ejecuta `Runtime.evaluate` con un guion que pulsa, hace scroll y **muestrea el valor cada 16 ms**, e imprime números. Al terminar: **borrar el arnés y la instrumentación** del código de producción, salvo que el usuario pida conservarlos.
+
 ## Buenas prácticas
 - Hacer el cambio mínimo correcto. Evitar refactors colaterales no pedidos.
 - Mantener el diff pequeño y revisable.

@@ -130,8 +130,11 @@
             if (!songs.length) {
                 const e = document.createElement('div'); e.className = 'song-empty'; e.textContent = 'No songs in folder.'; content.appendChild(e);
             } else {
-                songs.forEach(function (sng) {
-                    const dd = document.createElement('div'); dd.className = 'audio-trigger';
+                songs.forEach(function (sng, idx) {
+                    const dd = document.createElement('div');
+                    // Same bands as the board rows: a folder has no dividers, so the
+                    // alternation simply starts again with its first song.
+                    dd.className = 'audio-trigger' + (idx % 2 === 0 ? ' is-zebra' : '');
                     dd.dataset.url = '/api/media?path=' + encodeURIComponent(sng.path);
                     dd.dataset.title = sng.title;
                     wireAudioTip(dd);
@@ -189,34 +192,101 @@
         });
     }
 
-    // Three independent lanes: 1-2 are the left column (under Theory), 3 is the
-    // right rail. Each lane stacks on its own, so a tall section never holds up
-    // a short neighbour. The lane comes from the DB (sections.lane).
-    function renderDynamicSections(sections) {
-        const lanes = ['sectionsColA', 'sectionsColB', 'sectionsColC']
-            .map(function (id) { return document.getElementById(id); });
-        if (!lanes[0]) return;
-        lanes.forEach(function (col) { if (col) col.innerHTML = ''; });
-        const rendered = {};
-        const collapsedMap = loadCollapsed();
-        sections.forEach(function (sec) {
-            if (sec.hidden) return;
-            const card = document.createElement('div');
-            card.className = 'section-card dyn-section';
-            card.dataset.secId = String(sec.id);
-            card.style.setProperty('--sec-color', sec.color || '#ff9800');
-            const h2 = document.createElement('h2'); h2.className = 'section-heading'; h2.textContent = sec.title; card.appendChild(h2);
-            const ul = document.createElement('ul'); ul.className = 'link-list';
-            if (collapsedMap[sec.id]) { h2.classList.add('collapsed'); ul.classList.add('collapsed'); }
-            (sec.items || []).forEach(function (it) {
-                if (it.hidden) return;
-                ul.appendChild(renderItemLi(it, rendered));
+    // The items of one section as the board body shows them: same rows, links,
+    // widgets, folders and dividers as ever, just not wrapped in a card.
+    // ---- layout: blocks in columns ------------------------------------------
+    // A block is a divider and the rows under it (the whole list when there is no
+    // divider). Blocks are dealt to the shortest column by row count, so no block is
+    // cut in half and a divider never ends a column on its own. A list with a single
+    // block (no dividers) is split by rows instead.
+    const LIST_COLUMNS = 2;
+    const FULL_WIDTH_KINDS = { widget: true };      // a widget row needs the width
+
+    function isDivider(li) { return li.classList.contains('list-divider'); }
+
+    // Each block restarts the alternation: its first row carries the band.
+    function zebraBlocks(blocks) {
+        blocks.forEach(function (block) {
+            let band = false;
+            block.forEach(function (li) {
+                if (isDivider(li)) { band = false; return; }
+                band = !band;
+                if (band) li.classList.add('is-zebra');
             });
-            card.appendChild(ul);
-            const idx = (sec.lane >= 1 && sec.lane <= 3) ? sec.lane - 1 : 0;
-            const target = lanes[idx] || lanes[0];
-            target.appendChild(card);
         });
+    }
+
+    function splitBlocks(nodes) {
+        const blocks = [];
+        let cur = [];
+        nodes.forEach(function (li) {
+            if (isDivider(li) && cur.length) { blocks.push(cur); cur = []; }
+            cur.push(li);
+        });
+        if (cur.length) blocks.push(cur);
+        return blocks;
+    }
+
+    // One block, no dividers: split it by rows (a leading divider stays on the first
+    // half, so the caption keeps its list).
+    function splitSingleBlock(block) {
+        const lead = isDivider(block[0]) ? [block[0]] : [];
+        const rows = block.slice(lead.length);
+        if (rows.length < 2) return [block];
+        const half = Math.ceil(rows.length / 2);
+        return [lead.concat(rows.slice(0, half)), rows.slice(half)];
+    }
+
+    // Blocks are contiguous: the first ones fill the left column and the rest the right
+    // one, so reading a column top to bottom and then the next keeps the list order.
+    // The split sits where the left column has carried half the rows.
+    function dealColumns(blocks) {
+        const wrap = document.createElement('div');
+        wrap.className = 'link-cols';
+        const rowsOf = function (block) {
+            return block.filter(function (li) { return !isDivider(li); }).length;
+        };
+        let total = 0;
+        blocks.forEach(function (b) { total += rowsOf(b); });
+        const cols = [[], []];
+        let acc = 0;
+        let col = 0;
+        blocks.forEach(function (block) {
+            if (col === 0 && acc > 0 && acc >= total / 2 && acc < total) col = 1;
+            cols[col] = cols[col].concat(block);
+            acc += rowsOf(block);
+        });
+        cols.forEach(function (nodes) {
+            if (!nodes.length) return;
+            const col = document.createElement('div');
+            col.className = 'link-col';
+            const ul = document.createElement('ul');
+            ul.className = 'link-list';
+            nodes.forEach(function (li) { ul.appendChild(li); });
+            col.appendChild(ul);
+            wrap.appendChild(col);
+        });
+        return wrap;
+    }
+
+    function renderSectionList(sec, rendered) {
+        const ul = document.createElement('ul');
+        ul.className = 'link-list';
+        const items = (sec.items || []).filter(function (it) { return !it.hidden; });
+        items.forEach(function (it) {
+            ul.appendChild(renderItemLi(it, rendered || {}));
+        });
+        if (!ul.children.length) return ul;
+
+        const fullWidth = items.some(function (it) { return FULL_WIDTH_KINDS[it.kind]; });
+        let blocks = splitBlocks(Array.prototype.slice.call(ul.children));
+        if (fullWidth || LIST_COLUMNS < 2) {
+            zebraBlocks(blocks);
+            return ul;                                  // one column: as it was
+        }
+        if (blocks.length === 1) blocks = splitSingleBlock(blocks[0]);
+        zebraBlocks(blocks);
+        return dealColumns(blocks);
     }
 
     // The trainer lives in js/fretboard.js; the delegate is kept in the public API.
@@ -225,7 +295,7 @@
     }
 
     GPH.sections = {
-        renderDynamicSections: renderDynamicSections,
+        renderSectionList: renderSectionList,
         saveCollapsed: saveCollapsed,
         saveSubfolder: saveSubfolder,
         mountFretboard: mountFretboard,

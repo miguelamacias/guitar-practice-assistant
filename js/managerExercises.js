@@ -470,11 +470,17 @@
         return body;
     }
 
-    function areaButton(text, title, disabled, fn) {
+    // `icon` is optional: the face comes from the shared SVG set (no OS emoji).
+    function areaButton(text, title, disabled, fn, icon) {
         const b = document.createElement('button');
-        b.className = 'btn small';
+        b.className = 'btn small' + (icon && !text ? ' icon-btn' : '');
         b.type = 'button';
-        b.textContent = text;
+        if (icon && GPH.icons && GPH.icons.get) {
+            b.innerHTML = GPH.icons.get(icon) + (text ? '<span>' + text + '</span>' : '');
+            if (!text) b.setAttribute('aria-label', title);
+        } else {
+            b.textContent = text;
+        }
         b.title = title;
         b.disabled = !!disabled;
         b.addEventListener('click', fn);
@@ -514,9 +520,9 @@
                 areaList[idx] = tmp;
                 saveAreas();
             });
-            const del = areaButton('\ud83d\uddd1', 'Delete area', false, function () {
+            const del = areaButton('', 'Delete area', false, function () {
                 removeArea(a);
-            });
+            }, 'trash');
             del.classList.add('danger');
             row.appendChild(label);
             row.appendChild(up);

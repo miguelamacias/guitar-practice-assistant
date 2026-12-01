@@ -331,6 +331,10 @@ raw attempts into daily aggregates and delete the oldest detail.
 
 ## Sandbox demo data
 
+> **Eliminado el 2026-12-01.** `sandbox_seed.py` ya no está en el repo: el sandbox
+> arranca con una copia de `practice.db` (`sandbox_db.py`), así que el datos demo
+> dejaron de tener sentido. Lo que sigue es el registro de cómo funcionaba.
+
 `python sandbox_seed.py` fills `practice_sandbox.db` with a rich demo: routine
 and free sessions across 120 days, telemetry on every item, 70 detailed trainer
 runs plus raw cell attempts, 60 media plays, practice events and extra

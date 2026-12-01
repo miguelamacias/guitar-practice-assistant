@@ -18,9 +18,35 @@
     ];
     const COLORS = COLOR_DEFS.map(function (c) { return c.hex; });
     const KIND_LABELS = { youtube: 'YouTube', external: 'External', audio: 'Web audio', divider: 'Divider', folder: 'Local folder', song: 'Local song', file: 'Local file', widget: 'Widget' };
+    // Sections that belong to a fixed panel: their rows render inside it, so they get
+    // a `panel` chip instead of an icon; the eye shows or hides the whole panel.
+    const PANEL_NAMES = { theory: 'Theory', songbook: 'Songbook', rhythm: 'Rhythm', tools: 'Tools' };
+    // The panel sections sit at the top of the list, in the order the strip shows
+    // them, and never move: there is no order for them to keep.
+    const PANEL_ORDER = { theory: 0, songbook: 1, rhythm: 2, tools: 3 };
+    // Where each panel reads its colour from: the panels paint from these settings, so
+    // the editor writes them instead of the section colour.
+    const PANEL_COLOR_SETTING = {
+        theory: 'fretboard_color', songbook: 'songbook_color', rhythm: 'rhythm_color'
+    };
+    const panelColors = { theory: '', songbook: '', rhythm: '' };
+    // The widgets a panel can mount: metronome, drums and the fretboard have their
+    // own panels, so they are not offered inside Tools.
+    const PANEL_WIDGETS = ['notes', 'delay', 'song', 'transposer', 'guitars'];
+
+    function pinnedFirst(list) {
+        const pinned = list.filter(function (s) { return s.key; })
+            .sort(function (a, b) {
+                const ka = PANEL_ORDER[a.key] === undefined ? 9 : PANEL_ORDER[a.key];
+                const kb = PANEL_ORDER[b.key] === undefined ? 9 : PANEL_ORDER[b.key];
+                return ka - kb;
+            });
+        return pinned.concat(list.filter(function (s) { return !s.key; }));
+    }
     const { $, api, toast, notify } = GPH.mgr;
 
     let sections = [];
+    let groups = [];
     let selectedId = null;
     let current = null;
     let widgets = [];
@@ -90,7 +116,7 @@
     }
 
     async function loadSections(preferId) {
-        sections = await api('GET', '/api/sections');
+        sections = pinnedFirst(await api('GET', '/api/sections'));
         renderSectionList();
         const target = pickTarget(preferId);
         if (target != null) { await selectSection(target); }
@@ -104,43 +130,182 @@
         return null;
     }
 
+    // A panel section paints its panel from a setting, not from the section colour,
+    // so its dot (and its header picker) follow that setting.
+    function dotColor(s) {
+        if (s.key && panelColors[s.key]) return panelColors[s.key];
+        return s.color || '#888';
+    }
+
     function renderSectionList() {
         const list = $('sectionList'); list.innerHTML = '';
         if (!sections.length) {
             const d = document.createElement('div'); d.className = 'empty'; d.textContent = 'No sections yet.'; list.appendChild(d); return;
         }
         sections.forEach(function (s, index) {
+            const pinned = !!s.key;
             const it = document.createElement('div');
-            it.className = 'section-item has-drag' + (s.id === selectedId ? ' selected' : '') +
-                (s.hidden ? ' is-hidden' : '');
+            it.className = 'section-item' + (pinned ? ' is-pinned' : ' has-drag') +
+                (s.id === selectedId ? ' selected' : '') + (s.hidden ? ' is-hidden' : '');
             it.dataset.id = String(s.id);
-            it.appendChild(GPH.mgr.dragHandle('Drag to reorder this section'));
-            const dot = document.createElement('span'); dot.className = 'section-dot'; dot.style.background = s.color || '#888'; it.appendChild(dot);
-            const lane = document.createElement('span');
-            lane.className = 'lane-badge' + ((s.lane || 1) === 3 ? ' is-rail' : '');
-            lane.textContent = (s.lane || 1) === 3 ? 'R' : 'L' + (s.lane || 1);
-            lane.title = (s.lane || 1) === 3 ? 'Right rail' : ('Left column, lane ' + (s.lane || 1));
-            it.appendChild(lane);
+            if (!pinned) it.appendChild(GPH.mgr.dragHandle('Drag to reorder this section'));
+            const dot = document.createElement('span'); dot.className = 'section-dot'; dot.style.background = dotColor(s); it.appendChild(dot);
             const nm = document.createElement('span'); nm.className = 'sname'; nm.textContent = s.title; it.appendChild(nm);
+            if (s.key) {
+                // A panel section: its rows are rendered inside that panel, so it has
+                // no icon of its own (see js/boards.js).
+                const tag = document.createElement('span');
+                tag.className = 'section-panel-tag';
+                tag.textContent = 'panel';
+                tag.title = 'Its rows are shown inside the ' + (PANEL_NAMES[s.key] || s.key) + ' panel';
+                it.appendChild(tag);
+            }
             const hide = mkIconBtn(s.hidden ? 'eye-off' : 'eye',
                 s.hidden ? 'Show this section' : 'Hide this section', null,
                 function (ev) { ev.stopPropagation(); toggleSectionHidden(s); });
             it.appendChild(hide);
-            // Arrows reorder inside the lane only; the column is the select in the editor.
+            // Arrows reorder inside the list; groups are picked in the editor.
             const prevSec = sections[index - 1];
             const nextSec = sections[index + 1];
             const up = mkBtn('↑', 'Move up', null, function (ev) { ev.stopPropagation(); moveSectionById(s.id, -1); });
-            up.disabled = !prevSec || (prevSec.lane || 1) !== (s.lane || 1);
+            up.disabled = pinned || !prevSec || !!prevSec.key;
             const down = mkBtn('↓', 'Move down', null, function (ev) { ev.stopPropagation(); moveSectionById(s.id, 1); });
-            down.disabled = !nextSec || (nextSec.lane || 1) !== (s.lane || 1);
+            down.disabled = pinned || !nextSec;
             it.appendChild(up); it.appendChild(down);
             it.addEventListener('click', function () { selectSection(s.id); });
             list.appendChild(it);
         });
         GPH.mgr.makeSortable(list, {
-            itemSelector: '.section-item[data-id]',
+            itemSelector: '.section-item[data-id]:not(.is-pinned)',
             onReorder: applySectionOrder
         });
+    }
+
+    // ---- groups: the icon that holds a few sections --------------------------
+    async function loadGroups() {
+        try {
+            const list = await api('GET', '/api/section-groups');
+            groups = Array.isArray(list) ? list : [];
+        } catch (e) {
+            groups = [];
+        }
+        renderGroupList();
+        paintGroupOptions();
+    }
+
+    function renderGroupList() {
+        const box = $('groupList');
+        if (!box) return;
+        box.innerHTML = '';
+        if (!groups.length) {
+            const d = document.createElement('div');
+            d.className = 'empty';
+            d.textContent = 'No groups yet.';
+            box.appendChild(d);
+            return;
+        }
+        groups.forEach(function (group, index) {
+            const row = document.createElement('div');
+            row.className = 'group-row';
+            row.dataset.id = String(group.id);
+            const color = document.createElement('input');
+            color.type = 'color';
+            color.className = 'group-color';
+            color.value = group.color || '#ff9800';
+            color.title = 'Group colour';
+            const name = document.createElement('input');
+            name.type = 'text';
+            name.className = 'group-name';
+            name.value = group.name || '';
+            name.placeholder = 'Group name';
+            name.maxLength = 120;
+            const up = mkBtn('\u2191', 'Move up', null, function () { moveGroup(group.id, -1); });
+            up.disabled = index === 0;
+            const down = mkBtn('\u2193', 'Move down', null, function () { moveGroup(group.id, 1); });
+            down.disabled = index === groups.length - 1;
+            const del = mkBtn('\u2715', 'Delete this group (its sections stay)', 'danger',
+                function () { deleteGroup(group); });
+            // Editing in place: no extra form for three fields.
+            name.addEventListener('change', function () { saveGroup(group.id, { name: name.value }); });
+            color.addEventListener('change', function () { saveGroup(group.id, { color: color.value }); });
+            row.appendChild(color);
+            row.appendChild(name);
+            row.appendChild(up);
+            row.appendChild(down);
+            row.appendChild(del);
+            box.appendChild(row);
+        });
+    }
+
+    function paintGroupOptions() {
+        const sel = $('sGroup');
+        if (!sel) return;
+        const value = (current && current.group_id) ? String(current.group_id) : '';
+        sel.innerHTML = '';
+        const none = document.createElement('option');
+        none.value = '';
+        none.textContent = '\u2014 No group \u2014';
+        sel.appendChild(none);
+        groups.forEach(function (group) {
+            const opt = document.createElement('option');
+            opt.value = String(group.id);
+            opt.textContent = group.name || 'Group';
+            sel.appendChild(opt);
+        });
+        sel.value = value;
+    }
+
+    async function saveGroup(id, body) {
+        try {
+            await api('PUT', '/api/section-groups/' + id, body);
+            notify();
+            await loadGroups();
+            toast('Group saved');
+        } catch (e) {
+            toast('Error: ' + e.message, true);
+        }
+    }
+
+    async function newGroup() {
+        try {
+            const r = await api('POST', '/api/section-groups', { name: 'New group' });
+            await loadGroups();
+            notify();
+            const input = document.querySelector('#groupList .group-row[data-id="' + r.id + '"] .group-name');
+            if (input) { input.focus(); input.select(); }
+            toast('Group created');
+        } catch (e) {
+            toast('Error: ' + e.message, true);
+        }
+    }
+
+    async function moveGroup(id, delta) {
+        const index = groups.findIndex(function (g) { return g.id === id; });
+        const target = index + delta;
+        if (index < 0 || target < 0 || target >= groups.length) return;
+        const order = groups.map(function (g) { return g.id; });
+        order.splice(target, 0, order.splice(index, 1)[0]);
+        try {
+            await api('POST', '/api/section-groups/reorder', { order: order });
+            await loadGroups();
+            notify();
+        } catch (e) {
+            toast('Error: ' + e.message, true);
+        }
+    }
+
+    async function deleteGroup(group) {
+        const name = group.name || 'Group';
+        if (!confirm('Delete the group "' + name + '"? Its sections stay, without a group.')) return;
+        try {
+            await api('DELETE', '/api/section-groups/' + group.id);
+            await loadGroups();
+            await loadSections(selectedId);
+            notify();
+            toast('Group deleted');
+        } catch (e) {
+            toast('Error: ' + e.message, true);
+        }
     }
 
     async function selectSection(id) {
@@ -155,8 +320,32 @@
         $('sectionEmpty').hidden = true;
         $('sectionEditor').hidden = false;
         $('sTitle').value = current.title || '';
+        // The colour stays in the header for every section: a panel reads it from its
+        // setting (free picker, any colour), a normal section from its own palette
+        // (select).
+        const set = (current.key && PANEL_COLOR_SETTING[current.key]) || '';
+        const colorField = document.querySelector('.section-color-field');
+        if (colorField) colorField.hidden = !!current.key && !set;
+        const sel = $('sColor');
+        if (sel) sel.hidden = !!set;
+        const colorLabel = document.querySelector('.section-color-field label');
+        if (colorLabel) colorLabel.htmlFor = set ? 'sPanelColor' : 'sColor';
+        const picker = $('sPanelColor');
+        if (picker) {
+            picker.hidden = !set;
+            if (set) picker.value = panelColors[current.key] || current.color || '#888888';
+        }
+        // The Theory panel keeps its tools and fretboard right here.
+        const panel = $('theoryPanel');
+        if (panel) {
+            panel.hidden = current.key !== 'theory';
+            if (current.key === 'theory' && GPH.mgr.loadTheoryTools) GPH.mgr.loadTheoryTools();
+        }
+        // A panel section is not part of the strip, so it has no group to pick.
+        const groupField = document.querySelector('.section-group-field');
+        if (groupField) groupField.hidden = !!current.key;
         colorOptions(current.color);
-        $('sLane').value = String(current.lane || 1);
+        paintGroupOptions();
         $('itemCount').textContent = '(' + (current.items ? current.items.length : 0) + ')';
         renderItems();
     }
@@ -166,8 +355,10 @@
     async function newSection() {
         try {
             await savePendingQuiet();
-            const r = await api('POST', '/api/sections', { title: 'New Section', description: '', color: COLORS[0],
-                                                           lane: current ? (current.lane || 1) : 1 });
+            const r = await api('POST', '/api/sections', {
+                title: 'New Section', description: '', color: COLORS[0],
+                group_id: (current && current.group_id) ? current.group_id : null
+            });
             notify(); toast('Section created'); await loadSections(r.id);
         } catch (e) { toast('Error: ' + e.message, true); }
     }
@@ -179,7 +370,7 @@
         await api('PUT', '/api/sections/' + current.id, {
             title: $('sTitle').value,
             color: $('sColor').value,
-            lane: parseInt($('sLane').value, 10) || 1
+            group_id: $('sGroup').value ? parseInt($('sGroup').value, 10) : null
         });
         const items = current.items || [];
         for (const it of items) {
@@ -237,49 +428,18 @@
         } catch (e) { toast('Error: ' + e.message, true); }
     }
 
-    // Persists a new section order. The lane of every section is kept and only
-    // the section that was actually dragged adopts the lane of its neighbour,
-    // so dragging in this list can also change the column.
-    async function applySectionOrder(ids, movedId) {
+    // Persists the new section order. One flat list: the board lays the sections
+    // out by group, so a single position per section is all it needs. The panel
+    // sections always go first, in their fixed order, whatever the list sent.
+    async function applySectionOrder(ids) {
         try { await savePendingQuiet(); } catch (ignore) { /* noop */ }
-        const nums = ids.map(function (id) { return Number(id); });
-        const byId = {};
-        sections.forEach(function (s) { byId[s.id] = s; });
-        const moved = (movedId !== undefined && movedId !== null) ? byId[Number(movedId)] : null;
-        if (moved) {
-            const i = nums.indexOf(Number(movedId));
-            const neighbour = byId[nums[i - 1]] || byId[nums[i + 1]];
-            if (neighbour) moved.lane = neighbour.lane || 1;
-        }
-        const perLane = { 1: [], 2: [], 3: [] };
-        nums.forEach(function (id) {
-            const s = byId[id];
-            if (!s) return;
-            perLane[s.lane || 1].push(id);
-        });
-        const layout = [];
-        [1, 2, 3].forEach(function (lane) {
-            perLane[lane].forEach(function (id, pos) {
-                layout.push({ id: id, lane: lane, position: pos });
-            });
-        });
+        const pinned = sections.filter(function (s) { return s.key; })
+            .map(function (s) { return s.id; });
+        const order = pinned.concat(ids.map(function (id) { return Number(id); })
+            .filter(function (id) { return pinned.indexOf(id) < 0; }));
         try {
-            await api('POST', '/api/sections/reorder', { layout: layout });
+            await api('POST', '/api/sections/reorder', { order: order });
             notify();
-        } catch (e) { toast('Error: ' + e.message, true); }
-        await loadSections(selectedId);
-    }
-
-    // Spreads the sections over the three lanes by size. It is only a starting
-    // point: they can be dragged again afterwards.
-    async function resetLayout() {
-        if (!sections.length) return;
-        try { await savePendingQuiet(); } catch (ignore) { /* noop */ }
-        try {
-            await api('POST', '/api/sections/reorder',
-                { layout: GPH.mgr.balanceLanes(sections) });
-            notify();
-            toast('Layout reset');
         } catch (e) { toast('Error: ' + e.message, true); }
         await loadSections(selectedId);
     }
@@ -337,10 +497,19 @@
         });
     }
 
-    function mkBtn(txt, title, cls, fn) {
+    // `icon` is optional: the shared SVG set draws the face, and an icon-only
+    // button takes the accessible name from the title (no OS emoji). `icon-btn`
+    // is the manager's own style for a button with no label.
+    function mkBtn(txt, title, cls, fn, icon) {
         const b = document.createElement('button');
-        b.className = 'btn small' + (cls ? ' ' + cls : '');
-        b.textContent = txt; b.title = title; b.addEventListener('click', fn);
+        b.className = 'btn small' + (cls ? ' ' + cls : '') + (icon && !txt ? ' icon-btn' : '');
+        if (icon && GPH.icons && GPH.icons.get) {
+            b.innerHTML = GPH.icons.get(icon) + (txt ? '<span>' + txt + '</span>' : '');
+            if (!txt) b.setAttribute('aria-label', title);
+        } else {
+            b.textContent = txt;
+        }
+        b.title = title; b.addEventListener('click', fn);
         return b;
     }
 
@@ -415,7 +584,7 @@
 
         const actions = document.createElement('div'); actions.className = 'item-actions';
         if (it.kind === 'folder') {
-            actions.appendChild(mkBtn('🔄', 'Rescan folder', null, function () { refreshFolder(it.id); }));
+            actions.appendChild(mkBtn('', 'Rescan folder', null, function () { refreshFolder(it.id); }, 'reset'));
         }
         const up = mkBtn('↑', 'Move up', null, function () { moveItem(idx, -1); }); up.disabled = idx === 0;
         const down = mkBtn('↓', 'Move down', null, function () { moveItem(idx, 1); }); down.disabled = idx === total - 1;
@@ -442,7 +611,7 @@
         actions.appendChild(hide);
         actions.appendChild(move);
         actions.appendChild(up); actions.appendChild(down);
-        actions.appendChild(mkBtn('🗑', 'Delete', 'danger', function () { delItem(it.id); }));
+        actions.appendChild(mkBtn('', 'Delete', 'danger', function () { delItem(it.id); }, 'trash'));
 
         const foot = document.createElement('div'); foot.className = 'item-foot';
         if (isDivider) {
@@ -557,13 +726,18 @@
             newFields.label = input(labelSlot, 'Divider text');
         } else if (kind === 'widget') {
             const sel = document.createElement('select'); sel.id = 'newWidgetKey';
-            widgets.forEach(function (w) { const o = document.createElement('option'); o.value = w.key; o.textContent = w.name; sel.appendChild(o); });
+            // In Tools the panel mounts them; elsewhere a widget item is a collapsed
+            // row, so all of them are allowed there.
+            const pool = (current && current.key === 'tools')
+                ? widgets.filter(function (w) { return PANEL_WIDGETS.indexOf(w.key) >= 0; })
+                : widgets;
+            pool.forEach(function (w) { const o = document.createElement('option'); o.value = w.key; o.textContent = w.name; sel.appendChild(o); });
             newFields.widget = sel;
             main.appendChild(sel);
             newFields.tag = input(tagSlot, 'Tag (optional)');
             newFields.label = input(labelSlot, 'Label (optional)');
         } else if (kind === 'folder' || kind === 'song' || kind === 'file') {
-            main.appendChild(mkBtn(kind === 'folder' ? '📁 Select folder' : '📄 Select file', 'Native dialog', 'primary', function () { choosePath(kind); }));
+            main.appendChild(mkBtn(kind === 'folder' ? 'Select folder' : 'Select file', 'Native dialog', 'primary', function () { choosePath(kind); }, kind === 'folder' ? 'folder' : 'file'));
             newFields.pathInfo = document.createElement('span'); newFields.pathInfo.className = 'mini';
             newFields.pathInfo.textContent = 'none selected';
             main.appendChild(newFields.pathInfo);
@@ -682,36 +856,20 @@
             .catch(function () { toast('Error saving setting', true); });
     }
 
-    function loadFretboardColor() {
-        GPH.settings.getOr('fretboard_color').then(function (v) {
-            var inp = $('fbColor');
-            if (inp) inp.value = v;
-        }).catch(function () {});
-    }
-
-    function resetFretboardColor() {
-        var v = GPH.settings.DEFAULTS.fretboard_color;
-        var inp = $('fbColor');
-        if (inp) inp.value = v;
-        putSetting('fretboard_color', v)
-            .then(function () { toast('Theory Section color reset to ' + v); })
-            .catch(function () { toast('Error saving setting', true); });
-    }
-
-    function loadSongbookColor() {
-        GPH.settings.getOr('songbook_color').then(function (v) {
-            var inp = $('sbColor');
-            if (inp) inp.value = v;
-        }).catch(function () {});
-    }
-
-    function resetSongbookColor() {
-        var v = GPH.settings.DEFAULTS.songbook_color;
-        var inp = $('sbColor');
-        if (inp) inp.value = v;
-        putSetting('songbook_color', v)
-            .then(function () { toast('Songbook color reset to ' + v); })
-            .catch(function () { toast('Error saving setting', true); });
+    // The panel colours come from their settings (that is what the panels paint), so
+    // they are read once and kept here for the list dots and the header picker.
+    function loadPanelColors() {
+        Object.keys(PANEL_COLOR_SETTING).forEach(function (key) {
+            GPH.settings.getOr(PANEL_COLOR_SETTING[key]).then(function (v) {
+                if (!v || panelColors[key] === v) return;
+                panelColors[key] = v;
+                if (current && current.key === key) {
+                    var inp = $('sPanelColor');
+                    if (inp) inp.value = v;
+                }
+                if (sections.length) renderSectionList();
+            }).catch(function () {});
+        });
     }
 
     // ---- FreqBlog API key (widget Song Info) ----
@@ -780,6 +938,25 @@
             .catch(function () { setKeyStatus('Could not check (offline?)', 'err'); });
     }
 
+    // Each tab borrows the icon its own view already draws in its header: the same
+    // node, cloned, so the seven glyphs have one source of truth (the view title).
+    function paintTabIcons() {
+        const map = { tabRoutines: 'viewRoutines', tabExercises: 'viewExercises',
+                      tabSections: 'viewSections', tabSongbook: 'viewSongbook',
+                      tabGuitars: 'viewGuitars', tabHistory: 'viewHistory',
+                      tabAbout: 'viewAbout' };
+        Object.keys(map).forEach(function (tabId) {
+            const tab = $(tabId);
+            const view = $(map[tabId]);
+            if (!tab || !view || tab.querySelector('.tab-ico')) return;
+            const icon = view.querySelector('.view-icon');
+            if (!icon) return;
+            const copy = icon.cloneNode(true);
+            copy.setAttribute('class', 'tab-ico');
+            tab.insertBefore(copy, tab.firstChild);
+        });
+    }
+
     function init() {
         if (!$('newSectionBtn')) return;
         colorOptions(COLORS[0]);
@@ -795,6 +972,7 @@
         if (tabHistory) tabHistory.addEventListener('click', function () { showView('history'); });
         const tabExercises = $('tabExercises');
         if (tabExercises) tabExercises.addEventListener('click', function () { showView('exercises'); });
+        paintTabIcons();
         // Deep link from the app (chart icon on the welcome card): manager.html?view=history
         try {
             const want = new URLSearchParams(location.search).get('view');
@@ -802,8 +980,8 @@
                 'songbook'].indexOf(want) >= 0) showView(want);
         } catch (e) { /* noop */ }
         $('newSectionBtn').addEventListener('click', newSection);
-        const resetLayoutBtn = $('resetLayoutBtn');
-        if (resetLayoutBtn) resetLayoutBtn.addEventListener('click', resetLayout);
+        const newGroupBtn = $('newGroupBtn');
+        if (newGroupBtn) newGroupBtn.addEventListener('click', newGroup);
         $('saveSectionBtn').addEventListener('click', saveSection);
         $('delSectionBtn').addEventListener('click', delSection);
         $('newItemKind').addEventListener('change', function () { renderNewItemFields(this.value); });
@@ -825,12 +1003,14 @@
         loadAccentSetting();
         var resetAccentBtn = $('resetAccentBtn');
         if (resetAccentBtn) resetAccentBtn.addEventListener('click', resetAccent);
-        var fbColorInput = $('fbColor');
-        if (fbColorInput) fbColorInput.addEventListener('change', function () { putSetting('fretboard_color', this.value); });
-        loadFretboardColor();
-        var sbColorInput = $('sbColor');
-        if (sbColorInput) sbColorInput.addEventListener('change', function () { putSetting('songbook_color', this.value); });
-        loadSongbookColor();
+        var panelColorInput = $('sPanelColor');
+        if (panelColorInput) panelColorInput.addEventListener('change', function () {
+            if (!current || !PANEL_COLOR_SETTING[current.key]) return;
+            panelColors[current.key] = this.value;
+            putSetting(PANEL_COLOR_SETTING[current.key], this.value);
+            renderSectionList();
+        });
+        loadPanelColors();
         var keyInp = $('fbApiKey');
         if (keyInp) {
             keyInp.addEventListener('change', saveApiKey);
@@ -846,13 +1026,10 @@
         var keyTest = $('fbApiKeyTest');
         if (keyTest) keyTest.addEventListener('click', function () { saveApiKey().then(testApiKey); });
         loadApiKey();
-        var resetFbBtn = $('resetFbColorBtn');
-        if (resetFbBtn) resetFbBtn.addEventListener('click', resetFretboardColor);
-        var resetSbBtn = $('resetSbColorBtn');
-        if (resetSbBtn) resetSbBtn.addEventListener('click', resetSongbookColor);
         renderNewItemFields('youtube');
         api('GET', '/api/widgets').then(function (w) { widgets = w || []; }).catch(function () {});
         loadSections().catch(function (e) { toast('Error: ' + e.message, true); });
+        loadGroups().catch(function () { /* the list stays empty */ });
     }
 
     document.addEventListener('DOMContentLoaded', init);

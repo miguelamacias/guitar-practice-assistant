@@ -14,6 +14,11 @@
         eye: '<path d="M2.6 12S6.3 5.8 12 5.8 21.4 12 21.4 12 17.7 18.2 12 18.2 2.6 12 2.6 12z"/><circle cx="12" cy="12" r="2.8"/>',
         'eye-off': '<path d="M3.2 3.2l17.6 17.6"/><path d="M9.8 6.2A8.9 8.9 0 0 1 12 6c5.7 0 9.4 6 9.4 6a16.2 16.2 0 0 1-3.5 3.9"/><path d="M6.1 7.1A16.4 16.4 0 0 0 2.6 12s3.7 6 9.4 6c1.4 0 2.7-.4 3.8-.9"/><path d="M10.3 10.3a2.5 2.5 0 0 0 3.4 3.4"/>',
         undo: '<path d="M9 5.4 4.2 10.2 9 15"/><path d="M4.2 10.2h9.6a5.4 5.4 0 0 1 0 10.8H9.4"/>',
+        /* Reset: two arrows, one per direction (no OS emoji, no colour of its own). */
+        reset: '<path d="M4.6 12a7.4 7.4 0 0 1 12.9-5"/><path d="M17.5 3.6v3.9h-3.9"/>' +
+            '<path d="M19.4 12a7.4 7.4 0 0 1-12.9 5"/><path d="M6.5 20.4v-3.9h3.9"/>',
+        trash: '<path d="M4.8 7.2h14.4"/><path d="M9.6 7.2V4.9h4.8v2.3"/>' +
+            '<path d="M6.9 7.2l.9 12h8.4l.9-12"/>',
         chevrons: '<path d="M7.6 6.6L13 12l-5.4 5.4"/><path d="M13.4 6.6L18.8 12l-5.4 5.4"/>',
         'check-box': '<rect x="4.2" y="4.2" width="15.6" height="15.6" rx="3"/><path d="M8 12.3l2.9 2.9 5.4-5.6"/>',
         box: '<rect x="4.2" y="4.2" width="15.6" height="15.6" rx="3"/>',
@@ -23,6 +28,8 @@
         external: '<path d="M13.4 4.6h6v6"/><path d="M19.4 4.6l-8.6 8.6"/><path d="M18.4 14.2V18a1.6 1.6 0 0 1-1.6 1.6H5.8A1.6 1.6 0 0 1 4.2 18V7.2a1.6 1.6 0 0 1 1.6-1.6H9.4"/>',
         video: '<rect x="3" y="6.2" width="18" height="11.6" rx="3.2"/><path d="M10.4 9.6l4.8 2.4-4.8 2.4z" fill="currentColor" stroke="none"/>',
         file: '<path d="M6.6 3.6h6.6l4.2 4.2v12.6H6.6z"/><path d="M13.2 3.6v4.2h4.2"/>',
+        folder: '<path d="M3.6 6.6h5.6l2.1 2.4h9.1v10.4H3.6z"/><path d="M3.6 9h16.8"/>',
+        close: '<path d="M6.8 6.8l10.4 10.4"/><path d="M17.2 6.8L6.8 17.2"/>',
         globe: '<circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4"/><path d="M12 3.8c3 2.6 3 13.8 0 16.4"/><path d="M12 3.8c-3 2.6-3 13.8 0 16.4"/>',
         music: '<circle cx="8.2" cy="17" r="2.5"/><circle cx="17.2" cy="14.8" r="2.5"/><path d="M10.7 17V7.4l9-1.9v9.3"/>',
         grip: '<circle cx="9" cy="6.4" r="1.35" fill="currentColor" stroke="none"/><circle cx="15" cy="6.4" r="1.35" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.35" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.35" fill="currentColor" stroke="none"/><circle cx="9" cy="17.6" r="1.35" fill="currentColor" stroke="none"/><circle cx="15" cy="17.6" r="1.35" fill="currentColor" stroke="none"/>',
