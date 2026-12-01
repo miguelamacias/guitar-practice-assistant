@@ -8,9 +8,18 @@
     const UI_KEY = 'gphSongbookUi';
     const STATUS_LABELS = { learning: 'Learning', polishing: 'Polishing', performance_ready: 'Ready' };
     // Same palette as the Manager: a section without its own colour uses this.
+    // No purple or magenta (the Songbook accent is #ba68c8), no orange (the app
+    // accent is #ff8040).
     const SECTION_COLORS = {
-        intro: '#4fc3f7', verse: '#7bd88f', chorus: '#ff8040', solo: '#ffb74d',
-        bridge: '#ba68c8', outro: '#9a9a9a', custom: '#607d8b'
+        intro: '#4fc3f7', verse: '#7bd88f', pre_chorus: '#ffd54f',
+        chorus: '#c6ff00', solo: '#d32f2f', bridge: '#26a69a',
+        outro: '#9a9a9a', custom: '#607d8b'
+    };
+    // Generic name of each kind, for the "Only chords" summary: a progression is
+    // "a verse", not "verse 1 with its timestamps". Same text as the Manager.
+    const SECTION_LABELS = {
+        intro: 'Intro', verse: 'Verse', pre_chorus: 'Pre chorus', chorus: 'Chorus',
+        solo: 'Solo', bridge: 'Bridge', outro: 'Outro'
     };
 
     let songs = [];
@@ -35,6 +44,8 @@
     // Chart transposition: a view only, the saved text never changes.
     let chartShift = 0;
     let lastLoopPaint = null;
+    // Last section painted as "playing" (the guard that keeps timeupdate cheap).
+    let lastPlayPaint = null;
 
     // ------------------------------------------------------------- helpers ---
 
@@ -52,10 +63,17 @@
                 // Last visited section of each song (highlight when reopening).
                 sections: (raw.sections && typeof raw.sections === 'object') ? raw.sections : {},
                 // Folded chart blocks, per song and block key.
-                charts: (raw.charts && typeof raw.charts === 'object') ? raw.charts : {}
+                charts: (raw.charts && typeof raw.charts === 'object') ? raw.charts : {},
+                // Follow the sounding section in the chart (chip in its header).
+                follow: raw.follow === true,
+                // Songs that open with their backing already playing, by song id.
+                autoplay: (raw.autoplay && typeof raw.autoplay === 'object') ? raw.autoplay : {}
             };
         } catch (e) {
-            return { q: '', status: '', songId: null, sections: {}, charts: {} };
+            return {
+                q: '', status: '', songId: null, sections: {}, charts: {},
+                follow: false, autoplay: {}
+            };
         }
     }
 
@@ -106,6 +124,34 @@
         block.classList.remove('is-collapsed');
         setChartCollapsed(block.dataset.chartKey || 'whole', false);
         paintChartBlock(block);
+    }
+
+    // ---- chart section: one fold for the whole card ---------------------------
+    // A long song can hold a dozen blocks; folding them one by one just to keep
+    // the page short is busywork, so the card folds from its own header. The key
+    // cannot collide with a block key ('whole') or a section id (a number).
+    const CHART_SECTION_KEY = '*chart';
+
+    function chartSectionFolded() {
+        return !!chartFolds()[CHART_SECTION_KEY];
+    }
+
+    function paintChartSection(box) {
+        if (!box) return;
+        const folded = chartSectionFolded();
+        box.classList.toggle('is-collapsed', folded);
+        const body = box.querySelector('.sb-ws-body');
+        if (body) body.hidden = folded;
+        const head = box.querySelector('.sb-ws-block-head');
+        if (head) head.setAttribute('aria-expanded', folded ? 'false' : 'true');
+        const arrow = box.querySelector('.sb-ws-toggle');
+        if (arrow) arrow.textContent = folded ? '\u25b8' : '\u25be';
+    }
+
+    function setChartSectionFolded(folded) {
+        chartFolds()[CHART_SECTION_KEY] = folded ? 1 : 0;
+        saveUi();
+        paintChartSection(document.querySelector('.sb-chart'));
     }
 
     function norm(text) {
@@ -261,6 +307,48 @@
         pstate = state;
         paintPlayer();
         paintLoopState();
+        paintPlayhead();
+    }
+
+    // The section under the playhead: the last one that has started. Sections
+    // normally touch (a new one starts where the previous ends), but times typed
+    // by hand can leave a hole; taking the last started one keeps the light on
+    // there instead of blinking off for a tick. Overlaps resolve to the section
+    // that started last as well.
+    function currentSectionAt(time) {
+        let found = null;
+        (song.sections || []).forEach(function (section) {
+            if (section.start_seconds == null || section.end_seconds == null) return;
+            if (section.start_seconds > time) return;
+            if (!found || section.start_seconds >= found.start_seconds) found = section;
+        });
+        return found;
+    }
+
+    // While the backing plays, its section is highlighted in the timeline and in
+    // the Structure chips. The chart is left alone unless the Follow chip is on:
+    // then the sounding block is brought into view (never unfolded, and only when
+    // the section changes, so a manual scroll is not fought).
+    function paintPlayhead() {
+        if (!song) return;
+        const api = playerApi();
+        const media = activeMedia();
+        const mine = !!(api && media && isLocalAudio(media) && pstate &&
+            api.currentSrc() === media.url);
+        const section = mine ? currentSectionAt(pstate.time) : null;
+        const key = section ? String(section.id) : '';
+        if (key === lastPlayPaint) return;
+        lastPlayPaint = key;
+        Array.prototype.forEach.call(
+            document.querySelectorAll('.sb-timeline-bar[data-section-id], ' +
+                '.sb-structure-row[data-section-id]'),
+            function (node) {
+                const on = key !== '' && Number(node.dataset.sectionId) === section.id;
+                node.classList.toggle('is-playing', on);
+                if (on) node.setAttribute('aria-current', 'true');
+                else node.removeAttribute('aria-current');
+            });
+        if (ui.follow && section) followTo(section);
     }
 
     // The workspace mirrors the play state of its backing and the A-B range;
@@ -338,6 +426,37 @@
         const state = api.state();
         if (state && state.playing) api.pause();
         else api.play();
+    }
+
+    // ---- study + play: the backing starts on open ---------------------------
+    // Per song, so a song learned slowly does not start by itself while another
+    // one is meant to be played along. It is the other half of the Follow chip:
+    // turning it on switches Follow on once (it can still be turned off alone).
+    function autoplayOn(id) {
+        return !!ui.autoplay[String(id)];
+    }
+
+    function setAutoplay(id, on) {
+        const key = String(id);
+        if (on) ui.autoplay[key] = 1;
+        else delete ui.autoplay[key];
+        saveUi();
+    }
+
+    // Starts the backing of the song that has just been opened. A page reload
+    // cannot autoplay (the browser wants a gesture), so the restore path skips it.
+    function autostartBacking() {
+        if (!song || !song.song || !autoplayOn(song.song.id)) return;
+        const media = activeMedia();
+        if (!isLocalAudio(media)) return;
+        const api = playerApi();
+        if (!api) return;
+        if (api.currentSrc() === media.url) {
+            const state = api.state();
+            if (!state || !state.playing) api.play();
+            return;
+        }
+        api.load(media.url, mediaTitle(media));   // loads and starts it
     }
 
     // Loads the active backing if it is not the one in the shared player.
@@ -419,25 +538,27 @@
         });
     }
 
-    // The backing lives in the shared player bar, so the workspace only needs
-    // the selector (which medium is loaded) plus the A-B chip of the range the
-    // songbook set. Keeping it here would be an empty player.
+    // Sub-section with the same frame as Structure and the chart: the title, the
+    // medium the shared bar plays, its play/pause and the A-B chip.
     function backingBar() {
-        const bar = el('div', 'sb-backing-bar');
+        const box = el('div', 'sb-ws-block sb-backing');
+        const head = el('div', 'sb-ws-block-head');
+        head.appendChild(el('h3', null, 'Backing Track'));
+        box.appendChild(head);
+
         const media = playableMedia();
         const active = activeMedia();
         if (!media.length) {
             const docs = (song.media || []).filter(function (item) { return item.url; });
             if (!docs.length) {
-                bar.appendChild(el('span', 'sb-ws-note', 'No backing track yet'));
-                return bar;
+                head.appendChild(el('span', 'sb-ws-note', 'No backing track yet'));
+                return box;
             }
-            bar.appendChild(el('span', 'sb-ws-note', 'No backing track, other media:'));
-            bar.appendChild(mediaChips(docs, false));
-            return bar;
+            head.appendChild(el('span', 'sb-ws-note', 'No backing track, other media:'));
+            head.appendChild(mediaChips(docs, false));
+            return box;
         }
 
-        bar.appendChild(el('span', 'sb-backing-label', 'Backing'));
         const picker = document.createElement('select');
         picker.className = 'sb-backing-select';
         picker.setAttribute('aria-label', 'Backing track');
@@ -454,9 +575,12 @@
             }.bind(this))[0];
             if (chosen) selectMedia(chosen);
         });
-        bar.appendChild(picker);
+        head.appendChild(picker);
+        // Study + play: with this chip on, opening the song starts this backing
+        // (and switches Follow on, so the chart moves with it).
+        if (isLocalAudio(active)) head.appendChild(autoplayChip());
         if (active && active.kind === 'youtube') {
-            bar.appendChild(el('span', 'sb-ws-note', 'YouTube preview only'));
+            head.appendChild(el('span', 'sb-ws-note', 'YouTube preview only'));
         }
 
         // Same round button and icons as the shared bar: the workspace starts
@@ -465,7 +589,7 @@
         play.type = 'button';
         play.setAttribute('aria-pressed', 'false');
         play.addEventListener('click', toggleBacking);
-        bar.appendChild(play);
+        head.appendChild(play);
 
         const range = el('button', 'sb-ab-chip');
         range.type = 'button';
@@ -484,16 +608,16 @@
             api.clearLoopRange();
             paintLoopState();
         });
-        bar.appendChild(range);
+        head.appendChild(range);
 
         const others = (song.media || []).filter(function (item) {
             return media.indexOf(item) < 0;
         });
-        if (others.length) bar.appendChild(mediaChips(others));
+        if (others.length) head.appendChild(mediaChips(others));
 
         playerRefs = { play: play, range: range, rangeText: rangeText };
         paintPlayer();
-        return bar;
+        return box;
     }
 
     function mediaChips(items, withLabel) {
@@ -548,7 +672,7 @@
         if (shapes && concert && shapes !== concert) meta.push('Key ' + concert + ' \u2192 ' + shapes);
         else if (shapes || concert) meta.push('Key ' + (shapes || concert));
         if (item.capo) meta.push('Capo ' + item.capo);
-        if (item.bpm) meta.push(item.bpm + ' BPM' + (item.bpm_target > item.bpm ? ' \u2192 ' + item.bpm_target : ''));
+        if (item.bpm) meta.push(item.bpm + ' BPM');
         if (item.tuning) meta.push(item.tuning);
         if (meta.length) card.appendChild(el('span', 'sb-card-meta', meta.join(' \u00b7 ')));
 
@@ -665,16 +789,16 @@
             strip.appendChild(box);
         }
         const data = song.song;
+        // Duration goes first and shares the row with the rest (the chips use an
+        // equal basis, so a filled song still fits on one line).
+        chip('Duration', data.duration_seconds ? fmtTime(data.duration_seconds) : '');
         chip('Key (concert)', data.key_concert);
         chip('Key (shapes)', data.key_shapes);
         chip('Capo', data.capo ? String(data.capo) : '');
         chip('BPM', data.bpm ? String(data.bpm) : '');
-        chip('Target', data.bpm_target ? String(data.bpm_target) : '');
-        chip('Achieved', data.bpm_current ? String(data.bpm_current) : '');
         chip('Tuning', data.tuning);
         chip('Time', data.time_signature);
         chip('Difficulty', data.difficulty ? String(data.difficulty) + ' / 5' : '');
-        chip('Duration', data.duration_seconds ? fmtTime(data.duration_seconds) : '');
         return strip;
     }
 
@@ -686,6 +810,28 @@
     function sectionColor(section) {
         return section.color || section.color_default ||
             SECTION_COLORS[section.kind] || SECTION_COLORS.custom;
+    }
+
+    // "Only chords" can be a summary of the progressions (a few sections hold them
+    // all) or a full transcription (every section has its own text). Only the
+    // summary drops the occurrence number and the timestamps: they belong to one
+    // verse, not to the progression.
+    function chordsSummary() {
+        if (chartMode() !== 'chords' || !song || !song.song) return false;
+        const list = song.sections || [];
+        const filled = list.filter(function (section) {
+            return (section.chords_text || '').trim();
+        }).length;
+        return filled > 0 && filled < list.length;
+    }
+
+    // Header of a chart block: the section with its range, or just its kind when
+    // the chart is a summary ("Verse", not "Verse 1 · 0:15–0:30").
+    function chartBlockTitle(section, summary) {
+        const name = section.name || 'Untitled';
+        if (summary) return SECTION_LABELS[section.kind] || name;
+        const range = sectionRange(section);
+        return name + (range ? '  \u00b7  ' + range : '');
     }
 
     function structureBlock() {
@@ -706,6 +852,7 @@
             const row = el('div', 'sb-structure-row' +
                 (loopSectionId === section.id ? ' is-looping' : ''));
             row.dataset.sectionId = String(section.id);
+            row.style.setProperty('--row-color', sectionColor(section));
             const main = el('button', 'sb-structure-main');
             main.type = 'button';
             const dot = el('span', 'sb-dot');
@@ -769,10 +916,13 @@
         lanes.forEach(function (lane) {
             const row = el('div', 'sb-timeline-lane');
             row.setAttribute('role', 'listitem');
-            lane.items.forEach(function (section) {
+            lane.items.forEach(function (section, index) {
                 const start = pct(section.start_seconds);
                 const width = Math.max(0.6, pct(section.end_seconds) - start);
+                // Sections touch, so only the outer ends of the strip are rounded.
                 const bar = el('button', 'sb-timeline-bar' +
+                    (index === 0 ? ' is-first' : '') +
+                    (index === lane.items.length - 1 ? ' is-last' : '') +
                     (loopSectionId === section.id ? ' is-looping' : ''));
                 bar.type = 'button';
                 bar.dataset.sectionId = String(section.id);
@@ -823,14 +973,37 @@
         else fit();
     }
 
+    // The chart block of the section marked as "here": the click in Structure and
+    // the follow-the-backing chip share this.
+    function markActiveBlock(sectionId) {
+        Array.prototype.forEach.call(
+            document.querySelectorAll('.sb-chart-block.is-active'),
+            function (node) { node.classList.remove('is-active'); });
+        const target = sectionId == null ? null : $('sbChartBlock-' + sectionId);
+        if (target) target.classList.add('is-active');
+        return target;
+    }
+
+    // Follow: bring the block of the sounding section into view. It never opens a
+    // folded block (it was folded on purpose) and it only moves when the section
+    // changes, so it does not fight a manual scroll.
+    function followTo(section) {
+        if (!section) return;
+        if (!song || !song.song || chartSectionFolded()) return;
+        const target = markActiveBlock(section.id);
+        if (!target) return;
+        const reduce = window.matchMedia &&
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        try {
+            target.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+        } catch (e) { /* noop */ }
+    }
+
     function activateSection(sectionId, scroll) {
         const target = $('sbChartBlock-' + sectionId);
         if (!target) return;
         expandChartBlock(target);
-        Array.prototype.forEach.call(
-            document.querySelectorAll('.sb-chart-block.is-active'),
-            function (node) { node.classList.remove('is-active'); });
-        target.classList.add('is-active');
+        markActiveBlock(sectionId);
         if (!scroll) return;
         try { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* noop */ }
     }
@@ -863,28 +1036,42 @@
         return out;
     }
 
-    // A line is a chord line when every token can be read as a chord.
+    // A line is a chord line when every token can be read as a chord (one
+    // authority for the app and the Manager preview: js/chordLines.js).
     function isChordLine(line) {
-        const tokens = line.trim().split(/\s+/);
-        if (!tokens.length) return false;
-        return tokens.every(function (token) {
-            return /^[A-G][#b]?[A-Za-z0-9+#\u00b0\u00f8()\u266f\u266d]*(\/[A-G][#b]?)?$/.test(token);
-        });
+        return GPH.chordLines ? GPH.chordLines.isChord(line) : false;
+    }
+
+    // Pasted charts bring zero-width junk along: it is invisible, but it hides
+    // the chord lines (no colour, no transposition) and shifts the columns.
+    function cleanChartLine(line) {
+        return GPH.chordLines ? GPH.chordLines.clean(line) : line;
+    }
+
+    // Decoration around a chord is kept as written: "(C#m" shifts to "(Dm", and a
+    // bar line, a repeat mark or "N.C." is left untouched.
+    function shiftToken(token, semitones) {
+        if (!GPH.chordLines || !GPH.chordLines.split) return shiftChord(token, semitones);
+        const parts = GPH.chordLines.split(token);
+        if (!parts.core) return token;
+        return parts.lead + shiftChord(parts.core, semitones) + parts.tail;
     }
 
     function transposeChart(text, semitones) {
         if (!semitones) return text;
         return String(text || '').split('\n').map(function (line) {
-            if (!isChordLine(line)) return line;
+            const clean = cleanChartLine(line);
+            if (!isChordLine(clean)) return clean;
             // Each token is replaced in place: the columns stay as written.
-            return line.replace(/\S+/g, function (token) { return shiftChord(token, semitones); });
+            return clean.replace(/\S+/g, function (token) { return shiftToken(token, semitones); });
         }).join('\n');
     }
 
-    function chartBlock(title, text, id, color, transpose) {
+    function chartBlock(title, text, id, color, transpose, big) {
         const key = id ? String(id) : 'whole';
         const folded = isChartCollapsed(key);
-        const block = el('div', 'sb-chart-block' + (folded ? ' is-collapsed' : ''));
+        const block = el('div', 'sb-chart-block' + (folded ? ' is-collapsed' : '') +
+            (big ? ' is-chords' : ''));
         if (id) block.id = 'sbChartBlock-' + id;
         block.dataset.chartKey = key;
         if (color) block.style.setProperty('--chord-color', color);
@@ -906,7 +1093,8 @@
         const pre = el('pre', 'sb-chart-text');
         const lyrics = !!transpose;          // free text is not interpreted
         String((lyrics ? transposeChart(text, chartShift) : text) || '')
-            .split('\n').forEach(function (line) {
+            .split('\n').forEach(function (raw) {
+                const line = cleanChartLine(raw);
                 const row = el('span', 'sb-chart-line');
                 if (lyrics && line.trim() && isChordLine(line)) row.classList.add('is-chord');
                 row.textContent = line || '\u00a0';
@@ -919,22 +1107,27 @@
 
     function fillChartBlocks(container) {
         const data = song.song;
-        const lyrics = data.chart_mode !== 'free';
-        if (lyrics) {
-            // "Whole song" first, then one block per section in list order.
-            if ((data.chart_text || '').trim()) {
-                container.appendChild(chartBlock('Whole song', data.chart_text, null, null, true));
+        const mode = chartMode();
+        if (mode === 'free') {
+            if ((data.free_text || '').trim()) {
+                container.appendChild(chartBlock('Chart', data.free_text, null, null, false, false));
             }
-            (song.sections || []).forEach(function (section) {
-                if (!(section.chart_text || '').trim()) return;
-                const range = sectionRange(section);
-                const title = (section.name || 'Untitled') + (range ? '  \u00b7  ' + range : '');
-                container.appendChild(chartBlock(title, section.chart_text, section.id,
-                    sectionColor(section), true));
-            });
-        } else if ((data.chart_text || '').trim()) {
-            container.appendChild(chartBlock('Chart', data.chart_text, null, null, false));
+            return;
         }
+        // 'lyrics' and 'chords' share the same shape: "Whole song" first, then one
+        // block per section in list order. Only the text and the size change.
+        const big = mode === 'chords';
+        const whole = (big ? data.chords_text : data.chart_text) || '';
+        if (whole.trim()) {
+            container.appendChild(chartBlock('Whole song', whole, null, null, true, big));
+        }
+        const summary = chordsSummary();
+        (song.sections || []).forEach(function (section) {
+            const text = (big ? section.chords_text : section.chart_text) || '';
+            if (!text.trim()) return;
+            container.appendChild(chartBlock(chartBlockTitle(section, summary), text,
+                section.id, sectionColor(section), true, big));
+        });
     }
 
     // The chart is written in the sounding key, so the shapes played with a capo
@@ -993,26 +1186,175 @@
         }
     }
 
+    // Three chart modes. 'lyrics' (chords over the words) and 'chords' (the same
+    // blocks, chords only and big) share the read-only chart machinery; 'free' is
+    // literal text for tabs, notes and anything else.
+    const CHART_MODE_LABELS = {
+        lyrics: 'With lyrics', chords: 'Only chords', free: 'Free text'
+    };
+    const CHART_MODE_NOTES = {
+        lyrics: 'Chords above the lyrics', chords: 'Chords only', free: 'Free text'
+    };
+
+    function chartMode() {
+        const mode = (song && song.song && song.song.chart_mode) || 'lyrics';
+        return mode === 'free' || mode === 'chords' ? mode : 'lyrics';
+    }
+
+    function closeChartModeMenus() {
+        Array.prototype.forEach.call(document.querySelectorAll('.sb-chart-mode-menu'),
+            function (menu) { menu.hidden = true; });
+        Array.prototype.forEach.call(document.querySelectorAll('.sb-chart-mode-btn'),
+            function (btn) { btn.setAttribute('aria-expanded', 'false'); });
+    }
+
+    // The mode lives in the song, so the app writes that one field back.
+    async function setChartMode(mode) {
+        if (!song) return;
+        closeChartModeMenus();
+        if (chartMode() === mode) return;
+        try {
+            await apiSend('PUT', '/api/songbook/songs/' + song.song.id, { chart_mode: mode });
+            song.song.chart_mode = mode;
+            render();
+            say('Chart mode: ' + CHART_MODE_LABELS[mode]);
+        } catch (e) {
+            say('Could not change the chart mode: ' + e.message);
+        }
+    }
+
+    function chartModeSwitch() {
+        const mode = chartMode();
+        const wrap = el('div', 'sb-chart-mode');
+        const btn = el('button', 'sb-chart-mode-btn');
+        btn.type = 'button';
+        btn.title = 'Chart mode';
+        btn.setAttribute('aria-label', 'Chart mode: ' + CHART_MODE_LABELS[mode]);
+        btn.setAttribute('aria-haspopup', 'true');
+        btn.setAttribute('aria-expanded', 'false');
+        btn.appendChild(el('span', 'sb-chart-mode-label', CHART_MODE_LABELS[mode]));
+        btn.appendChild(el('span', 'sb-chart-mode-caret', '\u25be'));
+        const menu = el('div', 'sb-chart-mode-menu');
+        menu.hidden = true;
+        Object.keys(CHART_MODE_LABELS).forEach(function (value) {
+            const item = el('button', 'sb-chart-mode-item' +
+                (value === mode ? ' is-on' : ''), CHART_MODE_LABELS[value]);
+            item.type = 'button';
+            item.setAttribute('aria-pressed', value === mode ? 'true' : 'false');
+            item.addEventListener('click', function () { setChartMode(value); });
+            menu.appendChild(item);
+        });
+        btn.addEventListener('click', function () {
+            const open = menu.hidden;
+            closeChartModeMenus();
+            if (open) {
+                menu.hidden = false;
+                btn.setAttribute('aria-expanded', 'true');
+            }
+        });
+        wrap.appendChild(btn);
+        wrap.appendChild(menu);
+        return wrap;
+    }
+
+    // Chip that makes the chart scroll to the sounding section. It needs the local
+    // backing: without audio there is no clock to follow.
+    function paintFollowChip() {
+        Array.prototype.forEach.call(document.querySelectorAll('.sb-follow'), function (node) {
+            node.classList.toggle('is-on', ui.follow);
+            node.setAttribute('aria-pressed', ui.follow ? 'true' : 'false');
+        });
+    }
+
+    // Study + play: the backing of this song starts as soon as it opens.
+    function autoplayChip() {
+        const on = autoplayOn(song.song.id);
+        const chip = el('button', 'sb-chip is-toggle sb-autoplay' + (on ? ' is-on' : ''));
+        chip.type = 'button';
+        chip.textContent = 'Auto-play';
+        chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+        chip.title = on
+            ? 'This song opens with its backing already playing'
+            : 'Start the backing as soon as this song opens';
+        chip.addEventListener('click', function () {
+            const next = !autoplayOn(song.song.id);
+            setAutoplay(song.song.id, next);
+            chip.classList.toggle('is-on', next);
+            chip.setAttribute('aria-pressed', next ? 'true' : 'false');
+            chip.title = next
+                ? 'This song opens with its backing already playing'
+                : 'Start the backing as soon as this song opens';
+            if (!next) return;
+            // Following is the other half of the mode: switch it on once, so the
+            // hybrid works out of the box (it can still be turned off on its own).
+            if (!ui.follow) {
+                ui.follow = true;
+                saveUi();
+                paintFollowChip();
+            }
+        });
+        return chip;
+    }
+
+    function followChip(box) {
+        const can = isLocalAudio(activeMedia());
+        const chip = el('button', 'sb-chip is-toggle sb-follow' + (ui.follow ? ' is-on' : ''));
+        chip.type = 'button';
+        chip.textContent = 'Follow';
+        chip.disabled = !can;
+        chip.setAttribute('aria-pressed', ui.follow ? 'true' : 'false');
+        chip.title = can
+            ? 'Scroll the chart to the section that is playing'
+            : 'Follow needs the local backing track of this song';
+        chip.addEventListener('click', function () {
+            ui.follow = !ui.follow;
+            saveUi();
+            paintFollowChip();
+            if (!ui.follow) return;
+            // Following under a folded card would show nothing: open it.
+            if (chartSectionFolded()) setChartSectionFolded(false);
+            paintChartSection(box);
+            followTo(pstate ? currentSectionAt(pstate.time) : null);
+        });
+        return chip;
+    }
+
     function chartEl() {
-        const data = song.song;
+        const mode = chartMode();
         const box = el('div', 'sb-ws-block sb-chart');
         const head = el('div', 'sb-ws-block-head');
         head.appendChild(el('h3', null, 'Chord chart'));
         head.appendChild(el('span', 'sb-ws-note',
-            data.chart_mode === 'free' ? 'Free text' : 'Chords above the lyrics'));
-        if (data.chart_mode !== 'free') head.appendChild(transposeControls());
+            CHART_MODE_NOTES[mode] + (chordsSummary() ? ' \u00b7 summary' : '')));
+        if (mode !== 'free') head.appendChild(followChip(box));
+        if (mode !== 'free') head.appendChild(transposeControls());
+        head.appendChild(chartModeSwitch());
+        const fold = el('button', 'sb-ws-toggle');
+        fold.type = 'button';
+        fold.title = 'Fold the whole chart';
+        fold.setAttribute('aria-label', 'Fold the whole chart');
+        head.appendChild(fold);
+        // The title folds the card; the controls inside the head keep their own
+        // job (the chip, the transpose and the mode switch are buttons).
+        head.addEventListener('click', function (e) {
+            if (e.target.closest('button')) return;
+            setChartSectionFolded(!chartSectionFolded());
+        });
+        fold.addEventListener('click', function () {
+            setChartSectionFolded(!chartSectionFolded());
+        });
         box.appendChild(head);
 
+        const body = el('div', 'sb-ws-body');
         const blocks = el('div', 'sb-chart-blocks');
         blocks.id = 'sbChartBlocks';
         blocks.setAttribute('role', 'group');
         blocks.setAttribute('aria-label', 'Chord chart');
         fillChartBlocks(blocks);
-        if (!blocks.children.length) {
-            box.appendChild(el('div', 'sb-empty', 'No chart yet. Write it in the Manager.'));
-            return box;
-        }
-        box.appendChild(blocks);
+        if (blocks.children.length) body.appendChild(blocks);
+        else body.appendChild(el('div', 'sb-empty', 'No chart yet. Write it in the Manager.'));
+        box.appendChild(body);
+        paintChartSection(box);
         return box;
     }
 
@@ -1028,19 +1370,19 @@
     function newDraft(base) {
         return {
             practiced_on: todayISO(),
-            bpm_achieved: base ? (base.bpm_achieved || 0) : 0,
             feel_score: base ? (base.feel_score || 0) : 0,
-            difficulty_score: base ? (base.difficulty_score || 0) : 0,
             sections: (base && base.sections ? base.sections : []).map(function (s) { return s.id; }),
             notes: base ? (base.notes || '') : ''
         };
     }
 
-    function logLine(log) {
-        const parts = [fmtDate(log.practiced_on)];
-        parts.push(log.bpm_achieved ? log.bpm_achieved + ' BPM' : 'No BPM');
-        parts.push(stars(log.feel_score));
-        return parts.join(' \u00b7 ');
+    // A log line: the date small and the stars a step bigger, because the stars
+    // are what the session says.
+    function logSummary(log) {
+        const box = el('span', 'sb-eval-log');
+        box.appendChild(el('span', 'sb-eval-log-date', fmtDate(log.practiced_on)));
+        box.appendChild(el('span', 'sb-eval-log-stars', stars(log.feel_score)));
+        return box;
     }
 
     function renderForm(box) {
@@ -1048,18 +1390,6 @@
         const form = el('div', 'sb-eval-form');
 
         const row = el('div', 'sb-eval-row');
-        const bpmField = el('label', 'sb-eval-field');
-        bpmField.appendChild(el('span', null, 'BPM achieved'));
-        const bpm = document.createElement('input');
-        bpm.type = 'number';
-        bpm.min = '0';
-        bpm.max = '400';
-        bpm.className = 'sb-eval-bpm';
-        bpm.value = draft.bpm_achieved ? String(draft.bpm_achieved) : '';
-        bpm.addEventListener('input', function () { draft.bpm_achieved = parseInt(this.value, 10) || 0; });
-        bpmField.appendChild(bpm);
-        row.appendChild(bpmField);
-
         const feelField = el('div', 'sb-eval-field');
         feelField.appendChild(el('span', null, 'Feel'));
         const feelBox = el('div', 'sb-stars');
@@ -1081,47 +1411,35 @@
         }
         feelField.appendChild(feelBox);
         row.appendChild(feelField);
-
-        const diffField = el('label', 'sb-eval-field');
-        diffField.appendChild(el('span', null, 'Difficulty'));
-        const diff = document.createElement('select');
-        diff.className = 'sb-eval-diff';
-        ['0', '1', '2', '3', '4', '5'].forEach(function (value) {
-            const opt = document.createElement('option');
-            opt.value = value;
-            opt.textContent = value === '0' ? '\u2014' : value;
-            diff.appendChild(opt);
-        });
-        diff.value = String(draft.difficulty_score || 0);
-        diff.addEventListener('change', function () { draft.difficulty_score = parseInt(this.value, 10) || 0; });
-        diffField.appendChild(diff);
-        row.appendChild(diffField);
         form.appendChild(row);
 
-        const sections = song.sections || [];
-        if (sections.length) {
-            const field = el('div', 'sb-eval-field');
-            field.appendChild(el('span', null, 'Sections practised'));
-            const chips = el('div', 'sb-eval-sections');
-            sections.forEach(function (section) {
-                const chip = el('button', 'sb-chip is-toggle' +
-                    (draft.sections.indexOf(section.id) >= 0 ? ' is-on' : ''), section.name || 'Untitled');
-                chip.type = 'button';
-                chip.style.setProperty('--chip-color', sectionColor(section));
-                chip.setAttribute('aria-pressed',
-                    draft.sections.indexOf(section.id) >= 0 ? 'true' : 'false');
-                chip.addEventListener('click', function () {
-                    const at = draft.sections.indexOf(section.id);
-                    if (at >= 0) draft.sections.splice(at, 1);
-                    else draft.sections.push(section.id);
-                    chip.classList.toggle('is-on', at < 0);
-                    chip.setAttribute('aria-pressed', at < 0 ? 'true' : 'false');
-                });
-                chips.appendChild(chip);
+        // Sections practised: "Whole song" comes first, because most sessions
+        // work the song end to end. It is logged as one more item (id 0) next to
+        // the real sections, so a day can be "Whole song" plus "Solo".
+        const field = el('div', 'sb-eval-field');
+        field.appendChild(el('span', null, 'Sections practised'));
+        const chips = el('div', 'sb-eval-sections');
+        const addChip = function (id, name, color) {
+            const on = draft.sections.indexOf(id) >= 0;
+            const chip = el('button', 'sb-chip is-toggle' + (on ? ' is-on' : ''), name);
+            chip.type = 'button';
+            if (color) chip.style.setProperty('--chip-color', color);
+            chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+            chip.addEventListener('click', function () {
+                const at = draft.sections.indexOf(id);
+                if (at >= 0) draft.sections.splice(at, 1);
+                else draft.sections.push(id);
+                chip.classList.toggle('is-on', at < 0);
+                chip.setAttribute('aria-pressed', at < 0 ? 'true' : 'false');
             });
-            field.appendChild(chips);
-            form.appendChild(field);
-        }
+            chips.appendChild(chip);
+        };
+        addChip(0, 'Whole song');
+        (song.sections || []).forEach(function (section) {
+            addChip(section.id, section.name || 'Untitled', sectionColor(section));
+        });
+        field.appendChild(chips);
+        form.appendChild(field);
 
         const notesField = el('label', 'sb-eval-field');
         notesField.appendChild(el('span', null, 'What worked / needs work'));
@@ -1151,51 +1469,6 @@
         box.appendChild(form);
     }
 
-    // Practice progress: the BPM achieved of every log, oldest first.
-    function progressEl() {
-        const logs = (song.logs || []).slice().reverse().filter(function (log) {
-            return Number(log.bpm_achieved) > 0;
-        });
-        if (logs.length < 2) return null;
-        const values = logs.map(function (log) { return Number(log.bpm_achieved); });
-        const min = Math.min.apply(null, values);
-        const max = Math.max.apply(null, values);
-        const span = Math.max(1, max - min);
-        const width = 220;
-        const height = 46;
-        const pad = 5;
-        const ns = 'http://www.w3.org/2000/svg';
-        const svg = document.createElementNS(ns, 'svg');
-        svg.setAttribute('class', 'sb-progress-chart');
-        svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
-        svg.setAttribute('role', 'img');
-        svg.setAttribute('aria-label', 'BPM progress from ' + values[0] + ' to ' +
-            values[values.length - 1] + ', minimum ' + min + ', maximum ' + max);
-        const points = values.map(function (value, index) {
-            const x = pad + (width - 2 * pad) * (index / (values.length - 1));
-            const y = height - pad - (height - 2 * pad) * ((value - min) / span);
-            return x.toFixed(1) + ',' + y.toFixed(1);
-        });
-        const line = document.createElementNS(ns, 'polyline');
-        line.setAttribute('points', points.join(' '));
-        line.setAttribute('class', 'sb-progress-line');
-        svg.appendChild(line);
-        const last = points[points.length - 1].split(',');
-        const dot = document.createElementNS(ns, 'circle');
-        dot.setAttribute('cx', last[0]);
-        dot.setAttribute('cy', last[1]);
-        dot.setAttribute('r', '2.6');
-        dot.setAttribute('class', 'sb-progress-dot');
-        svg.appendChild(dot);
-
-        const box = el('div', 'sb-progress');
-        box.appendChild(el('span', 'sb-ws-note', 'BPM progress'));
-        box.appendChild(svg);
-        box.appendChild(el('span', 'sb-progress-last',
-            values[0] + ' \u2192 ' + values[values.length - 1]));
-        return box;
-    }
-
     function evaluationEl() {
         const box = el('div', 'sb-ws-block sb-eval');
         const head = el('div', 'sb-ws-block-head');
@@ -1207,7 +1480,9 @@
         const latest = song.latest_log;
         if (latest) {
             const line = el('div', 'sb-eval-latest');
-            line.appendChild(el('span', 'sb-eval-latest-bpm', logLine(latest)));
+            const summary = el('span', 'sb-eval-latest-bpm');
+            summary.appendChild(logSummary(latest));
+            line.appendChild(summary);
             if (latest.sections && latest.sections.length) {
                 line.appendChild(el('span', 'sb-eval-latest-sections',
                     latest.sections.map(function (s) { return s.name || 'Untitled'; }).join(', ')));
@@ -1217,8 +1492,6 @@
         } else {
             box.appendChild(el('div', 'sb-empty', 'No practice logged yet.'));
         }
-        const progress = progressEl();
-        if (progress) box.appendChild(progress);
 
         if (formOpen) {
             renderForm(box);
@@ -1236,21 +1509,45 @@
         }
 
         const logs = song.logs || [];
-        if (logs.length > 1 || (logs.length === 1 && !today)) {
+        if (logs.length) {
             const history = el('div', 'sb-eval-history');
             history.appendChild(el('h4', null, 'Recent'));
             logs.slice(0, 6).forEach(function (log) {
                 const row = el('div', 'sb-eval-history-row');
-                row.appendChild(el('span', 'sb-eval-history-date', logLine(log)));
+                row.appendChild(logSummary(log));
                 if (log.sections && log.sections.length) {
                     row.appendChild(el('span', 'sb-eval-history-sections',
                         log.sections.map(function (s) { return s.name || 'Untitled'; }).join(', ')));
                 }
+                const del = el('button', 'sb-eval-log-del', '\u2715');
+                del.type = 'button';
+                del.title = 'Delete the log of ' + fmtDate(log.practiced_on);
+                del.setAttribute('aria-label', del.title);
+                del.addEventListener('click', function () { deleteLog(log); });
+                row.appendChild(del);
                 history.appendChild(row);
             });
             box.appendChild(history);
         }
         return box;
+    }
+
+    async function deleteLog(log) {
+        if (!song || !log) return;
+        if (!confirm('Delete the log of ' + fmtDate(log.practiced_on) + '?')) return;
+        try {
+            const r = await apiSend('DELETE',
+                '/api/songbook/songs/' + song.song.id + '/logs/' + log.id);
+            song.logs = r.logs || [];
+            song.latest_log = r.latest_log || null;
+            formOpen = false;
+            draft = null;
+            await refreshList();
+            render();
+            say('Log deleted');
+        } catch (e) {
+            say('Could not delete the log: ' + e.message);
+        }
     }
 
     async function saveLog(button) {
@@ -1260,7 +1557,6 @@
             const result = await apiSend('POST', '/api/songbook/songs/' + song.song.id + '/logs', draft);
             song.logs = result.logs || [];
             song.latest_log = result.latest_log || null;
-            if (result.song) song.song.bpm_current = result.song.bpm_current || 0;
             formOpen = false;
             draft = null;
             await refreshList();
@@ -1277,12 +1573,6 @@
         const data = song.song;
 
         const head = el('div', 'sb-ws-head');
-        const back = el('button', 'sb-btn sb-ws-back', '\u2190');
-        back.type = 'button';
-        back.title = 'Back to Songbook';
-        back.setAttribute('aria-label', 'Back to Songbook');
-        back.addEventListener('click', close);
-        head.appendChild(back);
 
         // Title and artist share one line: the artist alone used to cost a row.
         const titleBox = el('div', 'sb-ws-titlebox');
@@ -1293,6 +1583,28 @@
             STATUS_LABELS[data.status] || 'Learning'));
         titleBox.appendChild(titleLine);
         head.appendChild(titleBox);
+
+        // Song actions at the end of the row: edit it in the Manager or go back.
+        const actions = el('div', 'sb-ws-actions');
+        const edit = el('button', 'sb-btn sb-ws-edit', 'Edit');
+        edit.type = 'button';
+        edit.title = 'Edit this song in the Manager';
+        edit.addEventListener('click', function () {
+            if (GPH.openManager && song) {
+                GPH.openManager('songbook', { song: song.song.id });
+            }
+        });
+        actions.appendChild(edit);
+
+        // Back to the list: the house button of the fretboard (fb-stats-home),
+        // so both "go home" controls look the same.
+        const back = el('button', 'metro-btn small sb-ws-back', '\u2302');
+        back.type = 'button';
+        back.title = 'Back to Songbook';
+        back.setAttribute('aria-label', 'Back to Songbook');
+        back.addEventListener('click', close);
+        actions.appendChild(back);
+        head.appendChild(actions);
         wrap.appendChild(head);
 
         wrap.appendChild(metaStrip());
@@ -1318,6 +1630,7 @@
         box.innerHTML = '';
         playerRefs = null;
         lastLoopPaint = null;
+        lastPlayPaint = null;
         box.appendChild(inWorkspace ? workspaceEl() : listEl());
         fitTimelineLabels(box);
         // The live region is always there, so a message is read out when it
@@ -1333,7 +1646,7 @@
         songs = data.songs || [];
     }
 
-    async function open(id) {
+    async function open(id, autostart) {
         try {
             const detail = await apiGet('/api/songbook/songs/' + id);
             if (detail.song && detail.song.hidden) {
@@ -1365,6 +1678,8 @@
             subscribePlayer();
             // Where the user left this song: highlight, never a jump on load.
             if (ui.sections[id] != null) activateSection(ui.sections[id], false);
+            // Study + play: the backing starts with the song (see autostartBacking).
+            if (autostart !== false) autostartBacking();
             return true;
         } catch (e) {
             say('Could not open the song');
@@ -1392,7 +1707,8 @@
             if (ui.songId != null) {
                 const exists = songs.some(function (item) { return item.id === ui.songId; });
                 if (exists) {
-                    await open(ui.songId);
+                    // Restore, not a click: no browser gesture, so no autoplay.
+                    await open(ui.songId, false);
                 } else {
                     ui.songId = null;
                     saveUi();
@@ -1428,6 +1744,13 @@
     function init() {
         if (mounted || !body()) return;
         mounted = true;
+        document.addEventListener('mousedown', function (event) {
+            if (event.target.closest && event.target.closest('.sb-chart-mode')) return;
+            closeChartModeMenus();
+        });
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') closeChartModeMenus();
+        });
         load();
     }
 

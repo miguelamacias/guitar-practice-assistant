@@ -10,3 +10,11 @@ The project rules live in `.clinerules/rules.md`. Read that file and follow it a
 - The harness is allowed only when (a) the user asks for it, or (b) the change is not visible by eye: schema/DB, data, endpoints, statistics, shared logic or migrations.
 - When in doubt: no harness. Report, say what was not tested and move on.
 - Never negotiated, whatever the size: a verified backup before touching schema or data, nothing destructive without permission, and always saying what was not tested.
+
+## Correct solution vs. the rules (binding)
+
+- If the user asks for a change and there is a **more correct** way that conflicts with a rule (data or schema, migration, destructive action), do **not** silently ship the conservative half or leave a leftover "just in case": **stop and propose** the correct version, with what it implies, so the user can approve it.
+- No dead weight: an unused column is garbage, just like unused CSS, helpers or flags kept "in case they come back". Adding a column, a file or a helper is cheap; leaving it unused is not.
+- The protective floor still holds: no data or schema change without explicit permission and a verified backup — the difference is that the agent **asks** for that permission instead of settling for the dirty option.
+- If a change that looked small leaves a leftover (an unused column, field or mode), say so before finishing and propose cleaning it in the same change.
+

@@ -371,8 +371,6 @@ CREATE TABLE IF NOT EXISTS songbook_songs (
     bpm INTEGER NOT NULL DEFAULT 0,
     bpm_exact REAL,
     bpm_alt INTEGER,
-    bpm_target INTEGER NOT NULL DEFAULT 0,
-    bpm_current INTEGER NOT NULL DEFAULT 0,
     key_concert TEXT NOT NULL DEFAULT '',
     key_shapes TEXT NOT NULL DEFAULT '',
     capo INTEGER NOT NULL DEFAULT 0,
@@ -381,8 +379,10 @@ CREATE TABLE IF NOT EXISTS songbook_songs (
     difficulty INTEGER NOT NULL DEFAULT 0,
     notes TEXT NOT NULL DEFAULT '',
     chart_mode TEXT NOT NULL DEFAULT 'lyrics'
-        CHECK (chart_mode IN ('lyrics', 'free')),
+        CHECK (chart_mode IN ('lyrics', 'chords', 'free')),
     chart_text TEXT NOT NULL DEFAULT '',
+    chords_text TEXT NOT NULL DEFAULT '',
+    free_text TEXT NOT NULL DEFAULT '',
     metronome_cfg_json TEXT NOT NULL DEFAULT '',
     drums_cfg_json TEXT NOT NULL DEFAULT '',
     metadata_source TEXT NOT NULL DEFAULT '',
@@ -421,6 +421,7 @@ CREATE TABLE IF NOT EXISTS songbook_sections (
     end_seconds REAL,
     color TEXT NOT NULL DEFAULT '',
     chart_text TEXT NOT NULL DEFAULT '',
+    chords_text TEXT NOT NULL DEFAULT '',
     notes TEXT NOT NULL DEFAULT '',
     CHECK (start_seconds IS NULL OR start_seconds >= 0),
     CHECK (end_seconds IS NULL OR end_seconds > start_seconds)
@@ -431,10 +432,7 @@ CREATE TABLE IF NOT EXISTS songbook_practice_logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     song_id INTEGER NOT NULL REFERENCES songbook_songs(id) ON DELETE CASCADE,
     practiced_on TEXT NOT NULL,
-    bpm_achieved INTEGER NOT NULL DEFAULT 0,
     feel_score INTEGER NOT NULL DEFAULT 0 CHECK (feel_score BETWEEN 0 AND 5),
-    difficulty_score INTEGER NOT NULL DEFAULT 0
-        CHECK (difficulty_score BETWEEN 0 AND 5),
     sections_json TEXT NOT NULL DEFAULT '',
     notes TEXT NOT NULL DEFAULT '',
     session_id INTEGER,
@@ -658,6 +656,92 @@ def _migrate_songbook_section_kinds(conn):
     return True
 
 
+def _migrate_songbook_chart_modes(conn):
+    """`chart_mode` gains 'chords', and each mode keeps its own chart text.
+
+    SQLite cannot alter a CHECK, so `songbook_songs` is rebuilt with the same
+    columns plus `chords_text`/`free_text` and the new CHECK, copying the rows 1:1
+    (only the columns both tables share). A song left in 'free' kept its chart in
+    `chart_text`: it moves to `free_text`, so the lyrics whole-song block starts
+    empty and the three modes are independent.
+    Idempotent: once the stored SQL knows 'chords', nothing happens.
+    """
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='songbook_songs'"
+    ).fetchone()
+    sql = (row[0] if row else '') or ''
+    if not sql or "'chords'" in sql:
+        return False
+    new_cols = [
+        ('id', 'INTEGER PRIMARY KEY AUTOINCREMENT'),
+        ('title', "TEXT NOT NULL DEFAULT ''"),
+        ('artist', "TEXT NOT NULL DEFAULT ''"),
+        ('duration_seconds', 'INTEGER NOT NULL DEFAULT 0'),
+        ('status', "TEXT NOT NULL DEFAULT 'learning'"
+                   " CHECK (status IN ('learning', 'polishing', 'performance_ready'))"),
+        ('hidden', 'INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))'),
+        ('bpm', 'INTEGER NOT NULL DEFAULT 0'),
+        ('bpm_exact', 'REAL'),
+        ('bpm_alt', 'INTEGER'),
+        ('key_concert', "TEXT NOT NULL DEFAULT ''"),
+        ('key_shapes', "TEXT NOT NULL DEFAULT ''"),
+        ('capo', 'INTEGER NOT NULL DEFAULT 0'),
+        ('tuning', "TEXT NOT NULL DEFAULT 'Standard'"),
+        ('time_signature', "TEXT NOT NULL DEFAULT '4/4'"),
+        ('difficulty', 'INTEGER NOT NULL DEFAULT 0'),
+        ('notes', "TEXT NOT NULL DEFAULT ''"),
+        ('chart_mode', "TEXT NOT NULL DEFAULT 'lyrics'"
+                       " CHECK (chart_mode IN ('lyrics', 'chords', 'free'))"),
+        ('chart_text', "TEXT NOT NULL DEFAULT ''"),
+        ('chords_text', "TEXT NOT NULL DEFAULT ''"),
+        ('free_text', "TEXT NOT NULL DEFAULT ''"),
+        ('metronome_cfg_json', "TEXT NOT NULL DEFAULT ''"),
+        ('drums_cfg_json', "TEXT NOT NULL DEFAULT ''"),
+        ('metadata_source', "TEXT NOT NULL DEFAULT ''"),
+        ('metadata_confidence', 'REAL'),
+        ('created_at', "TEXT DEFAULT (datetime('now'))"),
+        ('updated_at', "TEXT DEFAULT (datetime('now'))"),
+    ]
+    old_cols = [r[1] for r in conn.execute('PRAGMA table_info(songbook_songs)').fetchall()]
+    shared = [name for name, _ddl in new_cols if name in old_cols]
+    conn.execute('CREATE TABLE songbook_songs_new (%s)'
+                 % ', '.join('%s %s' % (name, ddl) for name, ddl in new_cols))
+    conn.execute('INSERT INTO songbook_songs_new (%s) SELECT %s FROM songbook_songs'
+                 % (', '.join(shared), ', '.join(shared)))
+    # A chart written in 'free' lived in `chart_text`: it becomes the free text.
+    conn.execute("UPDATE songbook_songs_new"
+                 " SET free_text = chart_text, chart_text = ''"
+                 " WHERE chart_mode = 'free' AND chart_text <> ''")
+    conn.execute('DROP TABLE songbook_songs')
+    conn.execute('ALTER TABLE songbook_songs_new RENAME TO songbook_songs')
+    conn.commit()
+    return True
+
+
+def _migrate_songbook_drop_columns(conn):
+    """Drops the Songbook columns nothing uses any more.
+
+    `songbook_songs.bpm_target` (a goal), `songbook_songs.bpm_current` (derived
+    from the last log), `songbook_practice_logs.bpm_achieved` (a tempo per log)
+    and `songbook_practice_logs.difficulty_score` (a difficulty per log; the song
+    has its own) are gone from the schema. Nothing else uses them (no index,
+    trigger or view), so SQLite's DROP COLUMN is enough. Idempotent: each drop is
+    skipped once its column is gone.
+    """
+    dropped = []
+    for table, column in (('songbook_songs', 'bpm_target'),
+                          ('songbook_songs', 'bpm_current'),
+                          ('songbook_practice_logs', 'bpm_achieved'),
+                          ('songbook_practice_logs', 'difficulty_score')):
+        cols = [r[1] for r in conn.execute('PRAGMA table_info(' + table + ')').fetchall()]
+        if cols and column in cols:
+            conn.execute('ALTER TABLE %s DROP COLUMN %s' % (table, column))
+            dropped.append(table + '.' + column)
+    if dropped:
+        conn.commit()
+    return dropped
+
+
 def _migrate(conn):
     """Anade columnas nuevas a tablas existentes (bases de datos antiguas)."""
     scols = [r[1] for r in conn.execute('PRAGMA table_info(sections)').fetchall()]
@@ -776,6 +860,9 @@ def _migrate(conn):
         if rname not in rcols:
             conn.execute('ALTER TABLE routines ADD COLUMN %s %s' % (rname, rddl))
     _migrate_songbook_section_kinds(conn)
+    add_cols('songbook_sections', [('chords_text', "TEXT NOT NULL DEFAULT ''")])
+    _migrate_songbook_chart_modes(conn)
+    _migrate_songbook_drop_columns(conn)
     # fretboard_cell_stats: `mode` joins the unique key so each mode keeps its own
     # timings (the grade uses a different speed scale per mode). Old rows -> ''.
     ccols = [r[1] for r in conn.execute('PRAGMA table_info(fretboard_cell_stats)').fetchall()]
@@ -3733,14 +3820,19 @@ def get_settings_prefix(conn, prefix):
 # See docs/implemented-SONGBOOK_PLAN.md.
 
 SONGBOOK_STATUSES = ('learning', 'polishing', 'performance_ready')
-SONGBOOK_CHART_MODES = ('lyrics', 'free')
+SONGBOOK_CHART_MODES = ('lyrics', 'chords', 'free')
 SONGBOOK_MEDIA_KINDS = ('audio', 'youtube', 'external', 'file')
 SONGBOOK_MEDIA_ROLES = ('backing', 'reference', 'chart', 'other')
 SONGBOOK_SECTION_KINDS = ('intro', 'verse', 'pre_chorus', 'chorus', 'solo',
                           'bridge', 'outro', 'custom')
+# Section colours. No purple or magenta: the Songbook accent is #ba68c8, so the
+# sections have to stand out against it. No orange either: the app accent is
+# #ff8040 (chorus used to be exactly that). Checked with CIEDE2000: the chromatic
+# kinds are all >= 21 apart from each other, the only closer pair is the two
+# neutrals (outro/custom, 16), and every colour is >= 19.7 away from both accents.
 SONGBOOK_SECTION_COLORS = {
-    'intro': '#4fc3f7', 'verse': '#7bd88f', 'pre_chorus': '#ff80ff',
-    'chorus': '#ff8040', 'solo': '#ffb74d', 'bridge': '#ba68c8',
+    'intro': '#4fc3f7', 'verse': '#7bd88f', 'pre_chorus': '#ffd54f',
+    'chorus': '#c6ff00', 'solo': '#d32f2f', 'bridge': '#26a69a',
     'outro': '#9a9a9a', 'custom': '#607d8b',
 }
 SONGBOOK_MAX_MEDIA = 100
@@ -3750,12 +3842,14 @@ SONGBOOK_MAX_SECONDS = 86400          # a section longer than a day is a typo
 SONGBOOK_MAX_BPM = 400                # the metronome itself still caps at 240
 SONGBOOK_MAX_CHART = 50000
 SONGBOOK_DEFAULT_TEXT = 'Untitled'    # a section without a name is still a block
+SONGBOOK_WHOLE_SONG = 'Whole song'    # log item 0: the song played end to end
 
 # Columns of a song, in the order `create_songbook_song` writes them.
 SONGBOOK_SONG_COLUMNS = (
     'title', 'artist', 'duration_seconds', 'status', 'hidden', 'bpm', 'bpm_exact',
-    'bpm_alt', 'bpm_target', 'key_concert', 'key_shapes', 'capo', 'tuning',
+    'bpm_alt', 'key_concert', 'key_shapes', 'capo', 'tuning',
     'time_signature', 'difficulty', 'notes', 'chart_mode', 'chart_text',
+    'chords_text', 'free_text',
     'metronome_cfg_json', 'drums_cfg_json', 'metadata_source', 'metadata_confidence',
 )
 
@@ -3841,8 +3935,7 @@ def _sb_song_fields(data):
     """Validated `songbook_songs` columns from a write payload -> (fields, error).
 
     Only the keys present in the payload come back, so a partial update never
-    touches the rest. `bpm_current` is not accepted: it is derived from the
-    practice logs (`bpm_achieved`).
+    touches the rest.
     """
     if not isinstance(data, dict):
         return None, 'invalid_payload'
@@ -3866,14 +3959,16 @@ def _sb_song_fields(data):
         if len(notes) > 5000:
             return None, 'invalid_notes'
         out['notes'] = notes
-    if 'chart_text' in data:
-        chart = str(data.get('chart_text') or '')
-        if len(chart) > SONGBOOK_MAX_CHART:
-            return None, 'invalid_chart_text'
-        out['chart_text'] = chart
+    for key, error in (('chart_text', 'invalid_chart_text'),
+                       ('chords_text', 'invalid_chords_text'),
+                       ('free_text', 'invalid_free_text')):
+        if key in data:
+            text = str(data.get(key) or '')
+            if len(text) > SONGBOOK_MAX_CHART:
+                return None, error
+            out[key] = text
     for key, low, high in (('duration_seconds', 0, SONGBOOK_MAX_SECONDS),
                            ('bpm', 0, SONGBOOK_MAX_BPM),
-                           ('bpm_target', 0, SONGBOOK_MAX_BPM),
                            ('capo', 0, 12), ('difficulty', 0, 5)):
         if key in data:
             number, ok = _sb_bounded_int(data.get(key), low, high)
@@ -3998,12 +4093,16 @@ def _sb_section_items(data):
         chart = str(it.get('chart_text') or '')
         if len(chart) > SONGBOOK_MAX_CHART:
             return None, 'invalid_section_chart'
+        chords = str(it.get('chords_text') or '')
+        if len(chords) > SONGBOOK_MAX_CHART:
+            return None, 'invalid_section_chords'
         notes = str(it.get('notes') or '')
         if len(notes) > 5000:
             return None, 'invalid_section_notes'
         items.append({'name': name, 'kind': kind, 'start_seconds': start,
                       'end_seconds': end, 'color': color,
-                      'chart_text': chart, 'notes': notes})
+                      'chart_text': chart, 'chords_text': chords,
+                      'notes': notes})
     return items, None
 
 
@@ -4019,8 +4118,6 @@ def _sb_song_dict(row):
         'bpm': row['bpm'] or 0,
         'bpm_exact': row['bpm_exact'],
         'bpm_alt': row['bpm_alt'],
-        'bpm_target': row['bpm_target'] or 0,
-        'bpm_current': row['bpm_current'] or 0,
         'key_concert': row['key_concert'] or '',
         'key_shapes': row['key_shapes'] or '',
         'capo': row['capo'] or 0,
@@ -4030,6 +4127,8 @@ def _sb_song_dict(row):
         'notes': row['notes'] or '',
         'chart_mode': row['chart_mode'] or 'lyrics',
         'chart_text': row['chart_text'] or '',
+        'chords_text': row['chords_text'] or '',
+        'free_text': row['free_text'] or '',
         'metronome_cfg': _json_dict(row['metronome_cfg_json']),
         'drums_cfg': _json_dict(row['drums_cfg_json']),
         'metadata_source': row['metadata_source'] or '',
@@ -4063,6 +4162,7 @@ def _sb_section_dict(row):
         'color_default': SONGBOOK_SECTION_COLORS.get(
             kind, SONGBOOK_SECTION_COLORS['custom']),
         'chart_text': row['chart_text'] or '',
+        'chords_text': row['chords_text'] or '',
         'notes': row['notes'] or '',
     }
 
@@ -4079,9 +4179,7 @@ def _sb_log_dict(row):
     return {
         'id': row['id'], 'song_id': row['song_id'],
         'practiced_on': row['practiced_on'],
-        'bpm_achieved': row['bpm_achieved'] or 0,
         'feel_score': row['feel_score'] or 0,
-        'difficulty_score': row['difficulty_score'] or 0,
         'sections': snapshots,
         'notes': row['notes'] or '',
         'session_id': row['session_id'],
@@ -4150,8 +4248,6 @@ def _sb_card_dict(row, primary, backings_count):
         'status': row['status'] or 'learning',
         'hidden': bool(row['hidden']),
         'bpm': row['bpm'] or 0,
-        'bpm_target': row['bpm_target'] or 0,
-        'bpm_current': row['bpm_current'] or 0,
         'key_concert': row['key_concert'] or '',
         'key_shapes': row['key_shapes'] or '',
         'capo': row['capo'] or 0,
@@ -4248,10 +4344,11 @@ def _sb_replace_sections(conn, sid, items):
     for pos, it in enumerate(items or []):
         conn.execute(
             'INSERT INTO songbook_sections(song_id, name, kind, position,'
-            ' start_seconds, end_seconds, color, chart_text, notes)'
-            ' VALUES(?,?,?,?,?,?,?,?,?)',
+            ' start_seconds, end_seconds, color, chart_text, chords_text, notes)'
+            ' VALUES(?,?,?,?,?,?,?,?,?,?)',
             (sid, it['name'], it['kind'], pos, it['start_seconds'],
-             it['end_seconds'], it['color'], it['chart_text'], it['notes']))
+             it['end_seconds'], it['color'], it['chart_text'],
+             it['chords_text'], it['notes']))
 
 
 def create_songbook_song(conn, data):
@@ -4344,6 +4441,11 @@ def _sb_log_sections(conn, sid, value):
         section_id, ok = _sb_bounded_int(raw, 0, 2 ** 31)
         if not ok:
             return None, 'invalid_log_sections'
+        if section_id == 0:
+            # 0 is the whole song (it has no live row): the name is fixed here so
+            # a log can say "Whole song" next to the sections that were worked.
+            out.append({'id': 0, 'name': SONGBOOK_WHOLE_SONG})
+            continue
         name = str(it.get('name') or '') if isinstance(it, dict) else ''
         out.append({'id': section_id,
                     'name': (name or names.get(section_id, ''))[:200]})
@@ -4363,15 +4465,9 @@ def upsert_songbook_song_log(conn, sid, data):
         datetime.strptime(practiced_on, '%Y-%m-%d')
     except ValueError:
         return {'error': 'invalid_practiced_on'}
-    bpm, ok = _sb_bounded_int(data.get('bpm_achieved') or 0, 0, SONGBOOK_MAX_BPM)
-    if not ok:
-        return {'error': 'invalid_bpm_achieved'}
     feel, ok = _sb_bounded_int(data.get('feel_score') or 0, 0, 5)
     if not ok:
         return {'error': 'invalid_feel_score'}
-    difficulty, ok = _sb_bounded_int(data.get('difficulty_score') or 0, 0, 5)
-    if not ok:
-        return {'error': 'invalid_difficulty_score'}
     sections, err = _sb_log_sections(conn, sid, data.get('sections'))
     if err:
         return {'error': err}
@@ -4382,21 +4478,16 @@ def upsert_songbook_song_log(conn, sid, data):
     if not ok:
         return {'error': 'invalid_session_id'}
     conn.execute(
-        'INSERT INTO songbook_practice_logs(song_id, practiced_on, bpm_achieved,'
-        ' feel_score, difficulty_score, sections_json, notes, session_id)'
-        ' VALUES(?,?,?,?,?,?,?,?)'
+        'INSERT INTO songbook_practice_logs(song_id, practiced_on,'
+        ' feel_score, sections_json, notes, session_id)'
+        ' VALUES(?,?,?,?,?,?)'
         ' ON CONFLICT(song_id, practiced_on) DO UPDATE SET'
-        ' bpm_achieved=excluded.bpm_achieved, feel_score=excluded.feel_score,'
-        ' difficulty_score=excluded.difficulty_score,'
+        ' feel_score=excluded.feel_score,'
         ' sections_json=excluded.sections_json, notes=excluded.notes,'
         " session_id=excluded.session_id, updated_at=datetime('now')",
-        (sid, practiced_on, bpm, feel, difficulty,
+        (sid, practiced_on, feel,
          json.dumps(sections, ensure_ascii=False) if sections else '',
          notes, session_id))
-    # `bpm_current` mirrors the last achieved tempo; the log stays the history.
-    if bpm > 0:
-        conn.execute("UPDATE songbook_songs SET bpm_current=?,"
-                     " updated_at=datetime('now') WHERE id=?", (bpm, sid))
     conn.commit()
     logs = songbook_song_logs(conn, sid)
     row = conn.execute(
@@ -4406,6 +4497,20 @@ def upsert_songbook_song_log(conn, sid, data):
             'latest_log': logs[0] if logs else None,
             'logs': logs,
             'song': _sb_card(conn, sid)}
+
+
+def delete_songbook_song_log(conn, sid, log_id):
+    """Delete one practice log of a song; the id has to belong to that song."""
+    row = conn.execute(
+        'SELECT id FROM songbook_practice_logs WHERE id=? AND song_id=?',
+        (log_id, sid)).fetchone()
+    if not row:
+        return None
+    conn.execute('DELETE FROM songbook_practice_logs WHERE id=?', (log_id,))
+    conn.commit()
+    logs = songbook_song_logs(conn, sid)
+    return {'deleted': log_id, 'logs': logs,
+            'latest_log': logs[0] if logs else None}
 
 
 # ------------------------- Song resources of catalog exercises ------------

@@ -68,6 +68,12 @@
 - No usar datos reales para tests ni seeds que puedan sobrescribir datos.
 - Ante la más mínima posibilidad de perder datos: parar y consultar al usuario.
 
+## Solución correcta frente a las normas
+- Si el usuario propone un cambio y hay una forma **más correcta** de hacerlo que choca con una norma (tocar datos o esquema, migración, acción destructiva), **no** se aplica en silencio la versión conservadora ni se deja un resto "por si acaso": **parar y proponer** la versión correcta con lo que implica, para que el usuario dé su aprobado.
+- Nada de restos que ensucien: una columna muerta es basura, igual que un CSS, un helper o un flag que ya no se usa "por si luego vuelve". Crear una columna, un fichero o un helper es barato; dejarlos sin uso no.
+- Lo que **no** cambia es el suelo protector: sin permiso explícito no se tocan datos ni esquema, y siempre con backup verificado. La diferencia es que aquí el agente **pide** ese permiso en vez de conformarse con la opción sucia.
+- Si un cambio que parecía pequeño deja restos (una columna, un campo, un modo que ya no se usa), se dice antes de terminar y se propone limpiarlos en el mismo cambio.
+
 ## Verificación proporcional al riesgo
 - La verificación se ajusta al riesgo del cambio, no al revés. Probar de más también cuesta tiempo y tokens del usuario: una batería lenta para un retoque es un error de criterio, no una virtud.
 - **Regla por defecto: la UI la comprueba el usuario.** El proyecto se trabaja con la app abierta y el resultado se ve en segundos. El agente entrega el cambio, dice qué no ha probado y sigue; no monta nada para "demostrarlo".

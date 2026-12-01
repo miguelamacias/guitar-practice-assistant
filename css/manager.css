@@ -89,6 +89,12 @@ input[type=text], input[type=number], textarea {
     padding: 8px 10px; font-family: inherit; font-size: 0.9rem; width: 100%;
 }
 textarea { resize: vertical; min-height: 44px; }
+/* Chart editor: the columns are the content, so it is monospaced and never wraps
+   (a long line scrolls), exactly like the preview below it. */
+#sbChartText, #sbChartSectionText {
+    font-family: Consolas, "Courier New", monospace; font-size: 0.82rem;
+    line-height: 1.45; white-space: pre; overflow-x: auto;
+}
 .editor-actions { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
 /* Routine head: "On routine finish" select + the routine buttons on one line,
    the buttons pinned to the right (same grammar as .section-head-row). */
@@ -994,6 +1000,8 @@ body.catalog-view .catalog-editor-panel {
     font-family: Consolas, "Courier New", monospace; font-size: 0.82rem;
     line-height: 1.45; white-space: pre; overflow-x: auto; min-height: 90px;
 }
+/* Only chords: the preview shows the chord lines bigger, like the app does. */
+.sb-preview-line.is-chord { font-size: 1.1rem; font-weight: 700; line-height: 1.55; }
 .sb-tool-card {
     background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 8px; padding: 12px 14px;
@@ -1018,6 +1026,7 @@ body.catalog-view .catalog-editor-panel {
     padding: 8px 9px; margin-bottom: 7px; background: var(--panel);
 }
 .sb-log-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sb-log-del { margin-left: auto; }
 .sb-log-head b { font-size: 0.82rem; }
 .sb-log-meta { color: var(--muted); font-size: 0.76rem; }
 .sb-log-notes { color: #ccc; font-size: 0.8rem; margin-top: 3px; white-space: pre-wrap; }

@@ -15,7 +15,7 @@
         } catch (e) { /* private mode: the CSS default is the shipped one */ }
     </script>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>%F0%9F%8E%B8</text></svg>">
-    <link rel="stylesheet" href="css/manager.css?v=89">
+    <link rel="stylesheet" href="css/manager.css?v=94">
 </head>
 <body>
 <div class="mgr" id="managerTopbar">
@@ -318,25 +318,21 @@
                 </div>
 
                 <div id="sbPanelTheory" class="sb-panel" hidden>
-                    <div class="sb-grid-4">
+                    <div class="sb-grid-3">
                         <div class="field">
                             <label for="sbBpm">BPM</label>
                             <input type="number" id="sbBpm" min="0" max="400">
                         </div>
                         <div class="field">
-                            <label for="sbBpmTarget">BPM target</label>
-                            <input type="number" id="sbBpmTarget" min="0" max="400">
-                        </div>
-                        <div class="field">
-                            <label for="sbBpmCurrent">BPM achieved</label>
-                            <input type="number" id="sbBpmCurrent" min="0" max="400" readonly tabindex="-1">
-                        </div>
-                        <div class="field">
                             <label for="sbCapo">Capo</label>
                             <input type="number" id="sbCapo" min="0" max="12">
                         </div>
+                        <div class="field">
+                            <label for="sbTuning">Tuning</label>
+                            <input type="text" id="sbTuning" maxlength="40" placeholder="Standard" autocomplete="off">
+                        </div>
                     </div>
-                    <div class="sb-grid-4">
+                    <div class="sb-grid-3">
                         <div class="field">
                             <label for="sbKeyConcert">Key (concert) <span class="sub">sounds</span></label>
                             <input type="text" id="sbKeyConcert" maxlength="12" placeholder="A" autocomplete="off">
@@ -344,10 +340,6 @@
                         <div class="field">
                             <label for="sbKeyShapes">Key (shapes) <span class="sub">written</span></label>
                             <input type="text" id="sbKeyShapes" maxlength="12" placeholder="G" autocomplete="off">
-                        </div>
-                        <div class="field">
-                            <label for="sbTuning">Tuning</label>
-                            <input type="text" id="sbTuning" maxlength="40" placeholder="Standard" autocomplete="off">
                         </div>
                         <div class="field">
                             <label for="sbTimeSignature">Time signature</label>
@@ -383,10 +375,15 @@
                     <div class="sb-grid-2">
                         <div class="field">
                             <label for="sbChartMode">Chart mode</label>
-                            <select id="sbChartMode">
-                                <option value="lyrics">Lyrics (chords above the lines)</option>
-                                <option value="free">Free text</option>
-                            </select>
+                            <div class="field-row">
+                                <select id="sbChartMode">
+                                    <option value="lyrics">With lyrics (chords above the lines)</option>
+                                    <option value="chords">Only chords</option>
+                                    <option value="free">Free text</option>
+                                </select>
+                                <button id="sbCopyLyricsBtn" class="btn small" type="button" hidden
+                                        title="Copy the lyrics chart (whole song and every section) into the chord chart">Copy from lyrics</button>
+                            </div>
                         </div>
                     </div>
                     <div class="field">
@@ -397,7 +394,7 @@
                         <label for="sbChartSectionSel">Section block</label>
                         <select id="sbChartSectionSel" aria-label="Section to edit"></select>
                         <textarea id="sbChartSectionText" rows="7" spellcheck="false"></textarea>
-                        <p class="about-note">In lyrics mode each pair of lines is a chord line over a lyric line; spaces fix the columns.</p>
+                        <p class="about-note">With lyrics, each pair of lines is a chord line over a lyric line; in Only chords the same blocks show just the chords, bigger. Spaces fix the columns, and each mode keeps its own text.</p>
                     </div>
                     <h3 class="cat-h3">Preview</h3>
                     <pre id="sbChartPreview" class="sb-chart-preview"></pre>
@@ -483,14 +480,10 @@
                         <button id="sbLogAddBtn" class="btn primary small" type="button">+ Add log</button>
                     </div>
                     <div id="sbLogForm" class="sb-log-form" hidden>
-                        <div class="sb-grid-4">
+                        <div class="sb-grid-2">
                             <div class="field">
                                 <label for="sbLogDate">Date</label>
                                 <input type="date" id="sbLogDate">
-                            </div>
-                            <div class="field">
-                                <label for="sbLogBpm">BPM achieved</label>
-                                <input type="number" id="sbLogBpm" min="0" max="400">
                             </div>
                             <div class="field">
                                 <label for="sbLogFeel">Feel</label>
@@ -501,17 +494,6 @@
                                     <option value="3">★★★ 3</option>
                                     <option value="4">★★★★ 4</option>
                                     <option value="5">★★★★★ 5</option>
-                                </select>
-                            </div>
-                            <div class="field">
-                                <label for="sbLogDifficulty">Difficulty</label>
-                                <select id="sbLogDifficulty">
-                                    <option value="0">—</option>
-                                    <option value="1">1</option>
-                                    <option value="2">2</option>
-                                    <option value="3">3</option>
-                                    <option value="4">4</option>
-                                    <option value="5">5</option>
                                 </select>
                             </div>
                         </div>
@@ -770,10 +752,17 @@
             </div>
         </div>
         <div class="field">
-            <label>Fretboard Trainer color</label>
+            <label>Theory Section color</label>
             <div class="field-row">
                 <input type="color" id="fbColor" value="#607d8b">
                 <button id="resetFbColorBtn" class="btn small" title="Restore the default color (#607d8b)">Reset</button>
+            </div>
+        </div>
+        <div class="field">
+            <label>Songbook color</label>
+            <div class="field-row">
+                <input type="color" id="sbColor" value="#ba68c8">
+                <button id="resetSbColorBtn" class="btn small" title="Restore the default color (#ba68c8)">Reset</button>
             </div>
         </div>
     </div>
@@ -942,7 +931,7 @@
     </div>
 
     <div class="about-card">
-        <h2>About <span class="about-version">v1.5.6</span></h2>
+        <h2>About <span class="about-version">v1.6.0</span></h2>
         <p>A personal practice companion to organize your daily guitar routine. It combines a step-by-step practice assistant with a countdown timer, a metronome, a drum machine and your backing tracks &amp; resources — all in one place.</p>
         <ul class="about-list">
             <li><b>Practice Assistant</b> — guided routine with a per-exercise timer, progress bar, and an end-of-time chime + flash.</li>
@@ -985,10 +974,11 @@
 <script src="js/manager.js?v=41"></script>
 <script src="js/managerExercises.js?v=10"></script>
 <script src="js/managerPaths.js?v=3"></script>
-<script src="js/managerSections.js?v=30"></script>
+<script src="js/managerSections.js?v=31"></script>
 <script src="js/managerGuitars.js?v=3"></script>
 <script src="js/songMeta.js?v=3"></script>
-<script src="js/managerSongbook.js?v=9"></script>
+<script src="js/chordLines.js?v=3"></script>
+<script src="js/managerSongbook.js?v=20"></script>
 <script src="js/managerHistory.js?v=43"></script>
 </body>
 </html>

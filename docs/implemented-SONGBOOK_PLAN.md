@@ -1192,9 +1192,12 @@ Dos vistas:
 
 ### 11.3 Colores
 
-- Paleta fija de tipos (defaults guardados como hex):
-  - intro `#4fc3f7`; verse `#7bd88f`; chorus `#ff8040`; solo `#ffb74d`;
-    bridge `#ba68c8`; outro `#9a9a9a`; custom `#607d8b`.
+- Paleta fija de tipos (defaults guardados como hex), sin morados/rosas y sin
+  naranja (es el acento de la app):
+  - intro `#4fc3f7`; verse `#7bd88f`; pre_chorus `#ffd54f`; chorus `#c6ff00`;
+    solo `#d32f2f`; bridge `#26a69a`; outro `#9a9a9a`; custom `#607d8b`.
+  - Verificada con CIEDE2000: los tipos cromáticos quedan a ΔE ≥ 21 entre sí y
+    a ΔE ≥ 19,7 de ambos acentos (`#ff8040` naranja, `#ba68c8` morado *Songbook*).
 - El color se guarda por sección; si está vacío se usa el default de su `kind`.
 - El color debe ser un hex validado (`#rrggbb`) o vacío.
 
@@ -1892,11 +1895,14 @@ Decisiones que el documento no cerraba; cerradas en esta revisión:
 > **Key (shapes)** a partir de **Key (concert)** cuando esta última tiene valor
 > (capo N = shapes N semitonos por debajo de concert); con la tonalidad de
 > concierto vacía no se toca. Además: al añadir una sección su inicio se
-> rellena con el fin de la anterior + 1 s, los campos de tiempo (`m:ss`) se
+> rellena con el fin de la anterior (secciones que **se tocan**, sin hueco y sin
+> solape; la timeline solo redondea los extremos de la franja), los campos de
+> tiempo (`m:ss`) se
 > formatean solos al escribir (`245` → `2:45`) y la ficha de la app **no lleva
-> reproductor propio**: solo el selector de backing con su botón play/pause —que
-> arranca ese backing en la barra global, nunca en un segundo reproductor— y el
-> chip A–B, porque el transporte es la barra global del reproductor.
+> reproductor propio**: solo un bloque **Backing Track** con el marco de
+> Structure (selector, botón play/pause que arranca ese backing en la barra
+> global —nunca en un segundo reproductor— y chip A–B), porque el transporte es
+> la barra global del reproductor.
 > Y en el pulido final: el tipo
 > de sección **`pre_chorus`** (migración que recrea `songbook_sections` con el
 > CHECK nuevo, copiando las filas 1:1) y la timeline más alta, con el nombre en
@@ -1904,8 +1910,72 @@ Decisiones que el documento no cerraba; cerradas en esta revisión:
 > de la canción (capo 2 → −2 semitonos sobre el texto escrito) y el botón
 > central vuelve a ese valor por defecto, no a 0. Los bloques del chart se
 > pliegan por su cabecera (estado recordado por canción), los acordes se pintan
-> en negrita con el color de la sección y la cabecera del workspace usa una
-> flecha sola, con título y artista en la misma línea.
+> en negrita con el color de la sección y la cabecera del workspace lleva
+> título y artista en la misma línea, con la casita de vuelta al final (el mismo
+> `metro-btn` del fretboard, `&#8962;`, tooltip "Back to Songbook"). Mientras
+> suena el backing, la sección bajo el playhead se resalta en la timeline
+> (`is-playing`) y en su chip de Structure, siguiendo a la última sección que ha
+> empezado (un hueco entre secciones no la apaga: sigue la anterior hasta que
+> empieza la siguiente); el chart no se
+> toca, para no desplegar bloques que el usuario haya plegado.
+>
+> **BPM target retirado (2026-12-01):** el Songbook no trabaja por objetivos de
+> tempo. El editor ya no pide el campo, la app no lo muestra (ni el chip *Target*
+> ni el `→ objetivo` de las tarjetas) y la API no lo devuelve
+> (`_sb_song_dict` / `_sb_card_dict`). La columna `bpm_target` **sale también de
+> la base**: ya no está en el esquema de `db.py` ni en `SONGBOOK_SONG_COLUMNS`, y
+> una migración idempotente la borra de las bases antiguas
+> (`ALTER TABLE ... DROP COLUMN`; ningún índice, disparador ni vista la usaba).
+>
+> **El BPM de la evaluación también se fue (2026-12-01):** los logs ya no guardan
+> tempo. Fuera el campo `BPM achieved` de los formularios (app y Manager), el chip
+> *ACHIEVED* del workspace, la gráfica **BPM progress** y las dos columnas que lo
+> sostenían (`songbook_practice_logs.bpm_achieved` y la derivada
+> `songbook_songs.bpm_current`), borradas por la misma migración. El `bpm` de la
+> canción se queda: es el tempo del tema, no un objetivo ni un logro.
+>
+> **`Whole song` en el log (2026-12-01):** el formulario abre con un chip
+> **Whole song** delante de las secciones. Es el ítem `id 0` de `sections_json` y
+> el servidor le fija el nombre (`SONGBOOK_WHOLE_SONG`), así que se guarda y se
+> lee como una sección más y puede combinarse con `Solo` (pulido general + trabajo
+> fino el mismo día).
+>
+> **Dificultad del log fuera (2026-12-01):** `songbook_practice_logs.difficulty_score`
+> era un valor por sesión que solo se pintaba en el histórico del Manager y no
+> tocaba la canción. Se va con la misma migración; la dificultad que manda es
+> `songbook_songs.difficulty`, la de la ficha (chip *DIFFICULTY* del workspace).
+>
+> **Acento propio (2026-12-01):** la sección toma `--accent` del color de su
+> cabecera (`--accent: var(--sec-color, #ba68c8)` en `.songbook-section`), como
+> Theory, así que estrellas, chips, botones y títulos de bloque usan el morado de
+> la sección y no el acento de la app. Ese color es un ajuste
+> (`songbook_color`, por defecto `#ba68c8`) editable en **Settings >
+> Appearance**, igual que `fretboard_color` (cuyo rótulo pasa a *Theory Section
+> color*). En el histórico del log las estrellas van en un `span` propio
+> (`.sb-eval-log-stars`), algo más grandes que la fecha.
+>
+> **Borrar logs (2026-12-01):** `DELETE /api/songbook/songs/<id>/logs/<log_id>`
+> (`delete_songbook_song_log`, comprobando que el log es de esa canción). La ✕
+> aparece en el histórico de la app y en el del Manager; la respuesta devuelve la
+> lista y el último log ya recalculados.
+>
+> **Editar desde la canción abierta (2026-12-01):** el workspace lleva un botón
+> **Edit** a la izquierda de la casita (misma fila, misma familia de botones) que
+> llama a `GPH.openManager('songbook', { song: <id> })`; el Manager entiende
+> `?song=<id>` y, al mostrar la pestaña, abre esa canción con el panel *Details*,
+> sin pasar por la lista. `openManager(view, params)` ya servía para `new=1`.
+>
+> **Tres modos de chart (2026-12-01):** `chart_mode` = `lyrics` | `chords` |
+> `free`, y cada uno guarda su texto: `chart_text` (letras, whole + por sección),
+> `chords_text` (acordes, whole + por sección) y `free_text` (texto libre, solo
+> whole). `lyrics` y `chords` comparten forma (Whole song + bloques por sección,
+> transposición con default capo) y sólo cambia el peso: en `chords` la línea de
+> acordes va a 1.35rem en negrita. `free` no se interpreta. El Manager tiene
+> *Copy from lyrics* (acción puntual, pregunta antes de pisar). En la app el modo
+> se cambia desde un chevron en la cabecera del bloque (PUT parcial con
+> `chart_mode`). La migración recrea `songbook_songs` 1:1 para ampliar el CHECK y
+> mueve el `chart_text` de las canciones en `free` a `free_text`. El detector de
+> líneas de acordes vive en `js/chordLines.js` (app + preview del Manager).
 >
 > En la lista de la app las tarjetas se reparten la fila (`auto-fit`, así una
 > canción suelta o tres ocupan todo el ancho), **la tarjeta entera es el botón que
@@ -1961,3 +2031,81 @@ Decisiones que el documento no cerraba; cerradas en esta revisión:
    escribe sola en la canción; la ficha la edita a mano o la rellena FreqBlog.
 6. **Timeline**: se dibuja solo si la canción tiene duración y alguna sección
    con inicio y fin; si no, queda la lista de secciones.
+
+## 26. Seguir el backing y plegar el chart (2026-12-01)
+
+Pedido del usuario: que el chart se desplace solo según avanza la canción, con un
+chip que se marque/desmarque, y poder plegar la sección *Chord chart* entera sin
+ir bloque a bloque.
+
+- **Chip `Follow`** en la cabecera de *Chord chart* (solo en *With lyrics* y
+  *Only chords*: en *Free* hay un único bloque sin sección que seguir). Es
+  `sb-chip is-toggle` con `aria-pressed`; deshabilitado si la canción no tiene
+  backing local, porque sin audio no hay reloj.
+- **Qué hace**: al cambiar la sección que suena (`paintPlayhead()` ya lo calcula
+  y solo repinta cuando cambia de verdad), marca `is-active` en el bloque de esa
+  sección y lo trae al centro con `scrollIntoView` suave (instantáneo con
+  `prefers-reduced-motion`). Al encender el chip salta de inmediato.
+- **Qué no hace**: no despliega bloques plegados (se plegaron a propósito), no
+  recentra de forma continua (solo al cambiar de sección, cada 20–40 s), así que
+  un scroll manual no se pelea con nada. Si el chip se enciende con la tarjeta
+  plegada, se despliega la tarjeta (seguir algo invisible no sirve).
+- **Plegado de la tarjeta**: la cabecera de *Chord chart* pliega/despliega todo
+  su contenido (los controles de la cabecera siguen haciendo lo suyo). Se recuerda
+  por canción: se guarda con el resto de pliegues en `gphSongbookUi`, con la clave
+  reservada `*chart`, que no puede chocar con `whole` ni con un id numérico.
+- **Estado del chip**: preferencia de UI global (`ui.follow` en `gphSongbookUi`),
+  no por canción.
+- **Afecta a**: `js/songbook.js` (estado, `followChip()`, `followTo()`, enganche
+  en `paintPlayhead()`, `markActiveBlock()` compartido con el clic de Structure,
+  `paintChartSection()`/`setChartSectionFolded()`) y `css/styles.css`
+  (`.sb-ws-block.is-collapsed .sb-ws-body`, `.sb-ws-toggle`, chip deshabilitado).
+  Sin cambios en la BD, el Manager ni la API.
+
+## 27. Estudio + play (2026-12-01)
+
+El modo híbrido que faltaba: estudiar la canción **y** que el backing arranque
+solo, para seguir los acordes sin pulsar play. Pedido con chip en el bloque
+*Backing Track*, junto al nombre del backing.
+
+- **Chip `Auto-play`** en la cabecera de *Backing Track*, justo después del
+  selector (el nombre del backing). `sb-chip is-toggle` con `aria-pressed`. Solo
+  se pinta si el medio activo es audio local: YouTube no se puede gobernar desde
+  la app.
+- **Qué hace**: con el chip encendido, al abrir la canción (clic en la tarjeta o
+  desde un recurso en modo *study*) se carga el backing en el reproductor
+  compartido y arranca. Al encenderlo también se enciende **Follow** una vez, para
+  que el chart vaya solo (después Follow se puede apagar por su cuenta).
+- **Persistencia**: por canción, `ui.autoplay[songId]` en `gphSongbookUi`. Una
+  canción que se estudia despacio no arranca sola mientras otra sí.
+- **Política del navegador**: el autoplay solo se intenta cuando la apertura viene
+  de un clic. La restauración al recargar (`load()` → `open(id, false)`) no
+  arranca nada, porque sin gesto el navegador lo bloquearía y quedaría un play
+  fantasma. Si al abrir ya está sonando ese mismo medio, no se recarga (no
+  reinicia la canción).
+- **Afecta a**: solo `js/songbook.js` (`autoplayOn`/`setAutoplay`,
+  `autostartBacking()`, `autoplayChip()`, `paintFollowChip()` y el parámetro
+  `autostart` de `open()`). Sin BD, sin Manager, sin API.
+
+## 28. Cabeceras del chart en *Only chords* (2026-12-01)
+
+El modo resumen se usa para tener las progresiones a la vista rellenando solo
+algunas secciones. Con la cabecera de siempre (`Verse 1 · 0:15–0:30`) el número de
+ocurrencia y los segundos estorban: son datos de una vuelta concreta, no de la
+progresión.
+
+- **Regla por cobertura**, solo en *Only chords*:
+  - Si **todas** las secciones tienen `chords_text` → transcripción completa →
+    cabecera de hoy (`Verse 1 · 0:15–0:30`), los tiempos son información buena.
+  - Si **solo algunas** lo tienen → resumen → cabecera compacta: **etiqueta del
+    tipo** (`Verse`, `Pre chorus`, `Chorus`, `Bridge`…) y **sin rango**. El tipo es
+    lo general; el nombre con número es la ocurrencia. Si el tipo es `custom` (sin
+    etiqueta genérica) se usa el nombre del usuario.
+- **En *With lyrics* no cambia nada**: ahí el bloque es una ocurrencia y los
+  tiempos sitúan la canción.
+- La nota de la cabecera de la tarjeta pasa a `Chords only · summary` cuando la
+  regla está activa, para que se entienda por qué no hay tiempos.
+- **No cambia**: color del bloque, orden, transposición, Follow y pliegues (van por
+  `id` de sección, no por el título).
+- **Afecta a**: `js/songbook.js` (`SECTION_LABELS`, `chordsSummary()`,
+  `chartBlockTitle()` y la nota de `chartEl()`). Sin BD, sin CSS, sin API.

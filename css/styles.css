@@ -2561,16 +2561,19 @@ body.manager-open { overflow: hidden; }
 
 /* ------------------------------ Songbook ------------------------------ */
 /* Fixed wide card of the main page: the cards of the songs, or the
-   workspace of the open song inside the same frame (no overlay). */
+   workspace of the open song inside the same frame (no overlay). The section
+   colour of its header doubles as the accent here (same idea as Theory), so the
+   Songbook keeps its own palette instead of the app accent. */
 .songbook-section {
     margin-top: 16px;
+    --accent: var(--sec-color, #ba68c8);
 }
 .songbook-section h2 { color: var(--sec-color, #ba68c8); border-bottom-color: var(--sec-color, #ba68c8); }
-.songbook-body { padding: 4px 0 2px; }
+.songbook-body { padding: 12px 0 2px; }
 .songbook-body.collapsed { display: none; }
 .songbook-body.is-list, .songbook-body.is-workspace { min-height: 120px; }
 
-.sb-app-bar { display: flex; gap: 10px; align-items: center; margin: 4px 0 12px; flex-wrap: wrap; }
+.sb-app-bar { display: flex; gap: 10px; align-items: center; margin: 0 0 12px; flex-wrap: wrap; }
 .sb-app-search, .sb-app-filter {
     background: #111; color: var(--text); border: 1px solid #333;
     border-radius: 6px; padding: 7px 10px; font-family: inherit; font-size: 0.88rem;
@@ -2642,6 +2645,7 @@ body.manager-open { overflow: hidden; }
 .sb-chip.is-polishing { border-color: rgba(255, 183, 77, 0.45); color: #ffb74d; }
 .sb-chip.is-performance_ready { border-color: rgba(123, 216, 143, 0.45); color: #7bd88f; }
 .sb-chip.is-toggle { cursor: pointer; background: transparent; font-family: inherit; }
+.sb-chip.is-toggle:disabled { opacity: 0.45; cursor: not-allowed; }
 .sb-chip.is-toggle.is-on {
     color: #fff; border-color: var(--chip-color, var(--accent));
     background: color-mix(in srgb, var(--chip-color, var(--accent)) 28%, transparent);
@@ -2658,25 +2662,28 @@ body.manager-open { overflow: hidden; }
 
 /* Workspace */
 .sb-ws-head { display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
-.sb-ws-back {
-    flex: 0 0 auto; width: 30px; height: 30px; padding: 0;
-    display: inline-flex; align-items: center; justify-content: center;
-    font-size: 1rem; line-height: 1;
-}
+/* Song actions at the end of the title row: edit in the Manager, back to the
+   list. The Edit button is the same family as the other Songbook buttons, one
+   step down so it does not compete with the title. */
+.sb-ws-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.sb-ws-edit { height: 30px; padding: 0 12px; font-size: 0.8rem; }
+/* Back to the list: the fretboard's house button (metro-btn). */
+.sb-ws-back { align-self: flex-start; font-size: 1rem; line-height: 1; }
 .sb-ws-titlebox { flex: 1 1 auto; min-width: 0; }
 /* Title and artist share one line (artist alone used to cost a whole row). */
 .sb-ws-titleline { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .sb-ws-title { margin: 0; font-size: 1.25rem; color: #fff; }
 .sb-ws-artist { color: #aaa; font-size: 0.9rem; }
 
-/* The chips share the row: they grow together (same basis, same growth), so the
-   strip fills the width of the section instead of leaving a gap on the right. */
+/* The chips share the row: an equal basis and equal growth keep them the same
+   width and on one line even when the song fills every field (the 120 px basis
+   pushed the last one, the duration, to a second row). */
 .sb-ws-meta { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
 .sb-ws-chip {
     display: flex; flex-direction: column; gap: 1px;
-    flex: 1 1 120px; min-width: 96px;
+    flex: 1 1 0; min-width: 96px;
     background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px; padding: 6px 10px;
+    border-radius: 8px; padding: 6px 8px;
 }
 .sb-ws-chip-label {
     font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.5px;
@@ -2691,6 +2698,19 @@ body.manager-open { overflow: hidden; }
 .sb-ws-block-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
 .sb-ws-block-head h3 { margin: 0; font-size: 0.95rem; color: var(--accent); }
 .sb-ws-note { color: var(--muted, #8a8a8a); font-size: 0.74rem; }
+/* The chart card folds from its own header (one fold instead of six: a long song
+   can hold a dozen blocks), and its "Follow" chip brings the sounding section
+   into view while the backing plays. */
+.sb-ws-block.is-collapsed .sb-ws-body { display: none; }
+/* Folded, the header is all there is: its bottom margin would leave an extra gap
+   under the card (top 12 px vs bottom 20 px). */
+.sb-ws-block.is-collapsed .sb-ws-block-head { margin-bottom: 0; }
+.sb-chart .sb-ws-block-head { cursor: pointer; }
+.sb-ws-toggle {
+    background: transparent; border: 0; color: var(--muted, #8a8a8a);
+    font-size: 0.8rem; line-height: 1; cursor: pointer; padding: 0 2px;
+}
+.sb-ws-toggle:hover { color: #ddd; }
 
 .sb-structure-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .sb-structure-row {
@@ -2699,6 +2719,11 @@ body.manager-open { overflow: hidden; }
     overflow: hidden;
 }
 .sb-structure-row:hover { border-color: var(--accent); }
+/* Playing: the chip lights up with the colour of its section, no hard ring. */
+.sb-structure-row.is-playing {
+    background: color-mix(in srgb, var(--row-color, #607d8b) 16%, #1c1c1c);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--row-color, #607d8b) 35%, transparent);
+}
 .sb-structure-row.is-looping { border-color: var(--accent); background: rgba(233, 30, 99, 0.12); }
 .sb-structure-main {
     display: inline-flex; align-items: center; gap: 7px;
@@ -2715,16 +2740,10 @@ body.manager-open { overflow: hidden; }
 .sb-ab-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
 .sb-ab-btn.is-on { color: #111; background: var(--accent); font-weight: 700; }
 
-/* Backing: only the selector and the A-B chip; the transport is the shared
-   player bar of the app, so the workspace does not repeat it. */
-.sb-backing-bar {
-    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-    margin: 0 0 12px; min-height: 32px;
-}
-.sb-backing-label {
-    font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.6px;
-    color: var(--muted, #8a8a8a);
-}
+/* Backing Track: a block like Structure and the chart, with the selector, its
+   play/pause and the A-B chip on the title row. The transport is still the
+   shared player bar of the app, so the workspace does not repeat it. */
+.sb-backing .sb-ws-block-head { align-items: center; margin-bottom: 0; }
 /* Wide enough for the longest label, with room for the native arrow: with 8 px
    of padding the arrow was drawn on top of the last letter. */
 .sb-backing-select {
@@ -2759,7 +2778,7 @@ body.manager-open { overflow: hidden; }
 
 .sb-chart-blocks { display: flex; flex-direction: column; gap: 10px; }
 .sb-chart-block { border-left: 3px solid transparent; border-radius: 6px; padding: 2px 0 2px 10px; }
-.sb-chart-block.is-active { border-left-color: var(--accent); background: rgba(255, 255, 255, 0.04); }
+.sb-chart-block.is-active { border-left-color: var(--chord-color, var(--accent)); background: rgba(255, 255, 255, 0.04); }
 /* A folded block is only its header: the whole-song chart can be very long. */
 .sb-chart-block.is-collapsed { background: rgba(255, 255, 255, 0.02); }
 .sb-chart-block-head {
@@ -2784,6 +2803,36 @@ body.manager-open { overflow: hidden; }
    colour of the section (the whole-song block uses the app accent). */
 .sb-chart-line { display: block; white-space: pre; }
 .sb-chart-line.is-chord { color: var(--chord-color, var(--accent)); font-weight: 700; }
+/* Only chords: the same blocks as the lyrics chart, with the chords carrying the
+   page (the text keeps its monospace columns). */
+.sb-chart-block.is-chords .sb-chart-line.is-chord {
+    font-size: 1.35rem; line-height: 1.55; letter-spacing: 0.02em;
+}
+
+/* Chart mode switcher: a small "With lyrics ▾" at the end of the block head. */
+.sb-chart-mode { position: relative; margin-left: auto; }
+.sb-chart-mode-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: transparent; border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px; padding: 3px 10px; color: #ddd;
+    font-family: inherit; font-size: 0.74rem; cursor: pointer;
+}
+.sb-chart-mode-btn:hover { color: #fff; border-color: var(--accent); }
+.sb-chart-mode-caret { font-size: 0.7rem; color: var(--muted, #8a8a8a); }
+.sb-chart-mode-menu {
+    position: absolute; z-index: 40; right: 0; top: calc(100% + 4px);
+    min-width: 170px; padding: 6px;
+    background: #1b1b1b; border: 1px solid #444; border-radius: 7px;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+}
+.sb-chart-mode-menu[hidden] { display: none; }
+.sb-chart-mode-item {
+    display: block; width: 100%; text-align: left; padding: 7px 9px;
+    background: transparent; border: 0; border-radius: 4px; color: #ddd;
+    font-family: inherit; font-size: 0.82rem; cursor: pointer;
+}
+.sb-chart-mode-item:hover { background: #2d2d2d; color: #fff; }
+.sb-chart-mode-item.is-on { color: var(--accent); }
 
 /* Evaluation */
 .sb-eval-latest { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; }
@@ -2796,19 +2845,24 @@ body.manager-open { overflow: hidden; }
     display: grid; gap: 10px;
     grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
 }
-.sb-eval-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.74rem; color: var(--muted, #8a8a8a); }
+.sb-eval-field {
+    display: flex; flex-direction: column; gap: 4px; min-width: 0;
+    font-size: 0.74rem; color: var(--muted, #8a8a8a);
+}
 .sb-eval-field input, .sb-eval-field select, .sb-eval-field textarea {
     background: #111; color: var(--text); border: 1px solid #333; border-radius: 6px;
-    padding: 7px 9px; font-family: inherit; font-size: 0.85rem; width: 100%;
+    padding: 7px 9px; font-family: inherit; font-size: 0.85rem;
+    width: 100%; box-sizing: border-box;   /* padding and border stay inside */
 }
 .sb-eval-field input:focus, .sb-eval-field select:focus, .sb-eval-field textarea:focus {
     outline: none; border-color: var(--accent);
 }
 .sb-eval-field textarea { resize: vertical; min-height: 60px; }
-.sb-stars { display: flex; gap: 2px; }
+.sb-stars { display: flex; gap: 4px; }
+/* The stars are the main thing the log says, so they carry their own weight. */
 .sb-star {
-    background: transparent; border: 0; padding: 0 1px; cursor: pointer;
-    font-size: 1.05rem; line-height: 1.3; color: #4a4a4a;
+    background: transparent; border: 0; padding: 0 2px; cursor: pointer;
+    font-size: 1.5rem; line-height: 1.15; color: #4a4a4a;
 }
 .sb-star.is-on { color: var(--accent); }
 .sb-eval-sections { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -2817,8 +2871,22 @@ body.manager-open { overflow: hidden; }
     margin: 0 0 6px; font-size: 0.72rem; text-transform: uppercase;
     letter-spacing: 0.6px; color: var(--muted, #8a8a8a);
 }
-.sb-eval-history-row { display: flex; flex-direction: column; gap: 1px; padding: 4px 0; }
-.sb-eval-history-date { font-size: 0.78rem; color: #ccc; }
+.sb-eval-history-row {
+    position: relative; display: flex; flex-direction: column; gap: 1px;
+    padding: 4px 22px 4px 0;
+}
+.sb-eval-log-del {
+    position: absolute; right: 0; top: 3px;
+    background: transparent; border: 0; padding: 0 2px; cursor: pointer;
+    color: var(--muted, #8a8a8a); font-size: 0.8rem; line-height: 1;
+}
+.sb-eval-log-del:hover { color: #ff8888; }
+/* A log line: date small, stars a step bigger (they are the summary). */
+.sb-eval-log { display: inline-flex; align-items: baseline; gap: 7px; }
+.sb-eval-log-date { color: #ccc; font-size: 0.78rem; }
+.sb-eval-log-stars {
+    color: var(--accent); font-size: 1.05rem; line-height: 1.1; letter-spacing: 1px;
+}
 
 .sb-app-msg {
     display: none; margin: 0 0 10px; padding: 7px 11px; border-radius: 6px;
@@ -2836,18 +2904,44 @@ body.manager-open { overflow: hidden; }
 .sb-timeline { display: flex; flex-direction: column; gap: 5px; margin: 0 0 10px; }
 .sb-timeline-lane {
     position: relative; height: 28px;
-    background: rgba(255, 255, 255, 0.05); border-radius: 5px;
+    background: rgba(255, 255, 255, 0.05); border-radius: 4px;
 }
+/* The bars fill the lane: any lighter strip of the lane that shows through is
+   an uncovered stretch of the song, not a frame around the sections. */
 .sb-timeline-bar {
-    position: absolute; top: 3px; bottom: 3px; min-width: 5px;
+    position: absolute; top: 0; bottom: 0; min-width: 5px;
     display: flex; align-items: center;
-    padding: 0 7px; border: 0; border-radius: 4px; cursor: pointer;
+    padding: 0 7px; border: 0; border-radius: 0; cursor: pointer;
     background: var(--bar-color, #607d8b); color: #101010;
     font-family: inherit; font-size: 0.72rem; font-weight: 600; text-align: left;
     overflow: hidden; white-space: nowrap;
 }
+/* Sections touch: the strip is only rounded on its outer ends, so two
+   neighbouring bars meet with square corners. */
+.sb-timeline-bar.is-first { border-radius: 4px 0 0 4px; }
+.sb-timeline-bar.is-last { border-radius: 0 4px 4px 0; }
+.sb-timeline-bar.is-first.is-last { border-radius: 4px; }
 .sb-timeline-bar:hover { filter: brightness(1.15); }
 .sb-timeline-bar.is-looping { box-shadow: inset 0 0 0 2px #fff; }
+/* Section under the playhead: it lights up inside and glows with its own
+   colour. No ring: the bars touch, so an outline never met the neighbours. */
+.sb-timeline-bar.is-playing {
+    --play-glow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.55),
+        inset 0 12px 18px -12px rgba(255, 255, 255, 0.7),
+        0 0 10px color-mix(in srgb, var(--bar-color, #fff) 70%, transparent),
+        0 0 22px color-mix(in srgb, var(--bar-color, #fff) 35%, transparent);
+    /* Stands a little taller than its neighbours: the active section reads at a
+       glance without changing the glow. */
+    top: -1px;
+    bottom: -1px;
+    z-index: 2;                      /* the halo paints over the next bar */
+    box-shadow: var(--play-glow);
+}
+/* Looping keeps its inset ring on top of the glow. */
+.sb-timeline-bar.is-playing.is-looping {
+    box-shadow: var(--play-glow), inset 0 0 0 2px #fff;
+}
 .sb-timeline-label {
     pointer-events: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -2865,13 +2959,6 @@ body.manager-open { overflow: hidden; }
 }
 .sb-transpose-value { min-width: 30px; color: var(--accent); font-weight: 700; }
 .sb-transpose-step:hover, .sb-transpose-value:hover { background: #3a3a3a; }
-
-/* BPM progress of the evaluation. */
-.sb-progress { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; flex-wrap: wrap; }
-.sb-progress-chart { width: 220px; height: 46px; flex: 0 0 auto; }
-.sb-progress-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.sb-progress-dot { fill: var(--accent); }
-.sb-progress-last { color: #ddd; font-size: 0.78rem; font-variant-numeric: tabular-nums; }
 
 /* Keyboard focus stays visible on the new controls. */
 .sb-btn:focus-visible, .sb-chip.is-toggle:focus-visible, .sb-ab-btn:focus-visible,

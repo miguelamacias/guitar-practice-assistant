@@ -14,6 +14,8 @@
         fretboard_enabled: '1',
         // Songbook: songs with their own backings, chart and practice logs.
         songbook_enabled: '1',
+        // Colour of the Songbook section: its header, chips and blocks use it.
+        songbook_color: '#ba68c8',
         fretboard_trainer_enabled: '1',
         fretboard_theory_enabled: '1',
         fretboard_chords_enabled: '1',

@@ -40,7 +40,7 @@ from db import (
     list_songbook_songs, songbook_song_detail, songbook_song_exists,
     create_songbook_song, update_songbook_song, delete_songbook_song,
     set_songbook_song_visibility, songbook_song_logs,
-    upsert_songbook_song_log,
+    upsert_songbook_song_log, delete_songbook_song_log,
 )
 import db as dbmod
 import lastfm
@@ -967,6 +967,11 @@ class Handler(SimpleHTTPRequestHandler):
                     if 'error' in r:
                         return self._send_json(r, 422)
                     return self._send_json(r)
+            m = re.fullmatch(r'/api/songbook/songs/(\d+)/logs/(\d+)', path)
+            if m and method == 'DELETE':
+                r = delete_songbook_song_log(conn, int(m.group(1)), int(m.group(2)))
+                return self._send_json(r if r else {'error': 'not_found'},
+                                       200 if r else 404)
 
             if path == '/api/song/search' and method == 'GET':
                 return self._song_search(conn)

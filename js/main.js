@@ -254,15 +254,21 @@
     }
 
     // The Songbook section is hidden from the start in the markup (no flash for
-    // anyone who keeps it off); this shows it and mounts the module once.
+    // anyone who keeps it off); this shows it, paints its colour and mounts the
+    // module once.
     function loadSongbookPref() {
         const sec = document.getElementById('songbookSection');
         if (!sec || !GPH.settings) return;
-        GPH.settings.getOr('songbook_enabled').then(function (v) {
-            const on = GPH.settings.isOn(v);
-            sec.style.display = on ? '' : 'none';
-            if (on && GPH.songbook) GPH.songbook.init();
-        }).catch(function () {});
+        const S = GPH.settings;
+        Promise.all([S.getOr('songbook_enabled'), S.getOr('songbook_color')])
+            .then(function (res) {
+                const on = S.isOn(res[0]);
+                const color = (GPH.util && GPH.util.normalizeHex)
+                    ? GPH.util.normalizeHex(res[1]) : null;
+                if (color) sec.style.setProperty('--sec-color', color);
+                sec.style.display = on ? '' : 'none';
+                if (on && GPH.songbook) GPH.songbook.init();
+            }).catch(function () {});
     }
 
     async function initApp() {

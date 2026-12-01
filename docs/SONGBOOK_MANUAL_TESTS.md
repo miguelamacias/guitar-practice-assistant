@@ -19,6 +19,9 @@ acción exacta y lo que viste (§ *Cómo reportar*).
   **Songbook** entre *Sections* y *Guitars*.
 - [ ] En **Settings** > *Songbook* el checkbox **Show Songbook section** está
   marcado.
+- [ ] En **Settings** > *Appearance* están **App color (accent)**, **Theory
+  Section color** y **Songbook color** (con su *Reset* cada uno). Cambiar el del
+  Songbook repinta su cabecera, estrellas, chips y botones al momento.
 
 **No hace falta probar**: móvil ni tablet. La interfaz es solo para PC.
 
@@ -56,8 +59,9 @@ acción exacta y lo que viste (§ *Cómo reportar*).
     sobrescribir; cancelar no cambia nada. Si todo coincide → "Nothing to fill".
   - Guarda la canción: en Theory aparece "Metadata source: freqblog (key
     confidence …) · alternate BPM …".
-- [ ] Pestaña **Theory**: BPM, BPM target, Key (concert), Key (shapes), Capo,
-  Tuning y Time signature.
+- [ ] Pestaña **Theory**: BPM, Capo, Tuning, Key (concert), Key (shapes) y Time
+  signature. **No** hay BPM target ni BPM achieved (el Songbook no trabaja por
+  objetivos de tempo ni guarda tempo en los logs).
 - [ ] **Capo → Key (shapes)**: con Key (concert) = `A`, pon Capo 2 → Key (shapes)
   pasa a `G` automáticamente; Capo 5 → `E`; vuelve a Capo 0 → otra vez `A`.
   Con Key (concert) vacía, mover el capo **no** rellena Key (shapes).
@@ -80,41 +84,61 @@ acción exacta y lo que viste (§ *Cómo reportar*).
 ## 4. Manager — Structure y Chart
 
 - [ ] **Structure** > **+ Add section**: el **inicio viene relleno** con el fin de
-  la sección anterior + 1 s (la primera empieza en `0:00`). Elige tipo *Intro*:
+  la sección anterior, sin hueco (la primera empieza en `0:00`). Las secciones se
+  **tocan** —el fin de una es el inicio de la siguiente— y eso **no** cuenta como
+  solape. Elige tipo *Intro*:
   si el nombre está vacío se rellena solo con "Intro" (y si cambias el tipo
   vuelve a seguirlo hasta que escribas un nombre propio). Fin `0:14`, color y
   notas.
-- [ ] Añade "Verse 1" → inicio `0:15` automático; escribe el fin **`145`** y
-  comprueba que se formatea solo a **`1:45`** mientras escribes. Añade "Chorus"
-  (inicio `1:46` automático) y una sin tiempos.
+- [ ] Añade "Verse 1" → inicio `0:14` automático (el fin del Intro); escribe el
+  fin **`145`** y comprueba que se formatea solo a **`1:45`** mientras escribes.
+  Añade "Chorus" (inicio `1:45` automático, sin hueco) y una sin tiempos.
 - [ ] En el desplegable de tipo aparece **Pre chorus** (entre *Verse* y *Chorus*)
-  y su color por defecto es el rosa; añade uno y comprueba que se guarda así.
+  y su color por defecto es el amarillo; añade uno y comprueba que se guarda así.
 - [ ] El campo **Duration** de Details hace lo mismo: escribir `241` deja `2:41`.
 - [ ] Fin menor o igual que el inicio (`1:00`–`0:30`) → al guardar avisa, no
   guarda.
-- [ ] Solapes: pon Chorus `0:45–1:30` → aparece el aviso ámbar "Overlapping
-  sections (allowed)" y **sí** se puede guardar.
+- [ ] Solapes: pon Chorus `0:45–1:30` (empezando **antes** de que acabe el Verse,
+  no justo en su fin) → aparece el aviso ámbar "Overlapping sections (allowed)" y
+  **sí** se puede guardar.
 - [ ] Botones ↑ / ↓ reordenan las secciones; guarda y recarga: el orden se
   mantiene.
-- [ ] **Chart** en modo *Lyrics*: escribe en **Whole song** (p. ej.
+- [ ] **Chart** con **With lyrics**: escribe en **Whole song** (p. ej.
   `D           Bm` / `Whole song line`) y, eligiendo "Verse 1" en el selector,
   su bloque. El **preview** muestra "WHOLE SONG" arriba y luego cada sección con
   acordes encima de la letra, en monoespaciado.
-- [ ] Cambia a modo *Free*: un solo textarea, sin selector de sección, y el
-  preview muestra solo ese texto.
-- [ ] Vuelve a *Lyrics* y guarda.
+- [ ] Pega un chart copiado de otra web (suele traer espacios de ancho cero): las
+  líneas de acordes deben salir **pintadas con el color de la sección** en *With
+  lyrics* y **más grandes** en *Only chords*, y transponerse al pulsar `−`/`+`.
+- [ ] Y una línea **entre paréntesis** (`( C#m  A  E  B )`, `(C#m A E B) x2`) o con
+  barras (`| D | G |`), que son las partes instrumentales: se pintan y se
+  transpiran igual, y los paréntesis/barras se quedan donde están. Una línea de
+  letra que empiece por `A` ("A darle vida…") **no** debe pintarse.
+- [ ] Cambia a **Only chords**: mismos bloques (Whole song + sección), pero el
+  texto es **otro** (el de acordes) y el preview lo enseña **más grande**. El
+  botón **Copy from lyrics** rellena esos textos desde los de letras (pregunta
+  antes de pisar lo que haya). Escribe una progresión sólo en "Chorus" y guarda:
+  al recargar sigue ahí y el chart de letras no se ha tocado.
+- [ ] Cambia a **Free text**: un solo textarea, sin selector de sección, y el
+  preview muestra solo ese texto, sin interpretar (tabs, notas, lo que sea).
+- [ ] Vuelve a **With lyrics** y comprueba que su texto sigue intacto. Guarda.
 
 ## 5. Manager — Tools y Evaluation
 
 - [ ] **Tools**: activa el metrónomo (158, 4/4, 8th notes, acento) y el drum
   machine (preset, grid, swing). **Save** y recarga: los valores vuelven.
-- [ ] **Evaluation** > **+ Add log**: fecha de hoy, BPM achieved, Feel (estrellas),
-  Difficulty, secciones practicadas (chips) y notas. **Save evaluation** → el
-  log de hoy aparece arriba.
+- [ ] **Evaluation** > **+ Add log**: fecha de hoy, Feel (estrellas),
+  secciones practicadas (chips) y notas. El primer chip es
+  **Whole song**: se marca como cualquier otro y **se guarda en el log** (puedes
+  marcarlo junto a *Solo* si hiciste las dos cosas). **Save evaluation** → el
+  log de hoy aparece arriba. No hay dificultad por sesión: la de la canción está
+  en su ficha.
 - [ ] Vuelve a pulsar el botón (ahora "Edit today's log") → **edita el mismo log**
   (no crea otro). Comprueba el histórico debajo.
-- [ ] El chip **BPM achieved** de la cabecera se actualiza con el log, y
-  **BPM target** no cambia.
+- [ ] Cada línea del histórico tiene una **✕**: pide confirmación y borra ese log
+  (la ✕ está también en el histórico del Manager). Al borrar el de hoy, el botón
+  vuelve a "+ Add log".
+- [ ] No hay campo de BPM: los logs no guardan tempo (ni objetivo ni alcanzado).
 
 ## 6. Manager — ocultar, mostrar y borrar
 
@@ -131,7 +155,7 @@ acción exacta y lo que viste (§ *Cómo reportar*).
 
 - [ ] Recarga la app (F5): la sección **Songbook** aparece después de *Theory*.
 - [ ] Las tarjetas muestran estado, duración, tonalidad (concert → shapes si
-  difieren), capo, BPM → objetivo, backing principal y "N logs · last …". Las
+  difieren), capo, BPM, backing principal y "N logs · last …". Las
   tarjetas se reparten todo el ancho de la sección (con 1, 2 o 3 canciones se
   estiran; el hueco que sobraba a la derecha no vuelve).
 - [ ] **La tarjeta entera abre la canción**: no hay botón *Open*. Al pasar el
@@ -144,9 +168,10 @@ acción exacta y lo que viste (§ *Cómo reportar*).
 - [ ] Al cerrar el Manager, la lista de la app **se refresca sola** (aparece la
   canción nueva, o los cambios de título/estado): no hace falta F5. Lo mismo al
   guardar, ocultar o borrar una canción desde el Manager.
-- [ ] En el workspace, la franja de datos (**KEY, CAPO, BPM, TUNING, TIME,
-  DIFFICULTY, DURATION**) reparte sus tarjetas por todo el ancho, todas del
-  mismo tamaño.
+- [ ] En el workspace, la franja de datos (**DURATION, KEY, CAPO, BPM, TUNING,
+  TIME, DIFFICULTY**…) reparte sus tarjetas por todo el ancho, todas del mismo
+  tamaño y **en una sola línea**, también con una canción que tenga rellenos
+  todos los campos.
 - [ ] El buscador filtra por título y artista; el selector por estado; ambos se
   recuerdan tras recargar.
 - [ ] En Settings, desmarca **Show Songbook section** → la sección desaparece
@@ -154,13 +179,19 @@ acción exacta y lo que viste (§ *Cómo reportar*).
 
 ## 8. App — workspace, backing y A-B
 
-- [ ] **Open** → la lista se sustituye por el workspace (sin overlay): flecha de
-  vuelta (sola, sin texto; el texto sale al pasar el ratón), título, artista y
-  estado **en una misma línea**, chips de metadatos, **selector de backing**,
-  Structure, Chord chart y Evaluation. Aquí **no** hay FreqBlog: los metadatos
-  se rellenan desde el Manager al crear la canción.
-- [ ] **Backing**: la línea `BACKING [selector] [▶]` con los medios reproducibles
-  (primary marcado) y, al lado, los demás medios como chips (un PDF abre otra
+- [ ] **Clic en la tarjeta** → la lista se sustituye por el workspace (sin
+  overlay): título, artista y estado **en una misma línea**, con la **casita de
+  vuelta al final de esa línea** (misma que el botón *Back* del fretboard;
+  tooltip "Back to Songbook"), chips de metadatos, **Backing Track**, Structure,
+  Chord chart y Evaluation. Aquí **no** hay FreqBlog: los metadatos se rellenan
+  desde el Manager al crear la canción.
+- [ ] Botón **Edit** (a la izquierda de la casita) → abre el Manager en la
+  pestaña **Songbook** con **esa** canción ya seleccionada y el panel *Details*
+  abierto, sin pasar por la lista. Al cerrar el Manager, el workspace se refresca
+  con lo que hayas cambiado.
+- [ ] **Backing Track**: un bloque con el mismo marco que *Structure* y *Chord
+  chart*, con su título y, en la misma línea, el selector de medios (primary
+  marcado), el botón **▶** y los chips de los demás medios (un PDF abre otra
   pestaña). El botón **▶** arranca el backing que muestra el selector y cambia a
   **❚❚** mientras suena; también refleja el play/pausa hecho desde la barra.
   **Cambiar** de backing en el selector ya lo carga y lo pone a sonar. El
@@ -175,19 +206,30 @@ acción exacta y lo que viste (§ *Cómo reportar*).
 - [ ] Cambia de backing en el selector → se carga el otro (suena en la barra) y
   **se limpia** el A-B. Vuelve a la lista y abre otra canción → tampoco arrastra
   el A-B.
-- [ ] **← Back to Songbook** → lista con el buscador y el filtro que tuvieras.
+- [ ] **La casita ⌂ de vuelta** (al final de la línea del título) → lista con el
+  buscador y el filtro que tuvieras.
 - [ ] Reload (F5) con una canción abierta → se reabre esa canción.
 
 ## 9. App — timeline y transposición (fase 7)
 
 - [ ] Con duración y secciones con tiempos, encima de los chips aparece la
   **timeline**: una fila con las secciones proporcionadas y el eje `0:00 … 4:10`.
-  Con solapes, una fila por carril y ningún bloque encima de otro.
+  Con solapes, una fila por carril y ningún bloque encima de otro. Las secciones
+  **se tocan sin rendijas**: solo la primera y la última llevan las esquinas
+  redondeadas (los extremos de la franja); las uniones entre barras van a
+  escuadra.
 - [ ] Cada bloque muestra su nombre si hay sitio; las secciones muy cortas no lo
   muestran (para no quedar cortado) pero al pasar el ratón sale su nombre y su
   rango. La franja es lo bastante alta para leer los nombres.
 - [ ] Clic en un bloque de la timeline → igual que clicar la sección (se resalta
   y suena desde su inicio).
+- [ ] Dale al **play** del backing: la sección que suena se ilumina sola —la barra
+  de la timeline se enciende por dentro y brilla con su propio color, y su chip
+  de *Structure* hace lo mismo— y va cambiando al pasar de una a otra (también
+  con el loop A–B). Si hay un hueco entre dos secciones (tiempos escritos a mano)
+  **no se apaga**: sigue encendida la anterior hasta que empieza la siguiente. Al
+  pausar se queda donde estaba; si suena otro audio de la app o un preview de
+  YouTube, no se resalta nada.
 - [ ] Sin duración (0) o sin secciones con tiempos → no hay timeline, solo la
   lista.
 - [ ] En **Chord chart**, cada bloque (Whole song y cada sección) se **pliega**
@@ -203,6 +245,32 @@ acción exacta y lo que viste (§ *Cómo reportar*).
   valor por defecto (la transposición es solo una vista, el texto guardado no
   cambia).
 - [ ] En modo *Free* no aparecen los botones de transposición.
+- [ ] En la cabecera de **Chord chart** hay un chip **Follow**: con la canción
+  sonando, al cambiar de sección el chart se desplaza solo hasta el bloque que
+  suena y lo marca con el borde de acento. Respeta los bloques plegados y no
+  recentra mientras lees. Sin backing local el chip sale deshabilitado.
+- [ ] La cabecera de **Chord chart** pliega la tarjeta entera (un solo clic en el
+  título o en la flecha `▾`): desaparecen todos los bloques y se recuerda al
+  recargar. Los `−/+`, el chevron del modo y el propio chip **Follow** siguen
+  funcionando sin plegar la tarjeta.
+- [ ] En **Backing Track**, junto al nombre del backing, hay un chip
+  **Auto-play**: al encenderlo se enciende también **Follow**. Cierra la canción,
+  vuelve a abrirla desde la lista → el backing arranca solo y el chart se coloca
+  en la sección que suena. Es por canción: en otra canción el chip está apagado.
+  Al recargar la página no arranca (el navegador exige un clic); con YouTube el
+  chip no aparece.
+- [ ] En la cabecera de **Chord chart** hay un **chevron con el modo** (*With
+  lyrics ▾*): al elegir **Only chords** o **Free text** el bloque se repinta al
+  momento y el modo queda guardado en la canción (reload y sigue). Cada modo
+  tiene su propio texto: cambiar de uno a otro no pisa los demás.
+- [ ] **Only chords**: mismos bloques (Whole song + secciones), con las líneas de
+  acordes **más grandes**, en negrita y en el color de la sección; la
+  transposición `−/+` sigue disponible (default: el capo).
+- [ ] **Cabeceras de *Only chords***: con solo **algunas** secciones rellenas (el
+  resumen de progresiones), la cabecera del bloque es el **tipo** (`VERSE`,
+  `PRE CHORUS`, `CHORUS`, `BRIDGE`…) **sin tiempos**, y la nota de la tarjeta dice
+  `Chords only · summary`. Si se rellenan **todas**, vuelve `Verse 1 · 0:15–0:30`.
+  En *With lyrics* no cambia nada.
 
 ## 10. App — YouTube y documentos
 
@@ -215,12 +283,14 @@ acción exacta y lo que viste (§ *Cómo reportar*).
 ## 11. App — evaluación
 
 - [ ] Sin log de hoy: **+ Add log** abre el formulario precargado con el último
-  log. Estrellas, BPM, dificultad, secciones y notas → **Save evaluation** →
+  log. Estrellas, secciones y notas → **Save evaluation** →
   aviso y el histórico se actualiza.
+- [ ] El chip **Whole song** existe siempre (aunque la canción no tenga
+  secciones) y, al guardar, el log muestra `Whole song` junto a las secciones
+  marcadas; al reabrir el log de hoy aparecen marcadas las mismas.
 - [ ] Con log de hoy: el formulario ya está abierto ("Edit today's log") y
   guardar **actualiza** ese log.
-- [ ] Con dos o más logs con BPM aparece la mini-gráfica **BPM progress** con el
-  `primero → último`.
+- [ ] No hay gráfica de progreso de BPM (el Songbook no registra tempo).
 
 ## 12. Recurso de canción en un ejercicio
 

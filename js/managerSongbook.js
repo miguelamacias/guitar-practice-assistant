@@ -14,10 +14,12 @@
     const SECTION_KINDS = [['intro', 'Intro'], ['verse', 'Verse'],
         ['pre_chorus', 'Pre chorus'], ['chorus', 'Chorus'], ['solo', 'Solo'],
         ['bridge', 'Bridge'], ['outro', 'Outro'], ['custom', 'Custom']];
-    // Same palette the app uses when a section has no colour of its own.
+    // Same palette the app uses when a section has no colour of its own. No
+    // purple or magenta (the Songbook accent is #ba68c8) and no orange (the app
+    // accent is #ff8040): chorus is lime, bridge a dark teal.
     const SECTION_COLORS = {
-        intro: '#4fc3f7', verse: '#7bd88f', pre_chorus: '#ff80ff',
-        chorus: '#ff8040', solo: '#ffb74d', bridge: '#ba68c8',
+        intro: '#4fc3f7', verse: '#7bd88f', pre_chorus: '#ffd54f',
+        chorus: '#c6ff00', solo: '#d32f2f', bridge: '#26a69a',
         outro: '#9a9a9a', custom: '#607d8b'
     };
     const PANELS = ['details', 'theory', 'media', 'structure', 'chart', 'tools', 'logs'];
@@ -29,10 +31,15 @@
     let loaded = false;
     let dirty = false;
     let activePanel = 'details';
-    // Chord chart of each section, keyed by the row key (the section id, or a
-    // temporary "new:n" until it is saved). The Chart panel edits this map.
+    // The chart has three modes, each with its own text: 'lyrics' (chart_text),
+    // 'chords' (chords_text) and 'free' (free_text). The panel edits one mode at a
+    // time, so the text of the others waits in these maps, keyed by the row key
+    // (the section id, or a temporary "new:n" until it is saved).
     let chartTexts = {};
+    let chordTexts = {};
+    let wholeChart = { lyrics: '', chords: '', free: '' };
     let chartKey = null;
+    let chartModeShown = 'lyrics';   // mode the textareas are showing
     let newKeySeq = 0;
     // Metadata provenance, kept in memory so a save does not lose it.
     let metaSource = '';
@@ -41,12 +48,19 @@
     let metaAlt = null;
     let fbBusy = false;
     let lastCapo = 0;
-    // The app's "+ New song" bar deep-links to `manager.html?view=songbook&new=1`:
-    // the song is created as soon as the tab is shown, so the editor opens with
-    // the title selected and nothing is stored if the Manager never loads.
+    // Deep links from the app:
+    //   ?new=1     -> create a song and open it ("+ New song" bar)
+    //   ?song=<id> -> open that song ("Edit" in the workspace)
+    // Both run once the tab is shown, so the editor lands on the right song.
     let startNew = (function () {
         try { return new URLSearchParams(location.search).get('new') === '1'; }
         catch (e) { return false; }
+    })();
+    let startSong = (function () {
+        try {
+            const raw = parseInt(new URLSearchParams(location.search).get('song'), 10);
+            return isFinite(raw) && raw > 0 ? raw : null;
+        } catch (e) { return null; }
     })();
 
     function setDirty(v) {
@@ -104,11 +118,12 @@
         }
     }
 
-    // Start for a new section: one second after the end of the previous one.
+    // Start for a new section: where the previous one ends. Sections are read as
+    // [start, end), so touching (end == next start) is not an overlap.
     function nextSectionStart() {
         const rows = readSectionRows();
         for (let i = rows.length - 1; i >= 0; i--) {
-            if (rows[i].end != null && !isNaN(rows[i].end)) return rows[i].end + 1;
+            if (rows[i].end != null && !isNaN(rows[i].end)) return rows[i].end;
         }
         return 0;
     }
@@ -337,8 +352,6 @@
     function renderTheory() {
         const song = current.song;
         $('sbBpm').value = song.bpm || '';
-        $('sbBpmTarget').value = song.bpm_target || '';
-        $('sbBpmCurrent').value = song.bpm_current || '';
         $('sbCapo').value = song.capo || 0;
         $('sbKeyConcert').value = song.key_concert || '';
         $('sbKeyShapes').value = song.key_shapes || '';
@@ -830,7 +843,7 @@
 
     // (items, error) for the API: the only range rule is end after start.
     function collectSections() {
-        flushSectionChart();
+        flushChart();
         const rows = readSectionRows();
         for (let i = 0; i < rows.length; i++) {
             const row = rows[i];
@@ -850,7 +863,8 @@
                     end_seconds: row.end,
                     color: row.color,
                     notes: row.notes,
-                    chart_text: chartTexts[row.key] || ''
+                    chart_text: chartTexts[row.key] || '',
+                    chords_text: chordTexts[row.key] || ''
                 };
             }),
             error: null
@@ -859,10 +873,27 @@
 
     // ---- chart ----
 
+    function chartModeValue() {
+        const mode = $('sbChartMode').value;
+        return mode === 'free' || mode === 'chords' ? mode : 'lyrics';
+    }
+
+    function sectionTexts(mode) {
+        return mode === 'chords' ? chordTexts : chartTexts;
+    }
+
+    // Everything typed belongs to the mode that is on screen: before switching (or
+    // reading the song) the textareas go back to their mode.
+    function flushChart() {
+        flushSectionChart();
+        const whole = $('sbChartText');
+        if (whole) wholeChart[chartModeShown] = whole.value;
+    }
+
     function flushSectionChart() {
-        if (chartKey == null) return;
+        if (chartKey == null || chartModeShown === 'free') return;
         const box = $('sbChartSectionText');
-        if (box) chartTexts[chartKey] = box.value;
+        if (box) sectionTexts(chartModeShown)[chartKey] = box.value;
     }
 
     function refreshChartSections() {
@@ -880,61 +911,124 @@
                     ? '  ' + fmtTime(row.start) + '\u2013' + fmtTime(row.end) : '');
             sel.appendChild(opt);
         });
-        const block = $('sbChartSectionBlock');
-        if (block) block.hidden = $('sbChartMode').value === 'free' || !rows.length;
         if (rows.some(function (r) { return r.key === previous; })) sel.value = previous;
         loadChartSection(sel.value || null);
+        updateChartVisibility();
     }
 
     function loadChartSection(key) {
         chartKey = key;
-        $('sbChartSectionText').value = (key != null && chartTexts[key]) || '';
+        const box = $('sbChartSectionText');
+        if (!box) return;
+        const texts = sectionTexts(chartModeShown);
+        box.value = (key != null && texts[key]) || '';
+    }
+
+    // Which fields the current mode shows.
+    function updateChartVisibility() {
+        const mode = chartModeValue();
+        const rows = document.querySelectorAll('#sbSectionList .sb-section-row').length;
+        $('sbChartSectionBlock').hidden = mode === 'free' || !rows;
+        $('sbCopyLyricsBtn').hidden = mode !== 'chords';
     }
 
     function renderChart() {
-        const mode = current.song.chart_mode === 'free' ? 'free' : 'lyrics';
+        const mode = current.song.chart_mode === 'chords' ? 'chords'
+            : (current.song.chart_mode === 'free' ? 'free' : 'lyrics');
+        wholeChart = {
+            lyrics: current.song.chart_text || '',
+            chords: current.song.chords_text || '',
+            free: current.song.free_text || ''
+        };
+        chartTexts = {};
+        chordTexts = {};
+        (current.sections || []).forEach(function (section) {
+            chartTexts[String(section.id)] = section.chart_text || '';
+            chordTexts[String(section.id)] = section.chords_text || '';
+        });
         $('sbChartMode').value = mode;
-        $('sbChartText').value = current.song.chart_text || '';
+        chartModeShown = mode;
         applyChartMode();
         refreshChartSections();
         updatePreview();
     }
 
+    // Puts the text of the mode on screen (the caller flushes the previous one).
     function applyChartMode() {
-        const mode = $('sbChartMode').value;
-        const lyrics = mode !== 'free';
-        $('sbChartTextLabel').textContent = lyrics
-            ? 'Whole song (optional)'
-            : 'Chart (free text)';
-        $('sbChartSectionBlock').hidden = !lyrics ||
-            !document.querySelectorAll('#sbSectionList .sb-section-row').length;
-        $('sbChartText').placeholder = lyrics
-            ? 'D           Bm\nFirst line of the verse goes here'
-            : 'Tabs, notes, links\u2026';
+        const mode = chartModeValue();
+        chartModeShown = mode;
+        $('sbChartText').value = wholeChart[mode] || '';
+        $('sbChartTextLabel').textContent = mode === 'free'
+            ? 'Chart (free text)'
+            : (mode === 'chords' ? 'Whole song (chords, optional)' : 'Whole song (optional)');
+        $('sbChartText').placeholder = mode === 'free'
+            ? 'Tabs, notes, links\u2026'
+            : 'D           Bm';
+        updateChartVisibility();
+    }
+
+    // Copies the lyrics chart into the chords one (whole song and every section).
+    // Only when the user asks: each mode lives on its own afterwards.
+    function copyChartFromLyrics() {
+        flushChart();
+        const has = (wholeChart.chords || '').trim() ||
+            Object.keys(chordTexts).some(function (key) {
+                return (chordTexts[key] || '').trim();
+            });
+        if (has && !confirm('Replace the "Only chords" chart with the lyrics chart?')) return;
+        wholeChart.chords = wholeChart.lyrics;
+        chordTexts = {};
+        Object.keys(chartTexts).forEach(function (key) { chordTexts[key] = chartTexts[key]; });
+        if (chartModeValue() === 'chords') {
+            $('sbChartText').value = wholeChart.chords;
+            loadChartSection(chartKey);
+        }
+        updatePreview();
+        setDirty(true);
+        toast('Copied the lyrics chart into "Only chords"');
     }
 
     function updatePreview() {
         const pre = $('sbChartPreview');
         if (!pre) return;
-        flushSectionChart();
-        const mode = $('sbChartMode').value;
-        const whole = $('sbChartText').value;
+        flushChart();
+        const mode = chartModeValue();
+        pre.innerHTML = '';
         if (mode === 'free') {
-            pre.textContent = whole.replace(/\s+$/, '') || '(empty)';
+            pre.textContent = (wholeChart.free || '').replace(/\s+$/, '') || '(empty)';
             return;
         }
+        const big = mode === 'chords';
+        const texts = sectionTexts(mode);
         const parts = [];
-        if (whole.trim()) parts.push('WHOLE SONG\n' + whole.replace(/\s+$/, ''));
+        if ((wholeChart[mode] || '').trim()) {
+            parts.push({ head: 'WHOLE SONG', text: wholeChart[mode].replace(/\s+$/, '') });
+        }
         readSectionRows().forEach(function (row) {
-            const text = (chartTexts[row.key] || '').replace(/\s+$/, '');
+            const text = (texts[row.key] || '').replace(/\s+$/, '');
             if (!text) return;
             let head = (row.name || 'Untitled').toUpperCase();
             if (row.start != null && row.end != null) {
                 head += '  ' + fmtTime(row.start) + '\u2013' + fmtTime(row.end);
             }
-            parts.push(head + '\n' + text);
+            parts.push({ head: head, text: text });
         });
-        pre.textContent = parts.join('\n\n') || '(empty)';
+        if (!parts.length) {
+            pre.textContent = '(empty)';
+            return;
+        }
+        parts.forEach(function (part, index) {
+            if (index) pre.appendChild(document.createTextNode('\n\n'));
+            pre.appendChild(document.createTextNode(part.head + '\n'));
+            part.text.split('\n').forEach(function (line, lineIndex) {
+                if (lineIndex) pre.appendChild(document.createTextNode('\n'));
+                const isChord = big && GPH.chordLines && GPH.chordLines.isChord(line);
+                const span = document.createElement('span');
+                span.className = 'sb-preview-line' + (isChord ? ' is-chord' : '');
+                span.textContent = line || ' ';
+                pre.appendChild(span);
+            });
+        });
     }
 
     // ---- tools ----
@@ -999,12 +1093,10 @@
             badge.textContent = tag;
             head.appendChild(badge);
         }
-        const bpm = document.createElement('span');
-        bpm.className = 'sb-log-meta';
-        bpm.textContent = (log.bpm_achieved ? log.bpm_achieved + ' BPM' : 'No BPM') +
-            ' \u00b7 ' + stars(log.feel_score) +
-            (log.difficulty_score ? ' \u00b7 difficulty ' + log.difficulty_score : '');
-        head.appendChild(bpm);
+        const meta = document.createElement('span');
+        meta.className = 'sb-log-meta';
+        meta.textContent = stars(log.feel_score);
+        head.appendChild(meta);
         row.appendChild(head);
 
         const sections = (log.sections || []).map(function (s) { return s.name || 'Untitled'; });
@@ -1020,7 +1112,31 @@
             notes.textContent = log.notes;
             row.appendChild(notes);
         }
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'btn small danger sb-log-del';
+        del.textContent = '\u2715';
+        del.title = 'Delete the log of ' + fmtDate(log.practiced_on);
+        del.setAttribute('aria-label', del.title);
+        del.addEventListener('click', function () { deleteLog(log); });
+        head.appendChild(del);
         return row;
+    }
+
+    function deleteLog(log) {
+        if (!current || !log) return;
+        if (!confirm('Delete the log of ' + fmtDate(log.practiced_on) + '?')) return;
+        api('DELETE', '/api/songbook/songs/' + current.song.id + '/logs/' + log.id)
+            .then(function (r) {
+                current.logs = r.logs || [];
+                current.latest_log = r.latest_log || null;
+                renderLogs();
+                refreshList();
+                document.dispatchEvent(new CustomEvent('songbook:changed'));
+                if (GPH.mgr.notify) GPH.mgr.notify();
+                toast('Log deleted');
+            })
+            .catch(function (e) { toast('Error: ' + e.message, true); });
     }
 
     function renderLogs() {
@@ -1046,29 +1162,30 @@
         const box = $('sbLogSections');
         box.innerHTML = '';
         const ids = (selected || []).map(function (s) { return Number(s.id); });
-        const sections = current.sections || [];
-        if (!sections.length) {
-            const hint = document.createElement('span');
-            hint.className = 'mini';
-            hint.textContent = 'No sections defined yet.';
-            box.appendChild(hint);
-            return;
-        }
-        sections.forEach(function (section) {
+        // Item 0 is the whole song: it is logged like one more section, so a day
+        // can be "Whole song" plus the "Solo" worked afterwards.
+        function addCheck(id, name, color) {
             const label = document.createElement('label');
             label.className = 'sb-log-check';
             const cb = document.createElement('input');
             cb.type = 'checkbox';
-            cb.value = String(section.id);
-            cb.checked = ids.indexOf(section.id) >= 0;
+            cb.value = String(id);
+            cb.checked = ids.indexOf(id) >= 0;
             label.appendChild(cb);
             const text = document.createElement('span');
-            text.textContent = section.name || 'Untitled';
+            text.textContent = name;
             label.appendChild(text);
-            const dot = document.createElement('i');
-            dot.style.background = section.color || section.color_default || '#607d8b';
-            label.insertBefore(dot, cb);
+            if (color) {
+                const dot = document.createElement('i');
+                dot.style.background = color;
+                label.insertBefore(dot, cb);
+            }
             box.appendChild(label);
+        }
+        addCheck(0, 'Whole song');
+        (current.sections || []).forEach(function (section) {
+            addCheck(section.id, section.name || 'Untitled',
+                section.color || section.color_default || '#607d8b');
         });
     }
 
@@ -1079,9 +1196,7 @@
         const base = todayLog || current.latest_log || null;
         $('sbLogDate').value = today;
         $('sbLogDate').disabled = !!todayLog;
-        $('sbLogBpm').value = base ? (base.bpm_achieved || '') : (current.song.bpm_current || '');
         $('sbLogFeel').value = String(base ? base.feel_score : 0);
-        $('sbLogDifficulty').value = String(base ? base.difficulty_score : 0);
         $('sbLogNotes').value = base ? base.notes : '';
         renderLogSectionChecks(base ? base.sections : []);
         $('sbLogForm').hidden = false;
@@ -1093,9 +1208,7 @@
             .map(function (cb) { return Number(cb.value); });
         const payload = {
             practiced_on: $('sbLogDate').value || todayISO(),
-            bpm_achieved: num($('sbLogBpm').value, 0, 400),
             feel_score: num($('sbLogFeel').value, 0, 5),
-            difficulty_score: num($('sbLogDifficulty').value, 0, 5),
             sections: checked,
             notes: $('sbLogNotes').value
         };
@@ -1103,8 +1216,6 @@
             const r = await api('POST', '/api/songbook/songs/' + current.song.id + '/logs', payload);
             current.logs = r.logs || [];
             current.latest_log = r.latest_log || null;
-            current.song.bpm_current = (r.song && r.song.bpm_current) || 0;
-            $('sbBpmCurrent').value = current.song.bpm_current || '';
             $('sbLogForm').hidden = true;
             renderLogs();
             await refreshList();
@@ -1207,14 +1318,15 @@
             bpm: num($('sbBpm').value, 0, 400),
             bpm_exact: metaExact,
             bpm_alt: metaAlt,
-            bpm_target: num($('sbBpmTarget').value, 0, 400),
             key_concert: $('sbKeyConcert').value.trim(),
             key_shapes: $('sbKeyShapes').value.trim(),
             capo: num($('sbCapo').value, 0, 12),
             tuning: $('sbTuning').value.trim(),
             time_signature: $('sbTimeSignature').value.trim(),
-            chart_mode: $('sbChartMode').value,
-            chart_text: $('sbChartText').value,
+            chart_mode: chartModeValue(),
+            chart_text: wholeChart.lyrics || '',
+            chords_text: wholeChart.chords || '',
+            free_text: wholeChart.free || '',
             metadata_source: metaSource,
             metadata_confidence: metaConfidence,
             metronome_cfg: collectMetronome(),
@@ -1371,18 +1483,27 @@
         }
 
         $('sbChartMode').addEventListener('change', function () {
-            applyChartMode();
+            flushChart();                 // store what was typed under the old mode
+            applyChartMode();             // show the new mode's text
+            refreshChartSections();
             updatePreview();
             setDirty(true);
         });
-        $('sbChartText').addEventListener('input', updatePreview);
+        $('sbCopyLyricsBtn').addEventListener('click', copyChartFromLyrics);
+        $('sbChartText').addEventListener('input', function () {
+            wholeChart[chartModeShown] = this.value;
+            updatePreview();
+            setDirty(true);
+        });
         $('sbChartSectionSel').addEventListener('change', function () {
             flushSectionChart();
             loadChartSection(this.value || null);
             updatePreview();
         });
         $('sbChartSectionText').addEventListener('input', function () {
-            if (chartKey != null) chartTexts[chartKey] = this.value;
+            if (chartKey != null && chartModeShown !== 'free') {
+                sectionTexts(chartModeShown)[chartKey] = this.value;
+            }
             updatePreview();
             setDirty(true);
         });
@@ -1408,9 +1529,18 @@
         show: function () {
             if (dirty) { renderList(); return Promise.resolve(); }
             const chain = load();
-            if (!startNew) return chain;
-            startNew = false;
-            return chain.then(newSong);
+            if (startNew) {
+                startNew = false;
+                return chain.then(newSong);
+            }
+            if (startSong != null) {
+                const id = startSong;
+                startSong = null;
+                activePanel = 'details';
+                return chain.then(function () { return openDetail(id); })
+                    .catch(function () { toast('Could not open that song', true); });
+            }
+            return chain;
         },
         reload: function () { return load(selectedId); }
     };

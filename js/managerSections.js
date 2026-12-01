@@ -694,7 +694,23 @@
         var inp = $('fbColor');
         if (inp) inp.value = v;
         putSetting('fretboard_color', v)
-            .then(function () { toast('Fretboard color reset to ' + v); })
+            .then(function () { toast('Theory Section color reset to ' + v); })
+            .catch(function () { toast('Error saving setting', true); });
+    }
+
+    function loadSongbookColor() {
+        GPH.settings.getOr('songbook_color').then(function (v) {
+            var inp = $('sbColor');
+            if (inp) inp.value = v;
+        }).catch(function () {});
+    }
+
+    function resetSongbookColor() {
+        var v = GPH.settings.DEFAULTS.songbook_color;
+        var inp = $('sbColor');
+        if (inp) inp.value = v;
+        putSetting('songbook_color', v)
+            .then(function () { toast('Songbook color reset to ' + v); })
             .catch(function () { toast('Error saving setting', true); });
     }
 
@@ -812,6 +828,9 @@
         var fbColorInput = $('fbColor');
         if (fbColorInput) fbColorInput.addEventListener('change', function () { putSetting('fretboard_color', this.value); });
         loadFretboardColor();
+        var sbColorInput = $('sbColor');
+        if (sbColorInput) sbColorInput.addEventListener('change', function () { putSetting('songbook_color', this.value); });
+        loadSongbookColor();
         var keyInp = $('fbApiKey');
         if (keyInp) {
             keyInp.addEventListener('change', saveApiKey);
@@ -829,6 +848,8 @@
         loadApiKey();
         var resetFbBtn = $('resetFbColorBtn');
         if (resetFbBtn) resetFbBtn.addEventListener('click', resetFretboardColor);
+        var resetSbBtn = $('resetSbColorBtn');
+        if (resetSbBtn) resetSbBtn.addEventListener('click', resetSongbookColor);
         renderNewItemFields('youtube');
         api('GET', '/api/widgets').then(function (w) { widgets = w || []; }).catch(function () {});
         loadSections().catch(function (e) { toast('Error: ' + e.message, true); });
