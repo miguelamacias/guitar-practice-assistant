@@ -199,16 +199,18 @@ existe (fase D10):
 | `--accent` | el de la app (`#ff8040`) | igual, pero **usado menos** |
 | radios | `--r-row: 6px` · `--r-card: 8px` · `--r-board: 10px` | 2/3/4/5/6/10/12/999 (los 2–3 px quedan para puntos y barras) |
 | espaciado | 4 / 8 / 12 / 16 / 24 | 10/12/14/15/16 |
-| tipografía | 0.75 mudo · 0.85 cuerpo · 1 título | tamaños y pesos sueltos (**pendiente**: 46 tamaños distintos) |
+| tipografía | 9 pasos: `--fs-nano 0.6` · `micro 0.72` · `label 0.75` · `body 0.85` · `lead 0.95` · `title 1.1` · `display 1.5` · `readout 2` · `hero 3` | 46 tamaños sueltos (259 declaraciones) |
 
 **Segunda pasada (2026-12-01, completa):** todas las zonas usan estos tokens. En
 `css/styles.css` los literales neutros pasan de **446 hex (107 distintos)** y **216
 `rgba()` (74 distintos)** a **74 hex y 97 `rgba()`**, y lo que queda son colores
 semánticos o de paleta: acentos y colores de sección (`#4fc3f7`, `#ba68c8`…),
 avisos (`#ff8888`), la matriz de acordes, la tinta `#101010` sobre chips claros y
-las sombras de las capas flotantes. Fuera del alcance de B0 a propósito: la escala
-tipográfica y el Manager (compartirá tokens más adelante). De paso se corrigieron
-9 `var(--text)` que nunca se definieron.
+las sombras de las capas flotantes. La tipografía queda en **9 pasos**: las 262
+declaraciones `font-size` pasan a `var(--fs-…)` salvo tres que son relativas al
+padre a propósito (`0.66em`, `0.92em`, `inherit`). Fuera del alcance de B0: los
+tokens del Manager (`css/manager.css` es otra hoja, con sus propias variables). De
+paso se corrigieron 9 `var(--text)` que nunca se definieron.
 
 Reglas de uso (las que de verdad hacen el efecto):
 1. **Un marco por bloque.** Dentro de un tablero no se pinta otra tarjeta: aire y
@@ -251,7 +253,7 @@ por dentro, Manager.
 
 | Fase | Contenido | Verificación |
 |---|---|---|
-| **B0 · Tokens** | ✅ **aplicado 2026-12-01**, **dos pasadas**. Primera: tokens en `:root`, filas planas sin `translateX`, etiquetas en versalitas mudas, tarjetas sin sombra y widgets sin placa propia. Segunda (completa, todas las zonas: asistente/ejercicio, Rhythm, Songbook, modales y estadísticas): cuatro superficies (`--surface`, `--surface-field`, `--surface-sunk`), tres hairlines (`--line`, `--line-soft`, `--line-strong`), `--wash`, cinco pasos de texto (`--text-strong`, `--text-color`, `--text-soft`, `--muted`, `--muted-dim`) y los tres radios. Literales neutros 446+216 → 74+97; quedan solo colores semánticos/de paleta y sombras. Cifras tabulares añadidas a `.welcome-stat-time`, `.exercise-start-time`, `.ex-duration` y `.ex-index`; corregidos 9 `var(--text)` inexistentes. Verificado: CSSOM 1037/1037 reglas, tokens resueltos y geometría del asistente intacta (423 / 77). Pendiente a propósito: escala tipográfica (46 tamaños) y tokens del Manager | visual (usuario) + smoke CDP |
+| **B0 · Tokens** | ✅ **aplicado 2026-12-01**, **dos pasadas**. Primera: tokens en `:root`, filas planas sin `translateX`, etiquetas en versalitas mudas, tarjetas sin sombra y widgets sin placa propia. Segunda (completa, todas las zonas: asistente/ejercicio, Rhythm, Songbook, modales y estadísticas): cuatro superficies (`--surface`, `--surface-field`, `--surface-sunk`), tres hairlines (`--line`, `--line-soft`, `--line-strong`), `--wash`, cinco pasos de texto (`--text-strong`, `--text-color`, `--text-soft`, `--muted`, `--muted-dim`) y los tres radios. Literales neutros 446+216 → 74+97; quedan solo colores semánticos/de paleta y sombras. Cifras tabulares añadidas a `.welcome-stat-time`, `.exercise-start-time`, `.ex-duration` y `.ex-index`; corregidos 9 `var(--text)` inexistentes. Tipografía en **9 pasos** (`--fs-nano`…`--fs-hero`): 259 de las 262 declaraciones `font-size` son tokens y no queda ningún `rem`/`px` suelto (las tres restantes son `0.66em`, `0.92em` e `inherit`, relativas a propósito). Verificado: CSSOM 1037/1037 reglas, tokens resueltos y geometría del asistente intacta (423 / 77). Pendiente a propósito: tokens del Manager (`css/manager.css` es otra hoja) | visual (usuario) + smoke CDP |
 | **B1 · Esquema** | ✅ **aplicado 2026-12-01**: `section_groups` + `sections.group_id`, `sections.kind`, `sections.widget`, `sections.url` + `/api/section-groups` (CRUD y reorden) | backup verificado + ensayo en copia + API |
 | **B2 · Tira y tablero** | ✅ **aplicado 2026-12-01**: tira de iconos (paneles + sueltas), un tablero abierto, rejilla de cabeceras + cuerpo, `Esc` y memoria del último tablero | visual + estados |
 | **B3 · Asistente plegable** | ✅ **aplicado 2026-12-01**: tira ancha (título + área·ejercicio + timer + barra + botones), memoria del estado, aplicada al empezar rutina; el caret sólo aparece practicando | visual + recarga |
