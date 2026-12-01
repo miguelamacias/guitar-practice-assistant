@@ -624,7 +624,8 @@
                     questionPromptNote = promptName(z.notePc);
                     questionPrompt = 'Find ' + questionPromptNote + ' in the box';
                     drawZone(z);
-                    if (autoplay) sound(freqForMidi(mz));
+                    // Zone is silent by design: the note is given as text, so the
+                    // only sound is the one of the cell that gets clicked.
                     renderPrompt();
                     return;
                 }
