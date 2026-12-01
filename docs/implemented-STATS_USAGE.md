@@ -210,11 +210,13 @@ pantalla.
 
 ## 10. Pruebas y mantenimiento
 
-- `sandbox_seed.py` llena `practice_sandbox.db` con datos demo coherentes
+- ~~`sandbox_seed.py` llena `practice_sandbox.db` con datos demo coherentes
   (sesiones, telemetría, 70 rondas de trainer, intentos crudos, media y
-  eventos). `--force` reemplaza la demo; nunca toca `practice.db`.
-- Verificación de código: `python -m py_compile db.py server.py
-  sandbox_seed.py` y `node --check` de los JS.
+  eventos). `--force` reemplaza la demo; nunca toca `practice.db`.~~
+  **Eliminado el 2026-12-01**: el sandbox arranca con una copia de `practice.db`
+  (`sandbox_db.py`), así que el generador de demo ya no tiene trabajo.
+- Verificación de código: `python -m py_compile db.py server.py` y
+  `node --check` de los JS.
 - Verificación visual: capturas con Edge headless del trainer y de History;
   cero errores de consola.
 - El hover de pistas se probó contra `practice_sandbox.db`: `GET
