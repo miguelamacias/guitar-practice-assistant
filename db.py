@@ -1395,7 +1395,6 @@ WIDGETS = [
 # A subsection is a list of items, a widget mounted in place, or a single link
 # that opens a destination (see docs/pending-BOARDS_PLAN.md, D19).
 SECTION_KINDS = ('list', 'widget', 'link')
-SECTION_WIDGET_KEYS = tuple(w['key'] for w in WIDGETS)
 AUDIO_EXTS = ('.mp3', '.m4a', '.wav', '.ogg', '.flac')
 COLORS = ['#ff9800', '#2196f3', '#4caf50', '#f44336', '#e91e63',
           '#9c27b0', '#009688', '#3f51b5', '#ffc107', '#00bcd4']
@@ -1443,7 +1442,7 @@ def _is_media_allowed(conn, target):
 def api_sections(conn):
     secs = conn.execute(
         'SELECT id, title, subtitle, accent_color, position, hidden,'
-        ' group_id, kind, widget, url, key FROM sections'
+        ' group_id, key FROM sections'
         ' ORDER BY position, id'
     ).fetchall()
     out = []
@@ -1456,8 +1455,7 @@ def api_sections(conn):
             'id': s['id'], 'title': s['title'], 'description': s['subtitle'],
             'color': s['accent_color'], 'position': s['position'],
             'hidden': s['hidden'],
-            'group_id': s['group_id'], 'kind': s['kind'] or 'list',
-            'widget': s['widget'] or '', 'url': s['url'] or '',
+            'group_id': s['group_id'],
             'key': s['key'] or '',
             'items': [
                 {'id': i['id'], 'kind': i['kind'], 'label': i['label'], 'tag': i['tag'],
@@ -1773,24 +1771,6 @@ def list_string_models(conn):
              'use_count': r['use_count']} for r in rows]
 
 
-def _section_kind(data, fallback='list'):
-    kind = str(data.get('kind') or fallback).strip().lower()
-    return kind if kind in SECTION_KINDS else fallback
-
-
-def _section_widget(data, kind):
-    """The widget of a `widget` subsection; anything else keeps no widget."""
-    if kind != 'widget':
-        return ''
-    widget = str(data.get('widget') or '').strip().lower()
-    return widget if widget in SECTION_WIDGET_KEYS else ''
-
-
-def _section_url(data, kind):
-    """The destination of a `link` subsection; anything else keeps no url."""
-    return str(data.get('url') or '').strip() if kind == 'link' else ''
-
-
 def _section_group(conn, data):
     """The group of a section: None when absent, the id when it exists."""
     raw = data.get('group_id')
@@ -1876,34 +1856,21 @@ def create_section(conn, data):
     title = (data.get('title') or 'New Section').strip()
     desc = data.get('description') or ''
     color = data.get('color') or COLORS[0]
-    kind = _section_kind(data)
-    widget = _section_widget(data, kind)
-    url = _section_url(data, kind)
     group_id = _section_group(conn, data)
     pos = conn.execute('SELECT COALESCE(MAX(position), -1) + 1 FROM sections').fetchone()[0]
     cur = conn.execute(
-        'INSERT INTO sections(title, subtitle, accent_color, position,'
-        ' kind, widget, url, group_id)'
-        ' VALUES(?,?,?,?,?,?,?,?)',
-        (title, desc, color, pos, kind, widget, url, group_id),
+        'INSERT INTO sections(title, subtitle, accent_color, position, group_id)'
+        ' VALUES(?,?,?,?,?)',
+        (title, desc, color, pos, group_id),
     )
     conn.commit()
     return {'id': cur.lastrowid}
 
 
 def update_section(conn, sid, data):
-    row = conn.execute('SELECT kind, widget, url FROM sections WHERE id=?', (sid,)).fetchone()
+    row = conn.execute('SELECT id FROM sections WHERE id=?', (sid,)).fetchone()
     if row is None:
         return None
-    # The kind decides whether a widget or a url make sense: keep the stored value
-    # unless the payload brings a new one, and drop what no longer applies.
-    kind = _section_kind(data, row['kind'] or 'list')
-    widget = _section_widget({'widget': data['widget'] if 'widget' in data else row['widget']},
-                             kind)
-    url = _section_url({'url': data['url'] if 'url' in data else row['url']}, kind)
-    if 'kind' in data or 'widget' in data or 'url' in data:
-        conn.execute('UPDATE sections SET kind=?, widget=?, url=? WHERE id=?',
-                     (kind, widget, url, sid))
     if 'group_id' in data:
         conn.execute('UPDATE sections SET group_id=? WHERE id=?',
                      (_section_group(conn, data), sid))

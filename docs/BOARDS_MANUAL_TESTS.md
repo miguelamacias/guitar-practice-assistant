@@ -32,7 +32,7 @@ de iconos** arriba y **un board abierto** debajo. Ya no existen el botón
 ## 1. Tira de iconos
 
 - [ ] Arriba del todo hay **una tira horizontal** con un icono por panel fijo
-  (**Theory**, **Songbook**, **Rhythm**), un separador, y después **Backing
+  (**Theory**, **Songbook**, **Rhythm**, **Tools**), un separador, y después **Backing
   Tracks** y **Tools** (los dos grupos).
 - [ ] Cada icono lleva nombre y, a la derecha, un número pequeño (las filas
   visibles); los paneles fijos no llevan número.
@@ -56,29 +56,32 @@ de iconos** arriba y **un board abierto** debajo. Ya no existen el botón
   carpetas se pliegan, canciones locales se listan.
 - [ ] Los acentos (hover, iconos) usan el **color del grupo** (`#4fc3f7`).
 
-## 3. Grupo *Tools*
+- [ ] El cuerpo va en **dos columnas**: cada bloque (separador + sus pistas) queda
+  entero en una columna, la cebra reinicia en cada bloque y el hover ilumina **sólo
+  esa fila** (mide la mitad del tablero, no la línea entera). Una lista sin
+  separadores se parte por filas (5 → 3 + 2).
 
-- [ ] **Tools** muestra *7 subsections*. Cinco llevan flecha `▸` y dos llevan el
-  icono de enlace (↗) en vez de flecha.
-- [ ] Las dos de enlace (**Excel - Practice Calendar** y **Enzeos Studios - In
-  Person Lessons**) **abren al primer clic**, sin desplegar nada: la primera el
-  `.xlsx` (hoja de cálculo o descarga, según lo que tengas asociado) y la segunda
-  la web en una pestaña nueva. El `title` de la tarjeta muestra la URL.
-- [ ] **Notes - Quick Notes**: se despliega y la libreta funciona (escribe, sale
-  y vuelve a entrar: el texto sigue).
-- [ ] **Delay - Calculator**: despliega y calcula (ms/BPM), igual que antes.
-- [ ] **BPM & Key - Finder**: despliega; al escribir un BPM o una tonalidad
-  responde como antes.
-- [ ] **Chords - Transposer**: despliega, transpone y sus botones no se rompen.
-- [ ] **Strings - Maintenance**: despliega y muestra las guitarras con sus
-  cuerdas/cambios tal como estaban.
-- [ ] Abre dos subsecciones de widget seguidas: cada una monta **su** widget, y
-  si un widget ya está montado en otro sitio, sale *"This tool is already shown
-  in another board."* en vez de duplicarse.
+## 3. Panel *Tools*
 
-## 4. Paneles fijos (Theory, Songbook, Rhythm)
+- [ ] **Tools** es un **panel**, no un grupo: al abrirlo salen **cinco cabeceras**
+  (*Notes*, *Delay*, *BPM & Key*, *Transposer*, *Strings*) y **una sola abierta**,
+  como en Theory; la abierta se marca con el borde de acento.
+- [ ] Debajo, separadas por una línea, las filas sueltas del panel:
+  **Excel - Practice Calendar** (abre el `.xlsx`) y **Enzeos Studios - In Person
+  Lessons** (abre la web en una pestaña).
+- [ ] Los widgets montan **una instancia**: Notes escribe y recuerda, Delay calcula,
+  BPM & Key responde, Transposer transpone, Strings muestra las guitarras.
+- [ ] Cerrar y reabrir el board de Tools: se recuerda qué herramienta estaba
+  abierta (también tras F5).
+- [ ] En **Manager > Sections > Tools**, el ojo de una fila de widget la quita del
+  panel (quedan cuatro cabeceras), arrastrar reordena las cabeceras y el *label* de
+  la fila es el nombre que sale arriba.
+- [ ] En **Manager > Sections > Tools**, *Add item → Widget* ofrece sólo los cinco
+  del panel: nada de metrónomo, batería ni mástil, que tienen su propio panel.
 
-- [ ] Los tres paneles van **sin tarjeta propia ni título dentro**: el tablero ya es
+## 4. Paneles fijos (Theory, Songbook, Rhythm, Tools)
+
+- [ ] Los cuatro paneles van **sin tarjeta propia ni título dentro**: el tablero ya es
   la superficie y el icono de la tira ya los nombra. No debe verse un marco ni un
   `h2` repetido dentro del board.
 - [ ] **Theory** muestra **cuatro cabeceras**: *Fretboard Trainer*, *Scales &
@@ -123,13 +126,13 @@ de iconos** arriba y **un board abierto** debajo. Ya no existen el botón
   recurso de **drums**, sólo la batería; al cambiar de ejercicio se paran los dos.
 - [ ] El metrónomo y la batería miden lo mismo de alto (la columna izquierda ya
   no queda con hueco muerto debajo).
-- [ ] Los tres paneles **no se duplican**: al cambiar de board, el panel se
+- [ ] Los cuatro paneles **no se duplican**: al cambiar de board, el panel se
   mueve, no se copia. Vuelve a Theory y comprueba que el mástil sigue vivo.
 - [ ] En **Manager > Sections**, oculta la sección *Theory* (o *Songbook*, o
-  *Rhythm*) con el ojo: el icono desaparece de la tira y, si era el board abierto,
+  *Rhythm*, *Tools*) con el ojo: el icono desaparece de la tira y, si era el board abierto,
   el board se cierra. Vuelve a mostrarla: el icono regresa.
 - [ ] Añade una fila cualquiera (un enlace, un PDF, una carpeta) a la sección
-  *Theory*, *Songbook* o *Rhythm*: aparece **debajo** del panel, separada por una
+  *Theory*, *Songbook*, *Rhythm* o *Tools*: aparece **debajo** del panel, separada por una
   línea, como una lista más.
 
 ## 5. Asistente plegable
@@ -166,7 +169,7 @@ de iconos** arriba y **un board abierto** debajo. Ya no existen el botón
 
 - [ ] Cada fila de **Sections** muestra: asa de arrastre, punto de color, nombre,
   ojo (ocultar), `↑` `↓`. Ya **no** hay badge *L1/L2/R*.
-- [ ] Las secciones de panel (*Theory*, *Songbook*, *Rhythm*) van **fijas arriba**, en
+- [ ] Las secciones de panel (*Theory*, *Songbook*, *Rhythm*, *Tools*) van **fijas arriba**, en
   ese orden, sin asa de arrastre y con las flechas apagadas. Llevan un chip **`panel`**:
   sus filas se ven dentro del panel, no como icono propio. El ojo sigue ahí y es lo que
   muestra u oculta el panel entero, y su **Group** no se muestra (un panel no va
@@ -174,7 +177,8 @@ de iconos** arriba y **un board abierto** debajo. Ya no existen el botón
 - [ ] El **Color** de la cabecera es el de siempre: paleta de 12 colores en una sección
   normal y **selector libre** en *Theory*, *Songbook* y *Rhythm* (guardan en el ajuste
   que pinta el panel, así que cualquier color vale). El punto de la lista usa ese mismo
-  color. En *Rhythm* ese color pinta el metrónomo y la batería (BPM, dots, jugadas).
+  color. En *Rhythm* ese color pinta el metrónomo y la batería (BPM, dots, jugadas);
+  *Tools* usa la **paleta**, porque su color es el de su propia sección.
 - [ ] Seleccionar *Theory* muestra el bloque con las cuatro herramientas y el mástil
   (cuerdas y trastes); apagar una herramienta la quita del panel al volver a la app.
 - [ ] Arrastrar por el asa reordena; `↑` `↓` también. F5: el orden se mantiene,

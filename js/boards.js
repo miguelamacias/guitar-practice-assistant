@@ -10,7 +10,8 @@
     const PANELS = [
         { key: 'theory', title: 'Theory', el: 'fretboardSection', icon: 'theory' },
         { key: 'songbook', title: 'Songbook', el: 'songbookSection', icon: 'songbook' },
-        { key: 'rhythm', title: 'Rhythm', el: 'rhythmSection', icon: 'rhythm' }
+        { key: 'rhythm', title: 'Rhythm', el: 'rhythmSection', icon: 'rhythm' },
+        { key: 'tools', title: 'Tools', el: 'toolsSection', icon: 'toolbox' }
     ];
     const ICONS = {
         // An open book: Theory is study, not a list.
@@ -25,11 +26,10 @@
             '<path d="M11.9 16.6 14.6 8.8"></path>',
         folder: '<path d="M4 7h5l2 2h9v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z"></path>',
         list: '<path d="M4 7h16M4 12h16M4 17h10"></path>',
-        widget: '<path d="M4 8h10M18 8h2M4 16h4M12 16h8"></path>' +
-            '<circle cx="16" cy="8" r="2"></circle><circle cx="10" cy="16" r="2"></circle>',
-        link: '<path d="M13.4 4.6h6v6"></path><path d="M19.4 4.6 10.5 13.5"></path>' +
-            '<path d="M18.4 14.2V18a1.6 1.6 0 0 1-1.6 1.6H5.8A1.6 1.6 0 0 1 4.2 18V7.2' +
-            'a1.6 1.6 0 0 1 1.6-1.6H9.4"></path>'
+        // A toolbox (the catch-all panel): a case with its handle and latch.
+        toolbox: '<rect x="3.5" y="9" width="17" height="11" rx="1.8"></rect>' +
+            '<path d="M8.7 9V6.9a1.2 1.2 0 0 1 1.2-1.2h4.2a1.2 1.2 0 0 1 1.2 1.2V9"></path>' +
+            '<path d="M10.2 8.2h3.6v2h-3.6z"></path>'
     };
 
     let sections = [];
@@ -113,7 +113,6 @@
     }
 
     function count(sec) {
-        if (sec.kind === 'widget' || sec.kind === 'link') return 0;
         return (sec.items || []).filter(function (it) { return !it.hidden; }).length;
     }
 
@@ -172,6 +171,7 @@
         strip.innerHTML = '';
         PANELS.forEach(function (def) {
             if (!panelEnabled(def)) return;
+            applySectionColor(def);
             const node = panelNode(def);
             const color = node ? node.style.getPropertyValue('--sec-color') : '';
             strip.appendChild(stripButton('panel:' + def.key, def.title, def.icon, color, 0));
@@ -183,8 +183,7 @@
                 'folder', group.color, group.sections));
         });
         ungrouped().forEach(function (sec) {
-            const icon = sec.kind === 'link' ? 'link' : (sec.kind === 'widget' ? 'widget' : 'list');
-            strip.appendChild(stripButton('section:' + sec.id, sec.title, icon,
+            strip.appendChild(stripButton('section:' + sec.id, sec.title, 'list',
                 sec.color, count(sec)));
         });
         strip.hidden = !strip.children.length;
@@ -218,8 +217,19 @@
         });
         host.appendChild(node);
         node.style.display = '';
+        applySectionColor(def);
         if (def.key === 'theory') initTheoryTools();
+        if (def.key === 'tools') initTools();
         renderPanelExtras(def);
+    }
+
+    // The panels with a colour setting get --sec-color from main.js; Tools has no
+    // setting of its own, so its own section colour is what paints it.
+    function applySectionColor(def) {
+        if (def.key !== 'tools') return;
+        const node = panelNode(def);
+        const holder = panelHolder(def);
+        if (node && holder && holder.color) node.style.setProperty('--sec-color', holder.color);
     }
 
     // ---- Theory panel: its four tools as headers, one open at a time ----------
@@ -241,17 +251,31 @@
         return Array.prototype.slice.call(body.querySelectorAll('.bd-tools .bd-card'));
     }
 
-    // Opens one tool (and returns false when there is nothing to open).
-    function showTool(key) {
-        const body = theoryBody();
+    // Each panel with tools keeps its own open one: Theory stored `ui.tool` long
+    // before Tools existed, so that key stays as it was and Tools gets its own.
+    function toolState(panel) {
+        return panel === 'tools' ? (ui.toolTools || '') : (ui.tool || '');
+    }
+
+    function setToolState(panel, key) {
+        if (panel === 'tools') ui.toolTools = key; else ui.tool = key;
+        saveUi();
+    }
+
+    function toolBody(panel) {
+        return document.getElementById(panel === 'tools' ? 'toolsBody' : 'fretboardBody');
+    }
+
+    // Opens one tool of a panel, and returns false when there is nothing to open.
+    function openTool(panel, key) {
+        const body = toolBody(panel);
         if (!body) return false;
-        const tools = Array.prototype.slice.call(body.querySelectorAll('.theory-tool[data-key]'));
+        const tools = Array.prototype.slice.call(body.querySelectorAll('.panel-tool[data-key]'));
         if (!tools.length) return false;
         let wanted = tools.filter(function (t) { return t.dataset.key === key && toolEnabled(t); })[0];
         if (!wanted) wanted = tools.filter(toolEnabled)[0];
         if (!wanted) return false;
-        ui.tool = wanted.dataset.key;
-        saveUi();
+        setToolState(panel, wanted.dataset.key);
         tools.forEach(function (tool) {
             const on = tool === wanted;
             tool.classList.toggle('is-open', on);
@@ -259,23 +283,36 @@
         });
         // The tool cards are tabs, not folds: the active one says so by lighting
         // up (aria-expanded + the accent border), so no caret here.
+        const opened = toolState(panel);
         toolCards(body).forEach(function (card) {
             const tool = tools.filter(function (t) {
                 return t.dataset.key === card.dataset.toolKey;
             })[0];
             card.hidden = !toolEnabled(tool);
-            const on = !card.hidden && card.dataset.toolKey === ui.tool;
+            const on = !card.hidden && card.dataset.toolKey === opened;
             card.setAttribute('aria-expanded', String(on));
         });
         return true;
     }
 
+    // The exercise resources call this one: it is the Theory panel's.
+    function showTool(key) {
+        return openTool('theory', key);
+    }
+
     function initTheoryTools() {
         const body = theoryBody();
         if (!body || body.dataset.toolsReady) return;
-        const tools = Array.prototype.slice.call(body.querySelectorAll('.theory-tool[data-key]'));
+        const tools = Array.prototype.slice.call(body.querySelectorAll('.panel-tool[data-key]'));
         if (!tools.length) return;
         body.dataset.toolsReady = '1';
+        buildToolCards(body, tools);
+        openTool('theory', toolState('theory'));
+    }
+
+    // The grid of headers plus the body that holds the tools, one open at a time.
+    function buildToolCards(body, tools, onPick) {
+        const pick = onPick || function (key) { openTool('theory', key); };
         const grid = el('div', 'bd-grid bd-tools');
         const holder = el('div', 'bd-body bd-tool-body');
         tools.forEach(function (tool) {
@@ -284,13 +321,43 @@
             card.dataset.toolKey = tool.dataset.key;
             card.appendChild(el('span', 'bd-dot'));
             card.appendChild(el('span', 'bd-card-name', tool.dataset.label || tool.dataset.key));
-            card.addEventListener('click', function () { showTool(tool.dataset.key); });
+            card.addEventListener('click', function () { pick(tool.dataset.key); });
             grid.appendChild(card);
             holder.appendChild(tool);
         });
         body.appendChild(grid);
         body.appendChild(holder);
-        showTool(ui.tool);
+    }
+
+    // ---- Tools panel: the widget items of its section as headers -------------
+    // The widgets are items (kind 'widget', url = widget key), so the Manager hides,
+    // reorders and renames them like any row. The panel mounts each one once.
+    function toolsWidgets() {
+        const holder = panelHolder({ key: 'tools' });
+        if (!holder) return [];
+        return (holder.items || []).filter(function (it) {
+            return it.kind === 'widget' && !it.hidden;
+        });
+    }
+
+    function initTools() {
+        const body = document.getElementById('toolsBody');
+        if (!body) return;
+        // Rebuilt on every open: the Manager can add, hide or reorder the widgets.
+        body.innerHTML = '';
+        body.dataset.toolsReady = '1';
+        const tools = [];
+        const rendered = {};
+        toolsWidgets().forEach(function (it) {
+            const wrap = el('div', 'panel-tool');
+            wrap.dataset.key = it.url;
+            wrap.dataset.label = it.label || it.url;
+            mountWidget(it.url, wrap, rendered);
+            tools.push(wrap);
+        });
+        if (!tools.length) return;
+        buildToolCards(body, tools, function (key) { openTool('tools', key); });
+        openTool('tools', toolState('tools'));
     }
 
     // The Rhythm panel owns the metronome and the drums (one instance each) and,
@@ -319,7 +386,11 @@
         box.innerHTML = '';
         const holder = panelHolder(def);
         if (!holder) return;
-        const list = GPH.sections.renderSectionList(holder, {});
+        // Widget items are the panel's tools, mounted above: they are not rows.
+        const rows = { items: (holder.items || []).filter(function (it) {
+            return it.kind !== 'widget';
+        }) };
+        const list = GPH.sections.renderSectionList(rows, {});
         if (list.children.length) box.appendChild(list);
         if (GPH.wireWidgets) GPH.wireWidgets();
     }
@@ -344,18 +415,6 @@
         saveUi();
         paint();
         return true;
-    }
-
-    // A link subsection opens its destination in one click: audio goes to the
-    // shared player, everything else to a new tab.
-    function openLink(sec) {
-        const url = sec.url || '';
-        if (!url) return;
-        if (/\.(mp3|m4a|wav|ogg|flac)$/i.test(url) && GPH.players && GPH.players.playAudio) {
-            GPH.players.playAudio(url, sec.title);
-            return;
-        }
-        window.open(url, '_blank', 'noopener');
     }
 
     // Widget subsections mount the same modules the old rows did (one instance of
@@ -393,36 +452,24 @@
         // The widgets paint their accents with --sec-color: in a board it is the
         // board colour, not the old section one (D18).
         box.style.setProperty('--sec-color', sec.color || '#ff9800');
-        if (sec.kind === 'widget') {
-            mountWidget(sec.widget, box, rendered);
-        } else {
-            box.appendChild(GPH.sections.renderSectionList(sec, rendered));
-        }
+        box.appendChild(GPH.sections.renderSectionList(sec, rendered));
         // Metronome and drums are wired after they exist (a body is built on open).
         if (GPH.wireWidgets) GPH.wireWidgets();
     }
 
-    // A subsection header: the same card for a list, a widget or a link; the caret
-    // says whether it opens a body and the click decides what happens (D19).
+    // A subsection header: the card opens its body (one at a time).
     function cardButton(sec) {
-        const isLink = sec.kind === 'link';
-        const open = !isLink && ui.open === sec.id;
-        const card = el('button', 'bd-card' + (isLink ? ' is-link' : ''));
+        const open = ui.open === sec.id;
+        const card = el('button', 'bd-card');
         card.type = 'button';
         card.dataset.sectionId = String(sec.id);
         card.style.setProperty('--s', sec.color || '#ff9800');
-        if (!isLink) card.setAttribute('aria-expanded', String(open));
+        card.setAttribute('aria-expanded', String(open));
         card.appendChild(el('span', 'bd-dot'));
         card.appendChild(el('span', 'bd-card-name', sec.title));
-        if (isLink) {
-            card.appendChild(svg('link'));
-            card.title = sec.url || '';
-        } else {
-            const n = count(sec);
-            card.appendChild(el('span', 'bd-card-count', n ? String(n) : ''));
-        }
+        const n = count(sec);
+        card.appendChild(el('span', 'bd-card-count', n ? String(n) : ''));
         card.addEventListener('click', function () {
-            if (isLink) { openLink(sec); return; }
             ui.open = ui.open === sec.id ? null : sec.id;
             saveUi();
             repaintBoard();

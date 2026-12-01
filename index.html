@@ -16,7 +16,7 @@
             }
         } catch (e) { /* private mode: the CSS default is the shipped one */ }
     </script>
-    <link rel="stylesheet" href="css/styles.css?v=228">
+    <link rel="stylesheet" href="css/styles.css?v=235">
 
     <!-- App modules (classic scripts, in dependency order) -->
     <!-- Debug dry-run + sandbox badge (?debug=1). Must load before the other modules
@@ -44,8 +44,8 @@
     <script defer src="js/fretboardBoard.js?v=3"></script>
     <script defer src="js/fretboard.js?v=19"></script>
     <script defer src="js/theory.js?v=28"></script>
-    <script defer src="js/sections.js?v=58"></script>
-    <script defer src="js/boards.js?v=31"></script>
+    <script defer src="js/sections.js?v=59"></script>
+    <script defer src="js/boards.js?v=33"></script>
     <script defer src="js/chordLines.js?v=3"></script>
     <script defer src="js/songbook.js?v=41"></script>
     <script defer src="js/main.js?v=41"></script>
@@ -66,21 +66,13 @@
             Manage
         </a>
         <h1>
-            <svg class="ico-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M6.6 3.6H17.4L17.6 20.6H6.4Z" stroke-width="1.4"></path>
-                <path d="M6.6 3.6H17.4" stroke-width="2.4"></path>
-                <path d="M6.5 9.2H17.5M6.5 15.2H17.5" stroke-width="1.2"></path>
-                <path d="M8.8 3.6 8.6 20.6M10.9 3.6V20.6M13.1 3.6V20.6M15.2 3.6 15.4 20.6" stroke-width="0.8"></path>
-                <circle cx="12" cy="6.4" r="0.7" fill="currentColor" stroke="none"></circle>
-                <circle cx="12" cy="17.9" r="0.7" fill="currentColor" stroke="none"></circle>
-            </svg>
-            <span>Guitar Practice Hub</span>
             <svg class="ico-logo" viewBox="0 0 24 24" aria-hidden="true">
                 <g transform="translate(12 12) scale(1.15) translate(-12 -12)">
                     <path d="M5.4 15.1H18.6M5.4 17H18.6M5.4 18.9H18.6" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"></path>
                     <path d="M12 5.1c2.9 0 5.2 2.1 5.2 4.7 0 4.3-3.5 9.1-5.2 9.1s-5.2-4.8-5.2-9.1c0-2.6 2.3-4.7 5.2-4.7z" fill="currentColor" transform="rotate(18 12 12)"></path>
                 </g>
             </svg>
+            <span>Guitar Practice Hub</span>
         </h1>
     </header>
 
@@ -217,11 +209,11 @@
         <div id="boardHolders" hidden>
         <div class="section-card fretboard-section" id="fretboardSection" style="display:none; --sec-color:#607d8b;">
             <div class="fretboard-body" id="fretboardBody">
-                <div class="theory-tool" id="sub-fretboard-trainer" data-key="trainer"
+                <div class="panel-tool" id="sub-fretboard-trainer" data-key="trainer"
                      data-label="Fretboard Trainer">
                     <div class="fretboard-mount" id="fretboardMount"></div>
                 </div>
-                <div class="theory-tool" id="sub-fretboard-theory" data-key="scales"
+                <div class="panel-tool" id="sub-fretboard-theory" data-key="scales"
                      data-label="Scales &amp; Chords">
                     <div class="theory-controls">
                         <select class="theory-root" title="Root note"></select>
@@ -256,7 +248,7 @@
                     <div class="theory-legend"></div>
                     <div class="theory-msg"></div>
                 </div>
-                <div class="theory-tool" id="sub-fretboard-chords" data-key="chords"
+                <div class="panel-tool" id="sub-fretboard-chords" data-key="chords"
                      data-label="Chords in Key">
                     <div class="chords-widget" id="chordsPanel">
                         <div class="chords-controls">
@@ -269,7 +261,7 @@
                         <div class="chords-diagrams" id="chordsDiagrams"></div>
                     </div>
                 </div>
-                <div class="theory-tool" id="sub-fretboard-chord-diagrams" data-key="diagrams"
+                <div class="panel-tool" id="sub-fretboard-chord-diagrams" data-key="diagrams"
                      data-label="Chord Diagrams">
                     <div id="chordDiagramsPanel" class="chord-diagrams-panel">
                         <div class="chord-diag-controls">
@@ -322,6 +314,13 @@
             </div>
             <div class="panel-extras" id="rhythmExtras"></div>
         </div>
+        <div class="section-card tools-section" id="toolsSection" style="display:none;">
+            <!-- The five tools are the widget items of this section (Manager):
+                 boards.js builds the header grid and mounts each one here. -->
+            <div class="tools-body" id="toolsBody"></div>
+            <div class="panel-extras" id="toolsExtras"></div>
+        </div>
+
         </div><!-- /#boardHolders -->
         </div><!-- /.layout-left -->
     </div>

@@ -1,4 +1,4 @@
-        :root {
+﻿        :root {
             --bg-color: #0d0d0d;
             /* One surface for every block, one hairline, one muted grey: the style
                contract of docs/pending-BOARDS_PLAN.md §7. */
@@ -32,6 +32,10 @@
         ::-webkit-scrollbar-thumb:hover { background: #666; }
         ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
         * { scrollbar-width: thin; scrollbar-color: #4a4a4a transparent; }
+        /* Keep the 9px gutter reserved even when a board fits on screen: without it,
+           switching to a shorter board drops the scrollbar and the whole layout
+           shifts sideways. */
+        html { scrollbar-gutter: stable; }
 
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
@@ -52,31 +56,35 @@
             max-width: 1200px;
         }
 
-        /* Cabecera Principal Integrada */
+        /* Header: one slim line. The title sits on the left rail, in line with the
+           boards below, and Manage stays on the right. */
         .main-header {
-            text-align: center;
-            margin-bottom: 18px;
-            padding-bottom: 12px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            min-height: 26px;
+            margin-bottom: 8px;
+            padding-bottom: 6px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
         }
 
         .main-header h1 {
             margin: 0;
-            color: #ffffff;
-            font-size: 1.5rem;
-            font-weight: 600;
-            letter-spacing: 0.5px;
+            color: #e6e6e6;
+            font-size: 1rem;
+            font-weight: 500;
+            letter-spacing: 0.2px;
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 8px;
+            gap: 7px;
         }
 
         .main-header p {
-            margin: 6px 0 0 0;
+            margin: 4px 0 0 0;
             color: #888;
-            font-size: 0.95rem;
-            letter-spacing: 0.5px;
+            font-size: 0.82rem;
+            letter-spacing: 0.2px;
         }
 
         .grid-layout {
@@ -511,7 +519,9 @@
 
 /* Inline SVG icons (sized in em so they follow the surrounding text) */
 .ico { width: 1.15em; height: 1.15em; flex: 0 0 auto; vertical-align: -0.15em; }
-.ico-logo { width: 1.55em; height: 1.55em; color: var(--accent); flex: 0 0 auto; }
+/* The header mark (one pick) rides with the title, a touch larger than its text
+   because it is the only icon left. */
+.ico-logo { width: 1.3em; height: 1.3em; color: var(--accent); flex: 0 0 auto; }
 
 .is-hidden { display: none !important; }
 
@@ -1541,7 +1551,7 @@
 /* Injected song items (used to be set with inline style) */
 .song-empty { color: #777; padding: 10px; font-size: 0.85rem; }
 
-/* "Manage" button in the header */
+/* "Manage" button in the header: a flat ghost control, not a bordered chip. */
 .main-header { position: relative; }
 .manage-link {
     position: absolute;
@@ -1549,17 +1559,19 @@
     right: 0;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    color: #cfcfcf;
+    gap: 5px;
+    color: #9a9a9a;
     text-decoration: none;
-    font-weight: bold;
-    font-size: 0.9rem;
-    padding: 6px 12px;
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    border-radius: 6px;
-    background: rgba(255, 255, 255, 0.03);
+    font-weight: 500;
+    font-size: 0.82rem;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: var(--r-row, 6px);
+    background: transparent;
+    transition: background-color 0.15s, color 0.15s;
 }
-.manage-link:hover { background: var(--hover-bg); color: #fff; }
+.manage-link .ico { width: 1em; height: 1em; }
+.manage-link:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
 
 /* Type icon: it belongs to the row name, so it shows right after it on hover. The
    space is reserved (visibility, not display) so the row never reflows. */
@@ -2132,7 +2144,7 @@ body.manager-open { overflow: hidden; }
     --deg-11: #ff8a65;
 }
 /* Each tool is a header of the board: only the open one shows its body. */
-.theory-tool { padding-top: 2px; }
+.panel-tool { padding-top: 2px; }
 /* The theory board spans the full width and starts where the controls and legend do */
 .theory-board .fb2 { max-width: none; margin: 8px 0 2px; }
 /* Slightly taller board so strings 1 and 6 do not touch the edge with 22 px dots */
@@ -3016,16 +3028,21 @@ body.manager-open { overflow: hidden; }
 .bd-body .type-icon { margin-left: 5px; vertical-align: -0.1em; }
 .bd-body .type-icon .ico { width: 1em; height: 1em; }
 /* Zebra rows: with the tight spacing the eye needs a guide down the list. The
-   band is painted by sections.js, which skips dividers. */
-.bd-body .link-list > li.is-zebra {
+   band is painted by sections.js, which skips dividers. The rows under a panel
+   are the same list, so they get the same band. */
+.bd-body .link-list > li.is-zebra,
+.panel-extras .link-list > li.is-zebra {
     background: rgba(255, 255, 255, 0.03);
     border-radius: 6px;
 }
-/* Hover inside a board brightens the row instead of turning it grey: a darker
-   tone would look like the band disappearing. */
+/* Hover on a list row brightens it instead of turning it grey: a darker tone would
+   look like the band disappearing. Same neutral tone in a board and under a panel. */
 .bd-body .link-item a:hover,
 .bd-body .audio-trigger:hover,
-.bd-body .subfolder-toggle:hover {
+.bd-body .subfolder-toggle:hover,
+.panel-extras .link-item a:hover,
+.panel-extras .audio-trigger:hover,
+.panel-extras .subfolder-toggle:hover {
     background-color: rgba(255, 255, 255, 0.07);
 }
 /* Widgets keep their natural width instead of stretching (D18). */
@@ -3159,4 +3176,10 @@ body.manager-open { overflow: hidden; }
 .drum-play { padding: 6px 12px; font-size: 0.8rem; }
 .panel-extras { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--bd-line); }
 .panel-extras:empty { display: none; }
+/* Two columns of blocks: each block (a divider and its rows) stays whole and the
+   columns are dealt by row count, so nothing is cut in half. The rows keep their
+   own width, so the hover lights only the row you are on. */
+.link-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; align-items: start; }
+.link-col { min-width: 0; }
+.link-cols .link-list { margin-top: 0; }
 

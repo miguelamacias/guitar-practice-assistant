@@ -194,23 +194,91 @@
 
     // The items of one section as the board body shows them: same rows, links,
     // widgets, folders and dividers as ever, just not wrapped in a card.
+    // ---- layout: blocks in columns ------------------------------------------
+    // A block is a divider and the rows under it (the whole list when there is no
+    // divider). Blocks are dealt to the shortest column by row count, so no block is
+    // cut in half and a divider never ends a column on its own. A list with a single
+    // block (no dividers) is split by rows instead.
+    const LIST_COLUMNS = 2;
+    const FULL_WIDTH_KINDS = { widget: true };      // a widget row needs the width
+
+    function isDivider(li) { return li.classList.contains('list-divider'); }
+
+    // Each block restarts the alternation: its first row carries the band.
+    function zebraBlocks(blocks) {
+        blocks.forEach(function (block) {
+            let band = false;
+            block.forEach(function (li) {
+                if (isDivider(li)) { band = false; return; }
+                band = !band;
+                if (band) li.classList.add('is-zebra');
+            });
+        });
+    }
+
+    function splitBlocks(nodes) {
+        const blocks = [];
+        let cur = [];
+        nodes.forEach(function (li) {
+            if (isDivider(li) && cur.length) { blocks.push(cur); cur = []; }
+            cur.push(li);
+        });
+        if (cur.length) blocks.push(cur);
+        return blocks;
+    }
+
+    // One block, no dividers: split it by rows (a leading divider stays on the first
+    // half, so the caption keeps its list).
+    function splitSingleBlock(block) {
+        const lead = isDivider(block[0]) ? [block[0]] : [];
+        const rows = block.slice(lead.length);
+        if (rows.length < 2) return [block];
+        const half = Math.ceil(rows.length / 2);
+        return [lead.concat(rows.slice(0, half)), rows.slice(half)];
+    }
+
+    function dealColumns(blocks) {
+        const wrap = document.createElement('div');
+        wrap.className = 'link-cols';
+        const cols = [[], []];
+        const weight = [0, 0];
+        blocks.forEach(function (block) {
+            const rows = block.filter(function (li) { return !isDivider(li); }).length;
+            const idx = weight[0] <= weight[1] ? 0 : 1;
+            cols[idx] = cols[idx].concat(block);
+            weight[idx] += rows;
+        });
+        cols.forEach(function (nodes) {
+            if (!nodes.length) return;
+            const col = document.createElement('div');
+            col.className = 'link-col';
+            const ul = document.createElement('ul');
+            ul.className = 'link-list';
+            nodes.forEach(function (li) { ul.appendChild(li); });
+            col.appendChild(ul);
+            wrap.appendChild(col);
+        });
+        return wrap;
+    }
+
     function renderSectionList(sec, rendered) {
         const ul = document.createElement('ul');
         ul.className = 'link-list';
-        (sec.items || []).forEach(function (it) {
-            if (it.hidden) return;
+        const items = (sec.items || []).filter(function (it) { return !it.hidden; });
+        items.forEach(function (it) {
             ul.appendChild(renderItemLi(it, rendered || {}));
         });
-        // Zebra bands for the board body. A divider opens a new stretch, so the row
-        // right after it starts the alternation again (and a divider never gets a
-        // band of its own).
-        let band = false;
-        Array.prototype.forEach.call(ul.children, function (li) {
-            if (li.classList.contains('list-divider')) { band = false; return; }
-            band = !band;
-            if (band) li.classList.add('is-zebra');
-        });
-        return ul;
+        if (!ul.children.length) return ul;
+
+        const fullWidth = items.some(function (it) { return FULL_WIDTH_KINDS[it.kind]; });
+        let blocks = splitBlocks(Array.prototype.slice.call(ul.children));
+        if (fullWidth || LIST_COLUMNS < 2) {
+            zebraBlocks(blocks);
+            return ul;                                  // one column: as it was
+        }
+        if (blocks.length === 1) blocks = splitSingleBlock(blocks[0]);
+        zebraBlocks(blocks);
+        return dealColumns(blocks);
     }
 
     // The trainer lives in js/fretboard.js; the delegate is kept in the public API.

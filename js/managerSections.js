@@ -20,16 +20,19 @@
     const KIND_LABELS = { youtube: 'YouTube', external: 'External', audio: 'Web audio', divider: 'Divider', folder: 'Local folder', song: 'Local song', file: 'Local file', widget: 'Widget' };
     // Sections that belong to a fixed panel: their rows render inside it, so they get
     // a `panel` chip instead of an icon; the eye shows or hides the whole panel.
-    const PANEL_NAMES = { theory: 'Theory', songbook: 'Songbook', rhythm: 'Rhythm' };
+    const PANEL_NAMES = { theory: 'Theory', songbook: 'Songbook', rhythm: 'Rhythm', tools: 'Tools' };
     // The panel sections sit at the top of the list, in the order the strip shows
     // them, and never move: there is no order for them to keep.
-    const PANEL_ORDER = { theory: 0, songbook: 1, rhythm: 2 };
+    const PANEL_ORDER = { theory: 0, songbook: 1, rhythm: 2, tools: 3 };
     // Where each panel reads its colour from: the panels paint from these settings, so
     // the editor writes them instead of the section colour.
     const PANEL_COLOR_SETTING = {
         theory: 'fretboard_color', songbook: 'songbook_color', rhythm: 'rhythm_color'
     };
     const panelColors = { theory: '', songbook: '', rhythm: '' };
+    // The widgets a panel can mount: metronome, drums and the fretboard have their
+    // own panels, so they are not offered inside Tools.
+    const PANEL_WIDGETS = ['notes', 'delay', 'song', 'transposer', 'guitars'];
 
     function pinnedFirst(list) {
         const pinned = list.filter(function (s) { return s.key; })
@@ -714,7 +717,12 @@
             newFields.label = input(labelSlot, 'Divider text');
         } else if (kind === 'widget') {
             const sel = document.createElement('select'); sel.id = 'newWidgetKey';
-            widgets.forEach(function (w) { const o = document.createElement('option'); o.value = w.key; o.textContent = w.name; sel.appendChild(o); });
+            // In Tools the panel mounts them; elsewhere a widget item is a collapsed
+            // row, so all of them are allowed there.
+            const pool = (current && current.key === 'tools')
+                ? widgets.filter(function (w) { return PANEL_WIDGETS.indexOf(w.key) >= 0; })
+                : widgets;
+            pool.forEach(function (w) { const o = document.createElement('option'); o.value = w.key; o.textContent = w.name; sel.appendChild(o); });
             newFields.widget = sel;
             main.appendChild(sel);
             newFields.tag = input(tagSlot, 'Tag (optional)');

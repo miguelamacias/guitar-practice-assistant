@@ -1,17 +1,9 @@
 # Tablero por grupos y paneles — Documento de diseño
 
-> **Estado:** diseño cerrado e **implementado (B1-B7, 2026-12-01)**. Pendiente:
-> probar en la app e iterar la UI; y decidir si se borran las columnas muertas
-> `lane` y `full_width` de `sections`.
-> **Fecha del diseño:** 2026-12-01
-> **Ámbito:** sustituir el dashboard de secciones apiladas (3 columnas masonry) por
-> una **tira de iconos** y **un solo tablero abierto**, con grupos de subsecciones y
-> paneles de widgets. Incluye un cambio de estilo (tokens) sobre lo que ya existe.
-> **Mockups:** `_mockup_grouped_sections.html` (v1) y `_mockup_grouped_v2.html` (v2),
-> sin trackear; sirven para discutir, no son código del producto.
-> **Origen:** sesión de análisis 2026-12-01, partiendo de «la app se siente
-> *cluttered*» y de que las listas de backings son **contenido de primera**, no
-> ruido que ocultar.
+> **Estado:** diseño cerrado e **implementado (B1-B7, 2026-12-01)**, más
+> **B8 (paneles como secciones)** y **B0 segunda pasada de cabecera/track rows**.
+> Pendiente: la segunda pasada de tokens por zonas (asistente/ejercicio, Rhythm,
+> Songbook, modales y estadísticas) y probar en la app e iterar la UI.
 
 ---
 
@@ -239,6 +231,12 @@ por dentro, Manager.
 | **B5 · Manager** | ✅ **aplicado 2026-12-01**: bloque **Groups** (nombre, color, orden con ↑/↓, borrar) y campo **Group** por sección en el editor; guarda `group_id`. API probada de punta a punta (crear · renombrar · reordenar · borrar) | API + UI |
 | **B6 · Migración de contenido** | ✅ **aplicado 2026-12-01** (backup `pre-boards-b6-20261201-160941.bak`, ensayo + comparación fila a fila): grupo **Backing Tracks** (`#4fc3f7`) con sus 4 secciones; grupo **Tools** (`#cddc39`) con las 7 filas convertidas en 7 secciones (2 `link` + 5 `widget`: notes, delay, song, transposer, guitars) y la sección Tools borrada con sus filas. `sections` 6→12, `section_items` 51→44, `integrity_check ok` | backup + comprobación fila a fila |
 | **B7 · Limpieza** | ✅ **aplicado 2026-12-01**: fuera `js/sectionLayout.js`, lanes/masonry/`is-dragging-section`/`layout-toast`/`dyn-section` en CSS, el badge L1/R y el select *Column* del Manager, `balanceLanes` y *Reset layout*; `api_sections` ordena por `position, id` y `reorder_sections` ya solo acepta la lista plana. Pendiente propuesto: borrar las columnas muertas `lane` y `full_width` | grep + endpoints en BD temporal |
+
+| **B8 · Paneles como secciones** | ✅ **aplicado 2026-12-01**: `sections.key`
+  convierte Theory, Songbook, Rhythm y **Tools** en paneles editables desde el
+  Manager (filas debajo, ojo, color en la cabecera, fijas arriba). Tools dejó de
+  ser un grupo: sus 5 widgets son **items** (kind widget) y sus 2 enlaces, filas.
+  Columnas muertas `kind` y `widget` borradas (backup verificado) | arnés CDP |
 
 ## 10. Verificación
 
