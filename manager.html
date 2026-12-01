@@ -15,7 +15,7 @@
         } catch (e) { /* private mode: the CSS default is the shipped one */ }
     </script>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>%F0%9F%8E%B8</text></svg>">
-    <link rel="stylesheet" href="css/manager.css?v=95">
+    <link rel="stylesheet" href="css/manager.css?v=97">
 </head>
 <body>
 <div class="mgr" id="managerTopbar">
@@ -156,10 +156,13 @@
 
     <div class="layout">
         <div class="panel">
+            <h2>Groups</h2>
+            <div id="groupList" class="group-list"></div>
+            <button id="newGroupBtn" class="btn block" title="A group is the icon that holds its sections">+ New group</button>
+            <hr class="panel-sep">
             <h2>Sections</h2>
             <button id="newSectionBtn" class="btn primary block">+ New section</button>
             <div id="sectionList"></div>
-            <button id="resetLayoutBtn" class="btn block" title="Spread the sections across the three columns by size">Reset layout</button>
         </div>
         <div class="panel">
             <div id="sectionEmpty" class="empty">Select or create a section.</div>
@@ -173,13 +176,9 @@
                         <label>Color</label>
                         <select id="sColor"></select>
                     </div>
-                    <div class="field section-lane-field">
-                        <label>Column</label>
-                        <select id="sLane">
-                            <option value="1">Left &middot; lane 1</option>
-                            <option value="2">Left &middot; lane 2</option>
-                            <option value="3">Right rail</option>
-                        </select>
+                    <div class="field section-group-field">
+                        <label>Group</label>
+                        <select id="sGroup"></select>
                     </div>
                     <div class="editor-actions section-head-actions">
                         <button id="saveSectionBtn" class="btn primary" title="Save the section and all item changes">Save</button>
@@ -969,14 +968,14 @@
 <script src="js/theory.js?v=27"></script>
 <script src="js/chords.js?v=3"></script>
 <script src="js/chordDiagrams.js?v=2"></script>
-<script src="js/managerCommon.js?v=8"></script>
+<script src="js/managerCommon.js?v=9"></script>
 <script src="js/guitars.js?v=2"></script>
 <!-- the drum preset catalog comes from the widget itself (single source of truth) -->
 <script src="js/drumMachine.js?v=14"></script>
 <script src="js/manager.js?v=41"></script>
 <script src="js/managerExercises.js?v=10"></script>
 <script src="js/managerPaths.js?v=3"></script>
-<script src="js/managerSections.js?v=31"></script>
+<script src="js/managerSections.js?v=33"></script>
 <script src="js/managerGuitars.js?v=3"></script>
 <script src="js/songMeta.js?v=3"></script>
 <script src="js/chordLines.js?v=3"></script>

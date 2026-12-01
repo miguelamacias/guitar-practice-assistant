@@ -160,23 +160,7 @@ textarea { resize: vertical; min-height: 44px; }
 }
 .section-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
 .section-item .sname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Dashboard lane badge (L1/L2 = left column, R = right rail) */
-.section-item .lane-badge {
-    flex: 0 0 auto;
-    font-size: 0.64rem;
-    font-weight: bold;
-    letter-spacing: 0.4px;
-    color: var(--muted);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 8px;
-    padding: 0 5px;
-    line-height: 1.5;
-}
-.section-item .lane-badge.is-rail { color: var(--accent); border-color: rgba(233, 30, 99, 0.45); }
-.section-head-row .section-lane-field { flex: 0 0 auto; }
-/* Reset layout still closes the list: space above it, none below (as before). */
-#resetLayoutBtn { margin-top: 8px; margin-bottom: 0; }
-/* Section editor header: title + color + actions on a single line */
+/* Section editor header: title + color + group + actions on a single line */
 .section-head-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 12px; }
 .section-head-row .field { margin-bottom: 0; }
 .section-title-field { flex: 1 1 260px; min-width: 200px; }
@@ -187,6 +171,21 @@ textarea { resize: vertical; min-height: 44px; }
 .section-head-row .field select,
 .section-head-actions .btn { height: 2.25rem; }
 @media (max-width: 700px) { .section-title-field { flex-basis: 100%; } }
+
+/* Groups: the icon that holds a few sections (B5). The row edits in place. */
+.panel-sep { border: 0; border-top: 1px solid #262626; margin: 14px 0 12px; }
+.group-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 8px; }
+.group-row { display: flex; align-items: center; gap: 6px; }
+.group-color {
+    flex: 0 0 auto; width: 26px; height: 26px; padding: 0; cursor: pointer;
+    background: #111; border: 1px solid #333; border-radius: 5px;
+}
+.group-name {
+    flex: 1 1 auto; min-width: 0; height: 26px; box-sizing: border-box;
+    background: #111; color: var(--text); border: 1px solid #333; border-radius: 5px;
+    padding: 0 8px; font: inherit; font-size: 0.85rem;
+}
+.group-row .btn { padding: 0 7px; height: 26px; line-height: 1; font-size: 0.78rem; }
 
 .add-item { margin-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 12px; }
 /* "Add item" row: same two-line grammar as the saved item rows */
@@ -202,12 +201,14 @@ textarea { resize: vertical; min-height: 44px; }
 .add-main .mini { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 760px) { .add-head, .add-head--compact { grid-template-columns: 1fr; } }
 /* Form fields that live next to text inputs: same control as the inputs.
-   #sLane belongs to the section editor, between the title and subtitle fields.
+   #sGroup belongs to the section editor, next to the title and subtitle fields.
    #catArea is the Area select of the exercise editor. */
-#newItemKind, #sColor, #newWidgetKey, #finishResource, #sLane, #catArea, #guitarType, #rigReminderDay {
+#newItemKind, #sColor, #newWidgetKey, #finishResource, #sGroup, #catArea, #guitarType, #rigReminderDay {
     background: #111; color: var(--text); border: 1px solid #333; border-radius: 5px;
     padding: 8px 10px; font-family: inherit; font-size: 0.9rem;
 }
+/* The group select takes only what it needs: the name grows with the list. */
+.section-head-row .section-group-field { flex: 0 1 220px; }
 /* Section color picker: only as wide as the longest option ("Deep Orange") + arrow,
    plus a little slack for future colors. */
 #sColor { width: 140px; max-width: 100%; align-self: flex-start; }

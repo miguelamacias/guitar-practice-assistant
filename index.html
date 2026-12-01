@@ -16,7 +16,7 @@
             }
         } catch (e) { /* private mode: the CSS default is the shipped one */ }
     </script>
-    <link rel="stylesheet" href="css/styles.css?v=192">
+    <link rel="stylesheet" href="css/styles.css?v=196">
 
     <!-- App modules (classic scripts, in dependency order) -->
     <!-- Debug dry-run + sandbox badge (?debug=1). Must load before the other modules
@@ -31,21 +31,20 @@
     <script defer src="js/ui.js?v=4"></script>
     <script defer src="js/metronome.js?v=7"></script>
     <script defer src="js/drumMachine.js?v=15"></script>
-    <script defer src="js/practiceAssistant.js?v=111"></script>
+    <script defer src="js/practiceAssistant.js?v=112"></script>
     <script defer src="js/api.js?v=2"></script>
     <script defer src="js/settings.js?v=7"></script>
     <script defer src="js/prefs.js?v=1"></script>
     <script defer src="js/chords.js?v=4"></script>
     <script defer src="js/chordDiagrams.js?v=5"></script>
-    <script defer src="js/widgets.js?v=20"></script>
+    <script defer src="js/widgets.js?v=21"></script>
     <script defer src="js/guitars.js?v=2"></script>
     <script defer src="js/guitarsWidget.js?v=7"></script>
     <script defer src="js/fretboardBoard.js?v=3"></script>
     <script defer src="js/fretboard.js?v=18"></script>
     <script defer src="js/theory.js?v=27"></script>
     <script defer src="js/sections.js?v=55"></script>
-    <script defer src="js/boards.js?v=1"></script>
-    <script defer src="js/sectionLayout.js?v=2"></script>
+    <script defer src="js/boards.js?v=6"></script>
     <script defer src="js/chordLines.js?v=3"></script>
     <script defer src="js/songbook.js?v=41"></script>
     <script defer src="js/main.js?v=33"></script>
@@ -89,6 +88,8 @@
         <!-- PRACTICE ASSISTANT SECTION -->
         <div class="section-card practice-assistant-section" id="practiceAssistantSection">
             <h2 class="assistant-title">Practice Assistant</h2>
+            <button id="asstFoldBtn" class="asst-fold" type="button" hidden
+                    aria-expanded="true" title="Fold the assistant">&#9652;</button>
             <div class="assistant-container assistant-content">
 
                 <!-- 1. Welcome screen: the content sits where the practice view
@@ -308,6 +309,14 @@
             <div class="songbook-body" id="songbookBody"></div>
         </div>
 
+        <div class="section-card rhythm-section" id="rhythmSection" style="display:none;">
+            <h2>Rhythm</h2>
+            <div class="rhythm-grid">
+                <div class="rhythm-host" id="rhythmMetronome"></div>
+                <div class="rhythm-host" id="rhythmDrums"></div>
+            </div>
+            <div class="rhythm-extras" id="rhythmExtras"></div>
+        </div>
         </div><!-- /#boardHolders -->
         </div><!-- /.layout-left -->
     </div>

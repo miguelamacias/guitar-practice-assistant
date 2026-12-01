@@ -2434,6 +2434,12 @@
     }
 
     function expandWidget(boxId) {
+        // The metronome and the drums live in the Rhythm panel now: reveal them
+        // there instead of digging into a section body (D17).
+        if (GPH.boards && GPH.boards.focusWidget) {
+            const key = boxId === 'drumMachineBox' ? 'drums' : 'metronome';
+            if (GPH.boards.focusWidget(key)) return;
+        }
         const box = document.getElementById(boxId);
         if (!box) return;
         if (GPH.ui && GPH.ui.revealInPage) { GPH.ui.revealInPage(box); return; }

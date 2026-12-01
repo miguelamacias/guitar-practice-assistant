@@ -21,6 +21,7 @@
     const { $, api, toast, notify } = GPH.mgr;
 
     let sections = [];
+    let groups = [];
     let selectedId = null;
     let current = null;
     let widgets = [];
@@ -116,23 +117,18 @@
             it.dataset.id = String(s.id);
             it.appendChild(GPH.mgr.dragHandle('Drag to reorder this section'));
             const dot = document.createElement('span'); dot.className = 'section-dot'; dot.style.background = s.color || '#888'; it.appendChild(dot);
-            const lane = document.createElement('span');
-            lane.className = 'lane-badge' + ((s.lane || 1) === 3 ? ' is-rail' : '');
-            lane.textContent = (s.lane || 1) === 3 ? 'R' : 'L' + (s.lane || 1);
-            lane.title = (s.lane || 1) === 3 ? 'Right rail' : ('Left column, lane ' + (s.lane || 1));
-            it.appendChild(lane);
             const nm = document.createElement('span'); nm.className = 'sname'; nm.textContent = s.title; it.appendChild(nm);
             const hide = mkIconBtn(s.hidden ? 'eye-off' : 'eye',
                 s.hidden ? 'Show this section' : 'Hide this section', null,
                 function (ev) { ev.stopPropagation(); toggleSectionHidden(s); });
             it.appendChild(hide);
-            // Arrows reorder inside the lane only; the column is the select in the editor.
+            // Arrows reorder inside the list; groups are picked in the editor.
             const prevSec = sections[index - 1];
             const nextSec = sections[index + 1];
             const up = mkBtn('↑', 'Move up', null, function (ev) { ev.stopPropagation(); moveSectionById(s.id, -1); });
-            up.disabled = !prevSec || (prevSec.lane || 1) !== (s.lane || 1);
+            up.disabled = !prevSec;
             const down = mkBtn('↓', 'Move down', null, function (ev) { ev.stopPropagation(); moveSectionById(s.id, 1); });
-            down.disabled = !nextSec || (nextSec.lane || 1) !== (s.lane || 1);
+            down.disabled = !nextSec;
             it.appendChild(up); it.appendChild(down);
             it.addEventListener('click', function () { selectSection(s.id); });
             list.appendChild(it);
@@ -141,6 +137,133 @@
             itemSelector: '.section-item[data-id]',
             onReorder: applySectionOrder
         });
+    }
+
+    // ---- groups: the icon that holds a few sections --------------------------
+    async function loadGroups() {
+        try {
+            const list = await api('GET', '/api/section-groups');
+            groups = Array.isArray(list) ? list : [];
+        } catch (e) {
+            groups = [];
+        }
+        renderGroupList();
+        paintGroupOptions();
+    }
+
+    function renderGroupList() {
+        const box = $('groupList');
+        if (!box) return;
+        box.innerHTML = '';
+        if (!groups.length) {
+            const d = document.createElement('div');
+            d.className = 'empty';
+            d.textContent = 'No groups yet.';
+            box.appendChild(d);
+            return;
+        }
+        groups.forEach(function (group, index) {
+            const row = document.createElement('div');
+            row.className = 'group-row';
+            row.dataset.id = String(group.id);
+            const color = document.createElement('input');
+            color.type = 'color';
+            color.className = 'group-color';
+            color.value = group.color || '#ff9800';
+            color.title = 'Group colour';
+            const name = document.createElement('input');
+            name.type = 'text';
+            name.className = 'group-name';
+            name.value = group.name || '';
+            name.placeholder = 'Group name';
+            name.maxLength = 120;
+            const up = mkBtn('\u2191', 'Move up', null, function () { moveGroup(group.id, -1); });
+            up.disabled = index === 0;
+            const down = mkBtn('\u2193', 'Move down', null, function () { moveGroup(group.id, 1); });
+            down.disabled = index === groups.length - 1;
+            const del = mkBtn('\u2715', 'Delete this group (its sections stay)', 'danger',
+                function () { deleteGroup(group); });
+            // Editing in place: no extra form for three fields.
+            name.addEventListener('change', function () { saveGroup(group.id, { name: name.value }); });
+            color.addEventListener('change', function () { saveGroup(group.id, { color: color.value }); });
+            row.appendChild(color);
+            row.appendChild(name);
+            row.appendChild(up);
+            row.appendChild(down);
+            row.appendChild(del);
+            box.appendChild(row);
+        });
+    }
+
+    function paintGroupOptions() {
+        const sel = $('sGroup');
+        if (!sel) return;
+        const value = (current && current.group_id) ? String(current.group_id) : '';
+        sel.innerHTML = '';
+        const none = document.createElement('option');
+        none.value = '';
+        none.textContent = '\u2014 No group \u2014';
+        sel.appendChild(none);
+        groups.forEach(function (group) {
+            const opt = document.createElement('option');
+            opt.value = String(group.id);
+            opt.textContent = group.name || 'Group';
+            sel.appendChild(opt);
+        });
+        sel.value = value;
+    }
+
+    async function saveGroup(id, body) {
+        try {
+            await api('PUT', '/api/section-groups/' + id, body);
+            notify();
+            await loadGroups();
+            toast('Group saved');
+        } catch (e) {
+            toast('Error: ' + e.message, true);
+        }
+    }
+
+    async function newGroup() {
+        try {
+            const r = await api('POST', '/api/section-groups', { name: 'New group' });
+            await loadGroups();
+            notify();
+            const input = document.querySelector('#groupList .group-row[data-id="' + r.id + '"] .group-name');
+            if (input) { input.focus(); input.select(); }
+            toast('Group created');
+        } catch (e) {
+            toast('Error: ' + e.message, true);
+        }
+    }
+
+    async function moveGroup(id, delta) {
+        const index = groups.findIndex(function (g) { return g.id === id; });
+        const target = index + delta;
+        if (index < 0 || target < 0 || target >= groups.length) return;
+        const order = groups.map(function (g) { return g.id; });
+        order.splice(target, 0, order.splice(index, 1)[0]);
+        try {
+            await api('POST', '/api/section-groups/reorder', { order: order });
+            await loadGroups();
+            notify();
+        } catch (e) {
+            toast('Error: ' + e.message, true);
+        }
+    }
+
+    async function deleteGroup(group) {
+        const name = group.name || 'Group';
+        if (!confirm('Delete the group "' + name + '"? Its sections stay, without a group.')) return;
+        try {
+            await api('DELETE', '/api/section-groups/' + group.id);
+            await loadGroups();
+            await loadSections(selectedId);
+            notify();
+            toast('Group deleted');
+        } catch (e) {
+            toast('Error: ' + e.message, true);
+        }
     }
 
     async function selectSection(id) {
@@ -156,7 +279,7 @@
         $('sectionEditor').hidden = false;
         $('sTitle').value = current.title || '';
         colorOptions(current.color);
-        $('sLane').value = String(current.lane || 1);
+        paintGroupOptions();
         $('itemCount').textContent = '(' + (current.items ? current.items.length : 0) + ')';
         renderItems();
     }
@@ -166,8 +289,10 @@
     async function newSection() {
         try {
             await savePendingQuiet();
-            const r = await api('POST', '/api/sections', { title: 'New Section', description: '', color: COLORS[0],
-                                                           lane: current ? (current.lane || 1) : 1 });
+            const r = await api('POST', '/api/sections', {
+                title: 'New Section', description: '', color: COLORS[0],
+                group_id: (current && current.group_id) ? current.group_id : null
+            });
             notify(); toast('Section created'); await loadSections(r.id);
         } catch (e) { toast('Error: ' + e.message, true); }
     }
@@ -179,7 +304,7 @@
         await api('PUT', '/api/sections/' + current.id, {
             title: $('sTitle').value,
             color: $('sColor').value,
-            lane: parseInt($('sLane').value, 10) || 1
+            group_id: $('sGroup').value ? parseInt($('sGroup').value, 10) : null
         });
         const items = current.items || [];
         for (const it of items) {
@@ -237,49 +362,14 @@
         } catch (e) { toast('Error: ' + e.message, true); }
     }
 
-    // Persists a new section order. The lane of every section is kept and only
-    // the section that was actually dragged adopts the lane of its neighbour,
-    // so dragging in this list can also change the column.
-    async function applySectionOrder(ids, movedId) {
+    // Persists the new section order. One flat list: the board lays the sections
+    // out by group, so a single position per section is all it needs.
+    async function applySectionOrder(ids) {
         try { await savePendingQuiet(); } catch (ignore) { /* noop */ }
-        const nums = ids.map(function (id) { return Number(id); });
-        const byId = {};
-        sections.forEach(function (s) { byId[s.id] = s; });
-        const moved = (movedId !== undefined && movedId !== null) ? byId[Number(movedId)] : null;
-        if (moved) {
-            const i = nums.indexOf(Number(movedId));
-            const neighbour = byId[nums[i - 1]] || byId[nums[i + 1]];
-            if (neighbour) moved.lane = neighbour.lane || 1;
-        }
-        const perLane = { 1: [], 2: [], 3: [] };
-        nums.forEach(function (id) {
-            const s = byId[id];
-            if (!s) return;
-            perLane[s.lane || 1].push(id);
-        });
-        const layout = [];
-        [1, 2, 3].forEach(function (lane) {
-            perLane[lane].forEach(function (id, pos) {
-                layout.push({ id: id, lane: lane, position: pos });
-            });
-        });
+        const order = ids.map(function (id) { return Number(id); });
         try {
-            await api('POST', '/api/sections/reorder', { layout: layout });
+            await api('POST', '/api/sections/reorder', { order: order });
             notify();
-        } catch (e) { toast('Error: ' + e.message, true); }
-        await loadSections(selectedId);
-    }
-
-    // Spreads the sections over the three lanes by size. It is only a starting
-    // point: they can be dragged again afterwards.
-    async function resetLayout() {
-        if (!sections.length) return;
-        try { await savePendingQuiet(); } catch (ignore) { /* noop */ }
-        try {
-            await api('POST', '/api/sections/reorder',
-                { layout: GPH.mgr.balanceLanes(sections) });
-            notify();
-            toast('Layout reset');
         } catch (e) { toast('Error: ' + e.message, true); }
         await loadSections(selectedId);
     }
@@ -802,8 +892,8 @@
                 'songbook'].indexOf(want) >= 0) showView(want);
         } catch (e) { /* noop */ }
         $('newSectionBtn').addEventListener('click', newSection);
-        const resetLayoutBtn = $('resetLayoutBtn');
-        if (resetLayoutBtn) resetLayoutBtn.addEventListener('click', resetLayout);
+        const newGroupBtn = $('newGroupBtn');
+        if (newGroupBtn) newGroupBtn.addEventListener('click', newGroup);
         $('saveSectionBtn').addEventListener('click', saveSection);
         $('delSectionBtn').addEventListener('click', delSection);
         $('newItemKind').addEventListener('change', function () { renderNewItemFields(this.value); });
@@ -853,6 +943,7 @@
         renderNewItemFields('youtube');
         api('GET', '/api/widgets').then(function (w) { widgets = w || []; }).catch(function () {});
         loadSections().catch(function (e) { toast('Error: ' + e.message, true); });
+        loadGroups().catch(function () { /* the list stays empty */ });
     }
 
     document.addEventListener('DOMContentLoaded', init);

@@ -1,7 +1,8 @@
 # Tablero por grupos y paneles — Documento de diseño
 
-> **Estado:** diseño cerrado. Implementación en curso: **B1 y B2 aplicados**
-> (esquema + API de grupos, tira de iconos y tablero, 2026-12-01). Lo demás, pendiente.
+> **Estado:** diseño cerrado e **implementado (B1-B7, 2026-12-01)**. Pendiente:
+> probar en la app e iterar la UI; y decidir si se borran las columnas muertas
+> `lane` y `full_width` de `sections`.
 > **Fecha del diseño:** 2026-12-01
 > **Ámbito:** sustituir el dashboard de secciones apiladas (3 columnas masonry) por
 > una **tira de iconos** y **un solo tablero abierto**, con grupos de subsecciones y
@@ -232,12 +233,12 @@ por dentro, Manager.
 | **B0 · Tokens** | variables nuevas + reglas de uso, aplicadas sólo al tablero nuevo | visual (usuario) |
 | **B1 · Esquema** | ✅ **aplicado 2026-12-01**: `section_groups` + `sections.group_id`, `sections.kind`, `sections.widget`, `sections.url` + `/api/section-groups` (CRUD y reorden) | backup verificado + ensayo en copia + API |
 | **B2 · Tira y tablero** | ✅ **aplicado 2026-12-01**: tira de iconos (paneles + sueltas), un tablero abierto, rejilla de cabeceras + cuerpo, `Esc` y memoria del último tablero | visual + estados |
-| **B3 · Asistente plegable** | tira ancha, memoria del estado, aplicación al comenzar rutina | visual + recarga |
-| **B4 · Panel Rhythm** | metrónomo + drums lado a lado con sus topes de ancho, listas debajo; los botones del ejercicio abren el panel con foco (D17) | audio real |
-| **B4b · Anchos de herramientas** | `--widget-max` por herramienta (notes 720 · delay 560 · BPM 520 · transposer ~900 · metrónomo 520) + **reflow** de *Delay* (rejilla de tarjetas) y *BPM & Key* (stat-cards) | visual |
-| **B5 · Manager** | campo Grupo por sección + editor mínimo de grupos (nombre/icono/color/orden) | API + UI |
-| **B6 · Migración de contenido** | crear `Backing Tracks` y asignar sus 4 secciones; convertir las 7 filas de `Tools` en 7 subsecciones (`widget`/`link`), con permiso | backup + comprobación fila a fila |
-| **B7 · Limpieza** | retirar lanes/masonry y CSS muerto del dashboard viejo | grep + visual |
+| **B3 · Asistente plegable** | ✅ **aplicado 2026-12-01**: tira ancha (título + área·ejercicio + timer + barra + botones), memoria del estado, aplicada al empezar rutina; el caret sólo aparece practicando | visual + recarga |
+| **B4 · Panel Rhythm** | ✅ **aplicado 2026-12-01**: panel fijo con metrónomo + drums lado a lado (anchos reales), filas del antiguo *Rhythm* debajo, y los botones del ejercicio abren el panel con foco (D17). Dato: se quitaron las 2 filas-widget de la sección y se marcó `hidden` (backup verificado) | audio real |
+| **B4b · Anchos de herramientas** | ✅ **aplicado 2026-12-01**: topes `--widget-max` por herramienta (notes 720 · delay 560 · BPM 520 · transposer ~900), **reflow** de *Delay* (tarjetas `división → straight/dotted/triplet`, fuera la tabla de 4 columnas) y de *BPM & Key* (stat-cards en rejilla); los acentos de los widgets toman el color del tablero | visual |
+| **B5 · Manager** | ✅ **aplicado 2026-12-01**: bloque **Groups** (nombre, color, orden con ↑/↓, borrar) y campo **Group** por sección en el editor; guarda `group_id`. API probada de punta a punta (crear · renombrar · reordenar · borrar) | API + UI |
+| **B6 · Migración de contenido** | ✅ **aplicado 2026-12-01** (backup `pre-boards-b6-20261201-160941.bak`, ensayo + comparación fila a fila): grupo **Backing Tracks** (`#4fc3f7`) con sus 4 secciones; grupo **Tools** (`#cddc39`) con las 7 filas convertidas en 7 secciones (2 `link` + 5 `widget`: notes, delay, song, transposer, guitars) y la sección Tools borrada con sus filas. `sections` 6→12, `section_items` 51→44, `integrity_check ok` | backup + comprobación fila a fila |
+| **B7 · Limpieza** | ✅ **aplicado 2026-12-01**: fuera `js/sectionLayout.js`, lanes/masonry/`is-dragging-section`/`layout-toast`/`dyn-section` en CSS, el badge L1/R y el select *Column* del Manager, `balanceLanes` y *Reset layout*; `api_sections` ordena por `position, id` y `reorder_sections` ya solo acepta la lista plana. Pendiente propuesto: borrar las columnas muertas `lane` y `full_width` | grep + endpoints en BD temporal |
 
 ## 10. Verificación
 

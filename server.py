@@ -756,8 +756,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if method == 'POST':
                     return self._send_json(create_section(conn, data), 201)
             if path == '/api/sections/reorder' and method == 'POST':
-                return self._send_json(reorder_sections(conn, data.get('order', []),
-                                                        data.get('layout')))
+                return self._send_json(reorder_sections(conn, data.get('order', [])))
             if path == '/api/section-groups':
                 if method == 'GET':
                     return self._send_json(api_section_groups(conn))

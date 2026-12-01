@@ -9,12 +9,15 @@
     const UI_KEY = 'gphBoardUi';
     const PANELS = [
         { key: 'theory', title: 'Theory', el: 'fretboardSection', icon: 'theory' },
-        { key: 'songbook', title: 'Songbook', el: 'songbookSection', icon: 'songbook' }
+        { key: 'songbook', title: 'Songbook', el: 'songbookSection', icon: 'songbook' },
+        { key: 'rhythm', title: 'Rhythm', el: 'rhythmSection', icon: 'rhythm' }
     ];
     const ICONS = {
         theory: '<path d="M4 6h16M4 12h16M4 18h10"></path>',
         songbook: '<path d="M9 18V6l9-2v12"></path><circle cx="6.5" cy="18" r="2.5"></circle>' +
             '<circle cx="15.5" cy="16" r="2.5"></circle>',
+        rhythm: '<path d="M8.4 20h7.2"></path><path d="M9.6 20 11 4h2l1.4 16"></path>' +
+            '<path d="M12 7.5 15.6 15"></path>',
         folder: '<path d="M4 7h5l2 2h9v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z"></path>',
         list: '<path d="M4 7h16M4 12h16M4 17h10"></path>',
         widget: '<path d="M4 8h10M18 8h2M4 16h4M12 16h8"></path>' +
@@ -165,6 +168,52 @@
         closePanelHost();
         host.appendChild(node);
         node.style.display = '';
+        if (def.key === 'rhythm') renderRhythmExtras();
+    }
+
+    // The Rhythm panel owns the metronome and the drums (one instance each) and,
+    // below them, the rows of the old Rhythm section (its hidden data holder).
+    function initRhythm() {
+        const node = document.getElementById('rhythmSection');
+        const metro = document.getElementById('rhythmMetronome');
+        const drums = document.getElementById('rhythmDrums');
+        if (!node || !metro || !drums) return;
+        const W = GPH.widgets || {};
+        if (!metro.dataset.mounted) {
+            if (W.METRONOME_HTML) metro.innerHTML = W.METRONOME_HTML;
+            if (W.DRUM_HTML) drums.innerHTML = W.DRUM_HTML;
+            metro.dataset.mounted = '1';
+            drums.dataset.mounted = '1';
+        }
+        node.style.display = '';            // the panel has no setting of its own
+        if (GPH.wireWidgets) GPH.wireWidgets();
+    }
+
+    function renderRhythmExtras() {
+        const box = document.getElementById('rhythmExtras');
+        if (!box) return;
+        box.innerHTML = '';
+        const holder = sections.filter(function (s) {
+            return s.hidden && (s.title || '').trim().toLowerCase() === 'rhythm';
+        })[0];
+        if (!holder) return;
+        const list = GPH.sections.renderSectionList(holder, {});
+        if (list.children.length) box.appendChild(list);
+        if (GPH.wireWidgets) GPH.wireWidgets();
+    }
+
+    // The exercise's tool buttons point here: open the panel and put the focus on
+    // that widget (D17). False when the widget does not exist yet.
+    function focusWidget(key) {
+        const id = key === 'drums' ? 'drumMachineBox' : 'metronomeBox';
+        if (!document.getElementById(id)) return false;
+        ui.board = 'panel:rhythm';
+        saveUi();
+        paint();
+        const box = document.getElementById(id);
+        if (GPH.ui && GPH.ui.revealInPage) GPH.ui.revealInPage(box);
+        try { box.focus(); } catch (e) { /* noop */ }
+        return true;
     }
 
     // A link subsection opens its destination in one click: audio goes to the
@@ -211,6 +260,9 @@
     // ---- board bodies --------------------------------------------------------
     function sectionBody(sec, box, rendered) {
         box.style.setProperty('--s', sec.color || '#ff9800');
+        // The widgets paint their accents with --sec-color: in a board it is the
+        // board colour, not the old section one (D18).
+        box.style.setProperty('--sec-color', sec.color || '#ff9800');
         if (sec.kind === 'widget') {
             mountWidget(sec.widget, box, rendered);
         } else {
@@ -303,7 +355,7 @@
             saveUi();
         } else if (board.indexOf('group:') === 0) {
             const group = groupById(Number(board.slice(6)));
-            if (group) {
+            if (group && !group.hidden) {
                 renderGroupBoard(group);
                 paintStripState();
                 return;
@@ -312,7 +364,7 @@
             saveUi();
         } else if (board.indexOf('section:') === 0) {
             const sec = sectionById(Number(board.slice(8)));
-            if (sec) {
+            if (sec && !sec.hidden) {
                 renderSectionBoard(sec);
                 paintStripState();
                 return;
@@ -343,12 +395,54 @@
         paint();
     }
 
+    // ---- assistant: full card <-> wide strip (D6/D7) -------------------------
+    const ASST_KEY = 'gphAsstFolded';
+
+    function asstRemembered() {
+        try { return localStorage.getItem(ASST_KEY) === '1'; } catch (e) { return false; }
+    }
+
+    // The welcome screen is always whole; the remembered fold applies while an
+    // exercise is on screen, which is when the caret is offered.
+    function paintAssistant() {
+        const section = document.querySelector('.practice-assistant-section');
+        const button = document.getElementById('asstFoldBtn');
+        const ex = document.getElementById('exerciseCard');
+        if (!section || !button) return;
+        const practising = !!(ex && !ex.classList.contains('is-hidden'));
+        section.classList.toggle('is-folded', practising && asstRemembered());
+        button.hidden = !practising;
+        const folded = section.classList.contains('is-folded');
+        button.setAttribute('aria-expanded', String(!folded));
+        button.innerHTML = folded ? '&#9662;' : '&#9652;';
+        button.title = folded ? 'Unfold the assistant' : 'Fold the assistant';
+    }
+
+    function initAssistant() {
+        const button = document.getElementById('asstFoldBtn');
+        const ex = document.getElementById('exerciseCard');
+        if (!button) return;
+        button.addEventListener('click', function () {
+            const section = button.closest('.practice-assistant-section');
+            const folded = !!(section && section.classList.contains('is-folded'));
+            try { localStorage.setItem(ASST_KEY, folded ? '0' : '1'); } catch (e) { /* noop */ }
+            paintAssistant();
+        });
+        if (ex) {
+            new MutationObserver(paintAssistant)
+                .observe(ex, { attributes: true, attributeFilter: ['class'] });
+        }
+        paintAssistant();
+    }
+
     function init() {
         strip = document.getElementById('boardStrip');
         content = document.getElementById('boardContent');
         host = document.getElementById('boardPanelHost');
         holders = document.getElementById('boardHolders');
         if (!strip || !content || !host || !holders) return;
+        initAssistant();
+        initRhythm();
         document.addEventListener('keydown', function (e) {
             if (e.key !== 'Escape' || !ui.board) return;
             if (document.querySelector('.youtube-modal.is-open, .id3-editor:not([hidden])')) return;
@@ -360,7 +454,7 @@
         paint();
     }
 
-    GPH.boards = { init: init, render: render, syncPanels: syncPanels };
+    GPH.boards = { init: init, render: render, syncPanels: syncPanels, focusWidget: focusWidget };
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);
