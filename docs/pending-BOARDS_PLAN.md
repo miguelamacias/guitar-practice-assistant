@@ -230,7 +230,7 @@ por dentro, Manager.
 
 | Fase | Contenido | Verificación |
 |---|---|---|
-| **B0 · Tokens** | variables nuevas + reglas de uso, aplicadas sólo al tablero nuevo | visual (usuario) |
+| **B0 · Tokens** | ✅ **aplicado 2026-12-01** (primera pasada): tokens en `:root` (`--surface`, `--line`, `--muted`, radios, paleta unificada), filas planas sin `translateX`, etiquetas en versalitas mudas, tarjetas sin sombra y widgets sin placa propia. Pendiente por zonas: asistente/ejercicio, Rhythm, Songbook, modales y estadísticas | visual (usuario) |
 | **B1 · Esquema** | ✅ **aplicado 2026-12-01**: `section_groups` + `sections.group_id`, `sections.kind`, `sections.widget`, `sections.url` + `/api/section-groups` (CRUD y reorden) | backup verificado + ensayo en copia + API |
 | **B2 · Tira y tablero** | ✅ **aplicado 2026-12-01**: tira de iconos (paneles + sueltas), un tablero abierto, rejilla de cabeceras + cuerpo, `Esc` y memoria del último tablero | visual + estados |
 | **B3 · Asistente plegable** | ✅ **aplicado 2026-12-01**: tira ancha (título + área·ejercicio + timer + barra + botones), memoria del estado, aplicada al empezar rutina; el caret sólo aparece practicando | visual + recarga |

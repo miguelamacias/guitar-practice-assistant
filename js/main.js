@@ -45,11 +45,14 @@
         const box = $('metronomeBox');
         if (!box || box.dataset.wired) return;
         box.dataset.wired = '1';
-        $('bpmSlider').addEventListener('input', function () { GPH.metronome.updateBpm(this.value); });
+        // The metronome tile owns the shared tempo and compas (js/rhythm.js); its
+        // Play is its own.
+        const slider = $('bpmSlider');
+        if (slider) slider.addEventListener('input', function () { GPH.rhythm.setBpm(this.value); });
         $('metroPlayBtn').addEventListener('click', GPH.metronome.toggleMetronome);
-        $('metronomeBox').addEventListener('keydown', GPH.metronome.handleMetroKeyboard);
+        box.addEventListener('keydown', GPH.metronome.handleMetroKeyboard);
         const sigSel = $('metroSig');
-        if (sigSel) sigSel.addEventListener('change', function () { GPH.metronome.setSig(this.value); });
+        if (sigSel) sigSel.addEventListener('change', function () { GPH.rhythm.setSig(this.value); });
         const btns = $('metroPattern');
         if (btns) {
             btns.addEventListener('click', function (event) {
@@ -61,12 +64,11 @@
         if (accBtn) accBtn.addEventListener('click', GPH.metronome.toggleAccent);
         document.querySelectorAll('[data-metro-adjust]').forEach(function (b) {
             b.addEventListener('click', function () {
-                GPH.metronome.adjustBpm(parseInt(b.dataset.metroAdjust, 10));
+                GPH.rhythm.adjust(parseInt(b.dataset.metroAdjust, 10));
             });
         });
-        const drumDisp = $('metronomeBox').querySelector('.metro-bpm-display');
-        if (drumDisp) drumDisp.addEventListener('click', function () { $('metronomeBox').focus(); GPH.metronome.tap(); });
-        GPH.metronome.updateBpm(GPH.metronome.getBpm());
+        const disp = document.querySelector('#rhythmTempo .metro-bpm-display');
+        if (disp) disp.addEventListener('click', function () { if (GPH.rhythm) GPH.rhythm.tap(); });
         GPH.metronome.init();
     }
 
@@ -74,11 +76,9 @@
         const box = $('drumMachineBox');
         if (!box || box.dataset.wired) return;
         box.dataset.wired = '1';
-        $('drumBpmSlider').addEventListener('input', function () { GPH.drumMachine.updateDrumBpm(this.value); });
         $('drumPlayBtn').addEventListener('click', GPH.drumMachine.toggleDrumMachine);
         $('drumGridContainer').addEventListener('click', GPH.drumMachine.onGridClick);
         $('drumMachineBox').addEventListener('keydown', GPH.drumMachine.handleDrumKeyboard);
-        $('timeSigBtn').addEventListener('click', GPH.drumMachine.toggleTimeSignature);
         $('swingToggleBtn').addEventListener('click', GPH.drumMachine.toggleSwing);
         $('drumResetBtn').addEventListener('click', GPH.drumMachine.resetDrumPattern);
         const styleSel = $('drumStyleSel');
@@ -86,22 +86,16 @@
         const resBtn = $('drumResBtn');
         if (resBtn) resBtn.addEventListener('click', GPH.drumMachine.toggleResolution);
         $('drumClearBtn').addEventListener('click', GPH.drumMachine.clearDrumPattern);
-        document.querySelectorAll('[data-drum-adjust]').forEach(function (b) {
-            b.addEventListener('click', function () {
-                GPH.drumMachine.adjustDrumBpm(parseInt(b.dataset.drumAdjust, 10));
-            });
-        });
         GPH.drumMachine.initDrumMachineGrid();
-        const drumDisp = $('drumMachineBox').querySelector('.metro-bpm-display');
-        if (drumDisp) drumDisp.addEventListener('click', function () { $('drumMachineBox').focus(); GPH.drumMachine.tap(); });
-        GPH.drumMachine.updateDrumBpm(GPH.drumMachine.getBpm());
     }
 
     // The metronome and the drums can appear later (a board body is built when it
-    // is opened), so the wiring is public and runs after each render.
+    // is opened), so the wiring is public and runs after each render. The shared
+    // tempo lives in js/rhythm.js and reaches both engines through sync().
     function wireWidgets() {
         wireMetronome();
         wireDrumMachine();
+        if (GPH.rhythm && GPH.rhythm.sync) GPH.rhythm.sync();
     }
     GPH.wireWidgets = wireWidgets;
 
@@ -233,6 +227,7 @@
         ];
         Promise.all(['fretboard_enabled', 'fretboard_strings', 'fretboard_frets', 'fretboard_color'].map(S.getOr)).then(function (res) {
             if (!S.isOn(res[0])) {
+                sec.dataset.panelReady = '1';
                 sec.style.display = 'none';
                 if (GPH.boards) GPH.boards.syncPanels();
                 return;
@@ -242,6 +237,7 @@
             const color = U.normalizeHex(res[3]) || S.DEFAULTS.fretboard_color;
             sec.style.setProperty('--sec-color', color);
             const cfg = enabled.join(',') + '|' + frets + '|' + color;
+            sec.dataset.panelReady = '1';
             sec.style.display = '';
             if (GPH.boards) GPH.boards.syncPanels();
             if (fbMountedConfig !== cfg) {
@@ -256,6 +252,8 @@
                 if (!el) return;
                 S.getOr(sk.setting).then(function (v) {
                     el.style.display = S.isOn(v) ? '' : 'none';
+                    // The board lists the tools as headers: re-apply after a change.
+                    if (GPH.boards && GPH.boards.syncPanels) GPH.boards.syncPanels();
                 }).catch(function () {});
             });
             if (GPH.theory) GPH.theory.init(sec);
@@ -285,6 +283,7 @@
                 const color = (GPH.util && GPH.util.normalizeHex)
                     ? GPH.util.normalizeHex(res[1]) : null;
                 if (color) sec.style.setProperty('--sec-color', color);
+                sec.dataset.panelReady = '1';
                 sec.style.display = on ? '' : 'none';
                 if (on && GPH.songbook) GPH.songbook.init();
                 if (GPH.boards) GPH.boards.syncPanels();

@@ -76,23 +76,49 @@
         return 'beat';
     }
 
+    // Dots drawn per beat: the big one plus one per extra click inside the beat.
+    function dotsPerBeat() {
+        return 1 + Math.max(0, (metroShuffle ? 2 : metroSubdiv) - 1);
+    }
+
     function renderBeats() {
         const box = document.getElementById('metroBeats');
         if (!box) return;
         box.innerHTML = '';
         const beats = SIGS[metroSig];
+        // Small dots between the big ones when the click is subdivided: the bar
+        // reads like a metronome face instead of four lonely numbers.
+        const gaps = dotsPerBeat() - 1;
         for (let i = 0; i < beats; i++) {
             const dot = document.createElement('span');
             dot.className = 'metro-beat-dot' + (metroAccent && i === 0 ? ' is-first' : '');
+            dot.textContent = String(i + 1);   // the metronome says which beat it is on
             box.appendChild(dot);
+            for (let g = 0; g < gaps; g++) {
+                const sub = document.createElement('span');
+                sub.className = 'metro-beat-sub';
+                box.appendChild(sub);
+            }
         }
     }
 
-    function highlightBeat(index) {
-        const dots = document.querySelectorAll('#metroBeats .metro-beat-dot');
-        dots.forEach(function (dot, i) { dot.classList.toggle('is-on', i === index); });
+    // Lights the dot of one step: beat 0..n-1 and the click inside it, so the small
+    // dots move too. -1 clears them.
+    function highlightStep(step) {
+        const box = document.getElementById('metroBeats');
+        if (!box) return;
+        const perBeat = dotsPerBeat();
+        let index = -1;
+        if (step >= 0) {
+            const beat = Math.floor(step / metroSubdiv);
+            const sub = step % metroSubdiv;
+            index = beat * perBeat + sub;
+        }
+        Array.prototype.forEach.call(box.children, function (node, i) {
+            node.classList.toggle('is-on', i === index);
+        });
     }
-    function clearBeats() { highlightBeat(-1); }
+    function clearBeats() { highlightStep(-1); }
 
     function syncControls() {
         const sig = document.getElementById('metroSig');
@@ -111,6 +137,8 @@
         }
     }
 
+    // The shared rhythm engine (js/rhythm.js) owns the value: it pushes it here and
+    // this module paints the metronome's own display and slider.
     function updateBpm(val) {
         bpm = parseInt(val, 10);
         const v = document.getElementById('bpmVal');
@@ -173,13 +201,12 @@
         while (nextNoteTime < ctx.currentTime + 0.1) {
             const kind = stepKind(metroStep);
             const when = nextNoteTime;
-            const beatIndex = Math.round(metroStep / metroSubdiv);
+            const stepNow = metroStep;
             GPH.audio.playMetronomeClick(when, kind);
-            if (kind !== 'sub') {
-                setTimeout(function () {
-                    highlightBeat(beatIndex);
-                }, Math.max(0, (when - ctx.currentTime) * 1000));
-            }
+            // Every step lights its own dot (big or small), not only the pulses.
+            setTimeout(function () {
+                highlightStep(stepNow);
+            }, Math.max(0, (when - ctx.currentTime) * 1000));
             const wait = stepDuration(metroStep);
             metroStep = (metroStep + 1) % stepsPerBar();
             nextNoteTime += wait;
@@ -198,41 +225,47 @@
             nextNoteTime = GPH.audio.getCtx().currentTime;
             metroStep = 0;
             scheduler();
-            btn.innerHTML = GPH.icons.get('stop') + ' Stop';
-            btn.classList.add('playing');
+            if (btn) {
+                btn.innerHTML = GPH.icons.get('stop') + ' Stop';
+                btn.classList.add('playing');
+            }
         } else {
             clearTimeout(timerID);
-            btn.innerHTML = GPH.icons.get('play') + ' Play';
-            btn.classList.remove('playing');
             clearBeats();
+            if (btn) {
+                btn.innerHTML = GPH.icons.get('play') + ' Play';
+                btn.classList.remove('playing');
+            }
         }
     }
 
+    // The shared transport drives this engine (js/rhythm.js).
+    function startMetronome() {
+        if (!isMetroRunning) toggleMetronome();
+    }
+
+    // Arrows and tap belong to the shared engine too.
     function handleMetroKeyboard(event) {
         if (event.key === 'ArrowLeft') {
             event.preventDefault();
             event.stopPropagation();
-            adjustBpm(-1);
+            if (GPH.rhythm) GPH.rhythm.adjust(-1);
+            else adjustBpm(-1);
         } else if (event.key === 'ArrowRight') {
             event.preventDefault();
             event.stopPropagation();
-            adjustBpm(1);
+            if (GPH.rhythm) GPH.rhythm.adjust(1);
+            else adjustBpm(1);
         } else if (event.key === ' ' || event.key === 'Spacebar' || event.code === 'Space') {
             if (event.target.closest && event.target.closest('button, input, select, textarea')) return;
             event.preventDefault();
             event.stopPropagation();
-            tap();
+            if (GPH.rhythm) GPH.rhythm.tap();
         }
     }
 
-    let metroTapTimes = [];
     function tap() {
-        const now = (window.performance && performance.now) ? performance.now() : Date.now();
-        if (metroTapTimes.length && (now - metroTapTimes[metroTapTimes.length - 1]) > 2000) metroTapTimes = [];
-        metroTapTimes.push(now);
-        if (metroTapTimes.length > 8) metroTapTimes.shift();
-        const fromTap = GPH.util.tapBpm(metroTapTimes);
-        if (fromTap) updateBpm(fromTap);
+        if (GPH.rhythm && GPH.rhythm.tap) GPH.rhythm.tap();
     }
 
     function init() {
@@ -251,7 +284,12 @@
     // setSubdiv / setAccent already persist them to localStorage, so the widget follows.
     function applyConfig(cfg) {
         if (!cfg || typeof cfg !== 'object') return;
-        if (cfg.sig && SIGS[cfg.sig]) setSig(cfg.sig);
+        if (cfg.sig && SIGS[cfg.sig]) {
+            // The signature is shared with the drums: change it through the engine
+            // so the header and the other widget follow.
+            if (GPH.rhythm && GPH.rhythm.setSig) GPH.rhythm.setSig(cfg.sig);
+            else setSig(cfg.sig);
+        }
         if (cfg.pattern === 'flat') {
             // Legacy pattern: quarter pulse with the accent removed.
             setSubdiv('1');
@@ -273,7 +311,8 @@
         updateBpm,
         adjustBpm,
         toggleMetronome,
-        stopMetronome,
+        start: startMetronome,
+        stop: stopMetronome,
         handleMetroKeyboard,
         tap,
         getBpm,

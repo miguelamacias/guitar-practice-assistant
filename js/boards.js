@@ -13,11 +13,16 @@
         { key: 'rhythm', title: 'Rhythm', el: 'rhythmSection', icon: 'rhythm' }
     ];
     const ICONS = {
-        theory: '<path d="M4 6h16M4 12h16M4 18h10"></path>',
+        // An open book: Theory is study, not a list.
+        theory: '<path d="M12 6.6C10.4 5.3 8.5 4.7 6 4.7H3.8v12.6H6c2.5 0 4.4.6 6 1.9"></path>' +
+            '<path d="M12 6.6c1.6-1.3 3.5-1.9 6-1.9h2.2v12.6H18c-2.5 0-4.4.6-6 1.9"></path>' +
+            '<path d="M12 6.6v12.6"></path>',
         songbook: '<path d="M9 18V6l9-2v12"></path><circle cx="6.5" cy="18" r="2.5"></circle>' +
             '<circle cx="15.5" cy="16" r="2.5"></circle>',
-        rhythm: '<path d="M8.4 20h7.2"></path><path d="M9.6 20 11 4h2l1.4 16"></path>' +
-            '<path d="M12 7.5 15.6 15"></path>',
+        // A metronome: narrow pyramid body on its base, pendulum arm inside.
+        rhythm: '<path d="M9.4 3.8h5.2l3 16.4H6.4Z"></path>' +
+            '<path d="M5.4 20.2h13.2"></path>' +
+            '<path d="M11.9 16.6 14.6 8.8"></path>',
         folder: '<path d="M4 7h5l2 2h9v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z"></path>',
         list: '<path d="M4 7h16M4 12h16M4 17h10"></path>',
         widget: '<path d="M4 8h10M18 8h2M4 16h4M12 16h8"></path>' +
@@ -29,6 +34,7 @@
 
     let sections = [];
     let groups = [];
+    let loaded = false;              // main.js has delivered the sections at least once
     let ui = loadUi();               // { board: 'panel:theory' | 'group:3' | 'section:4' | '', open: <section id>|null }
     let strip = null;
     let content = null;
@@ -40,10 +46,11 @@
             const raw = JSON.parse(localStorage.getItem(UI_KEY) || '{}');
             return {
                 board: typeof raw.board === 'string' ? raw.board : '',
-                open: typeof raw.open === 'number' ? raw.open : null
+                open: typeof raw.open === 'number' ? raw.open : null,
+                tool: typeof raw.tool === 'string' ? raw.tool : ''
             };
         } catch (e) {
-            return { board: '', open: null };
+            return { board: '', open: null, tool: '' };
         }
     }
 
@@ -96,6 +103,13 @@
     function panelEnabled(def) {
         const node = panelNode(def);
         return !!node && node.style.display !== 'none';
+    }
+
+    // A panel starts hidden in the markup and only the settings decide, so before
+    // that answer "hidden" does not mean "turned off".
+    function panelDecided(def) {
+        const node = panelNode(def);
+        return !!node && node.dataset.panelReady === '1';
     }
 
     function count(sec) {
@@ -166,9 +180,86 @@
         const node = panelNode(def);
         if (!node) return;
         closePanelHost();
+        // A panel used to fold from its own header; in a board it is always open,
+        // so any leftover `collapsed` class from localStorage must not hide it.
+        Array.prototype.forEach.call(node.querySelectorAll('.collapsed'), function (part) {
+            part.classList.remove('collapsed');
+        });
         host.appendChild(node);
         node.style.display = '';
+        if (def.key === 'theory') initTheoryTools();
         if (def.key === 'rhythm') renderRhythmExtras();
+    }
+
+    // ---- Theory panel: its four tools as headers, one open at a time ----------
+    // The panel used to nest a card list with one collapsible row per tool; now the
+    // tools are board headers (same grammar as a group) and the open one shows its
+    // body at full width. The tool wrappers keep their old ids: the settings and
+    // the exercise resources address them by id.
+    const THEORY_TOOLS = ['trainer', 'scales', 'chords', 'diagrams'];
+
+    function theoryBody() {
+        return document.getElementById('fretboardBody');
+    }
+
+    function toolEnabled(tool) {
+        return !!tool && tool.style.display !== 'none';
+    }
+
+    function toolCards(body) {
+        return Array.prototype.slice.call(body.querySelectorAll('.bd-tools .bd-card'));
+    }
+
+    // Opens one tool (and returns false when there is nothing to open).
+    function showTool(key) {
+        const body = theoryBody();
+        if (!body) return false;
+        const tools = Array.prototype.slice.call(body.querySelectorAll('.theory-tool[data-key]'));
+        if (!tools.length) return false;
+        let wanted = tools.filter(function (t) { return t.dataset.key === key && toolEnabled(t); })[0];
+        if (!wanted) wanted = tools.filter(toolEnabled)[0];
+        if (!wanted) return false;
+        ui.tool = wanted.dataset.key;
+        saveUi();
+        tools.forEach(function (tool) {
+            const on = tool === wanted;
+            tool.classList.toggle('is-open', on);
+            tool.hidden = !on;
+        });
+        // The tool cards are tabs, not folds: the active one says so by lighting
+        // up (aria-expanded + the accent border), so no caret here.
+        toolCards(body).forEach(function (card) {
+            const tool = tools.filter(function (t) {
+                return t.dataset.key === card.dataset.toolKey;
+            })[0];
+            card.hidden = !toolEnabled(tool);
+            const on = !card.hidden && card.dataset.toolKey === ui.tool;
+            card.setAttribute('aria-expanded', String(on));
+        });
+        return true;
+    }
+
+    function initTheoryTools() {
+        const body = theoryBody();
+        if (!body || body.dataset.toolsReady) return;
+        const tools = Array.prototype.slice.call(body.querySelectorAll('.theory-tool[data-key]'));
+        if (!tools.length) return;
+        body.dataset.toolsReady = '1';
+        const grid = el('div', 'bd-grid bd-tools');
+        const holder = el('div', 'bd-body bd-tool-body');
+        tools.forEach(function (tool) {
+            const card = el('button', 'bd-card');
+            card.type = 'button';
+            card.dataset.toolKey = tool.dataset.key;
+            card.appendChild(el('span', 'bd-dot'));
+            card.appendChild(el('span', 'bd-card-name', tool.dataset.label || tool.dataset.key));
+            card.addEventListener('click', function () { showTool(tool.dataset.key); });
+            grid.appendChild(card);
+            holder.appendChild(tool);
+        });
+        body.appendChild(grid);
+        body.appendChild(holder);
+        showTool(ui.tool);
     }
 
     // The Rhythm panel owns the metronome and the drums (one instance each) and,
@@ -186,6 +277,7 @@
             drums.dataset.mounted = '1';
         }
         node.style.display = '';            // the panel has no setting of its own
+        node.dataset.panelReady = '1';
         if (GPH.wireWidgets) GPH.wireWidgets();
     }
 
@@ -207,12 +299,20 @@
     function focusWidget(key) {
         const id = key === 'drums' ? 'drumMachineBox' : 'metronomeBox';
         if (!document.getElementById(id)) return false;
-        ui.board = 'panel:rhythm';
-        saveUi();
-        paint();
+        if (!openPanel('rhythm')) return false;
         const box = document.getElementById(id);
         if (GPH.ui && GPH.ui.revealInPage) GPH.ui.revealInPage(box);
         try { box.focus(); } catch (e) { /* noop */ }
+        return true;
+    }
+
+    // Opens a panel from elsewhere (the exercise tools, a Theory resource).
+    function openPanel(key) {
+        const def = PANELS.filter(function (p) { return p.key === key; })[0];
+        if (!def || !panelEnabled(def)) return false;
+        ui.board = 'panel:' + key;
+        saveUi();
+        paint();
         return true;
     }
 
@@ -337,6 +437,15 @@
     }
 
     // ---- painting ------------------------------------------------------------
+    // The stored board is a request: while the panels have not answered their
+    // setting and the sections have not arrived, a missing board means "not yet",
+    // not "gone". Wiping it there is what lost the open board on every reload.
+    function forgetBoard() {
+        ui.board = '';
+        ui.open = null;
+        saveUi();
+    }
+
     function paint() {
         if (!strip || !content) return;
         renderStrip();
@@ -351,8 +460,7 @@
                 paintStripState();
                 return;
             }
-            ui.board = '';
-            saveUi();
+            if (def && panelDecided(def)) forgetBoard();
         } else if (board.indexOf('group:') === 0) {
             const group = groupById(Number(board.slice(6)));
             if (group && !group.hidden) {
@@ -360,8 +468,7 @@
                 paintStripState();
                 return;
             }
-            ui.board = '';
-            saveUi();
+            if (loaded) forgetBoard();
         } else if (board.indexOf('section:') === 0) {
             const sec = sectionById(Number(board.slice(8)));
             if (sec && !sec.hidden) {
@@ -369,8 +476,7 @@
                 paintStripState();
                 return;
             }
-            ui.board = '';
-            saveUi();
+            if (loaded) forgetBoard();
         }
         paintStripState();
     }
@@ -378,21 +484,24 @@
     function render(list, groupList) {
         sections = list || [];
         groups = groupList || [];
+        loaded = true;
         paint();
     }
 
     // A panel switched off in the settings loses its icon; if it was the open
-    // board, the board closes.
+    // board, the board closes. A Theory tool switched off in the settings hands
+    // over to the next enabled one instead of leaving an empty body.
     function syncPanels() {
         if (ui.board.indexOf('panel:') === 0) {
             const key = ui.board.slice(6);
             const def = PANELS.filter(function (p) { return p.key === key; })[0];
-            if (def && !panelEnabled(def)) {
+            if (def && panelDecided(def) && !panelEnabled(def)) {
                 ui.board = '';
                 saveUi();
             }
         }
         paint();
+        if (ui.board === 'panel:theory') showTool(ui.tool);
     }
 
     // ---- assistant: full card <-> wide strip (D6/D7) -------------------------
@@ -454,7 +563,8 @@
         paint();
     }
 
-    GPH.boards = { init: init, render: render, syncPanels: syncPanels, focusWidget: focusWidget };
+    GPH.boards = { init: init, render: render, syncPanels: syncPanels, focusWidget: focusWidget,
+                   openPanel: openPanel, showTool: showTool };
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);

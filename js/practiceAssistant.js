@@ -1930,12 +1930,8 @@
             }
             // The metronome and drum machine belong to the exercise too: stop
             // them so the next resource starts from its own preset.
-            if (GPH.metronome && GPH.metronome.stopMetronome) {
-                GPH.metronome.stopMetronome();
-            }
-            if (GPH.drumMachine && GPH.drumMachine.stopDrumMachine) {
-                GPH.drumMachine.stopDrumMachine();
-            }
+            if (GPH.metronome && GPH.metronome.stop) GPH.metronome.stop();
+            if (GPH.drumMachine && GPH.drumMachine.stop) GPH.drumMachine.stop();
         }
         const ejercicio = rActiva().ejercicios[currentExerciseIndex];
 
@@ -2418,6 +2414,9 @@
         const view = THEORY_VIEWS[p.view] ? p.view : 'scales';
         const el = document.getElementById(THEORY_VIEWS[view]);
         if (!el || el.style.display === 'none') return;   // subsection disabled in Settings
+        // The tools live in the Theory board now: open it and the tool itself.
+        if (GPH.boards && GPH.boards.openPanel) GPH.boards.openPanel('theory');
+        if (GPH.boards && GPH.boards.showTool) GPH.boards.showTool(view);
         if (GPH.ui && GPH.ui.revealInPage) GPH.ui.revealInPage(el);
 
         if (view === 'scales') {
@@ -2469,8 +2468,8 @@
     function stopCurrentExerciseResource() {
         if (GPH.players && GPH.players.closeAudio) GPH.players.closeAudio();
         if (GPH.players && GPH.players.closeYouTube) GPH.players.closeYouTube();
-        if (GPH.metronome && GPH.metronome.stopMetronome) GPH.metronome.stopMetronome();
-        if (GPH.drumMachine && GPH.drumMachine.stopDrumMachine) GPH.drumMachine.stopDrumMachine();
+        if (GPH.metronome && GPH.metronome.stop) GPH.metronome.stop();
+        if (GPH.drumMachine && GPH.drumMachine.stop) GPH.drumMachine.stop();
         resourceAudioActive = false;
     }
 
@@ -2622,21 +2621,24 @@
             } else if (kind === 'metronome') {
                 if (document.getElementById('metronomeBox') && GPH.metronome) {
                     expandWidget('metronomeBox');
-                    GPH.metronome.updateBpm(bpm || 120);
+                    if (GPH.rhythm) GPH.rhythm.setBpm(bpm || 120);
+                    else GPH.metronome.updateBpm(bpm || 120);
                     // Saved signature + pattern of this exercise (may be absent)
                     if (GPH.metronome.applyConfig) GPH.metronome.applyConfig(res.cfg);
-                    const btn = document.getElementById('metroPlayBtn');
-                    if (btn && btn.textContent.indexOf('Stop') === -1) GPH.metronome.toggleMetronome();
+                    // The metronome's Play is its own: the drums stay as they are.
+                    if (GPH.metronome.start) GPH.metronome.start();
+                    else GPH.metronome.toggleMetronome();
                     markToolUsed('metronome');
                 }
             } else if (kind === 'drums') {
                 if (document.getElementById('drumMachineBox') && GPH.drumMachine) {
                     expandWidget('drumMachineBox');
-                    GPH.drumMachine.updateDrumBpm(bpm || 120);
+                    if (GPH.rhythm) GPH.rhythm.setBpm(bpm || 120);
+                    else GPH.drumMachine.updateDrumBpm(bpm || 120);
                     // Saved signature + style + grid + swing of this exercise
                     if (GPH.drumMachine.applyConfig) GPH.drumMachine.applyConfig(res.cfg);
-                    const btn = document.getElementById('drumPlayBtn');
-                    if (btn && btn.textContent.indexOf('Stop') === -1) GPH.drumMachine.toggleDrumMachine();
+                    if (GPH.drumMachine.start) GPH.drumMachine.start();
+                    else GPH.drumMachine.toggleDrumMachine();
                     markToolUsed('drums');
                 }
             } else if (kind === 'fretboard') {
@@ -2723,16 +2725,18 @@
         } else if (kind === 'metronome') {
             if (document.getElementById('metronomeBox') && GPH.metronome) {
                 expandWidget('metronomeBox');
-                GPH.metronome.updateBpm(r.finish_bpm || 120);
-                const btn = document.getElementById('metroPlayBtn');
-                if (btn && btn.textContent.indexOf('Stop') === -1) GPH.metronome.toggleMetronome();
+                if (GPH.rhythm) GPH.rhythm.setBpm(r.finish_bpm || 120);
+                else GPH.metronome.updateBpm(r.finish_bpm || 120);
+                if (GPH.metronome.start) GPH.metronome.start();
+                else GPH.metronome.toggleMetronome();
             }
         } else if (kind === 'drums') {
             if (document.getElementById('drumMachineBox') && GPH.drumMachine) {
                 expandWidget('drumMachineBox');
-                GPH.drumMachine.updateDrumBpm(r.finish_bpm || 120);
-                const btn = document.getElementById('drumPlayBtn');
-                if (btn && btn.textContent.indexOf('Stop') === -1) GPH.drumMachine.toggleDrumMachine();
+                if (GPH.rhythm) GPH.rhythm.setBpm(r.finish_bpm || 120);
+                else GPH.drumMachine.updateDrumBpm(r.finish_bpm || 120);
+                if (GPH.drumMachine.start) GPH.drumMachine.start();
+                else GPH.drumMachine.toggleDrumMachine();
             }
         } else if (kind === 'fretboard') {
             if (GPH.fretboard && GPH.fretboard.startAuto) GPH.fretboard.startAuto();

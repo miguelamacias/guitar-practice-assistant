@@ -9,16 +9,11 @@
 
     const METRONOME_HTML = `
         <div class="metronome-box" tabindex="0" id="metronomeBox">
-            <div class="metro-bpm-display" title="Click to tap tempo - arrow keys change BPM"><span id="bpmVal">120</span> <small class="bpm-unit">BPM</small></div>
+            <div class="metro-topbar">
+                <button id="metroPlayBtn" class="metro-play-btn">\u25B6 Play</button>
+            </div>
             <div id="metroBeats" class="metro-beats"></div>
-            <input type="range" id="bpmSlider" class="metro-slider" min="40" max="240" value="120">
             <div class="metro-flags">
-                <select id="metroSig" class="metro-select" title="Time signature: the first beat is accented">
-                    <option value="4/4">4/4</option>
-                    <option value="3/4">3/4</option>
-                    <option value="2/4">2/4</option>
-                    <option value="6/8">6/8</option>
-                </select>
                 <div id="metroPattern" class="metro-patterns" role="group" aria-label="Click pattern">
                     <button type="button" class="metro-pattern-btn" data-pattern="1" title="Quarter notes" aria-label="Quarter notes" aria-pressed="false">${icon('note-quarter')}</button>
                     <button type="button" class="metro-pattern-btn" data-pattern="2" title="Eighth notes" aria-label="Eighth notes" aria-pressed="false">${icon('note-eighths')}</button>
@@ -29,44 +24,28 @@
                 <span class="metro-flag-sep" aria-hidden="true"></span>
                 <button type="button" id="metroAccentBtn" class="metro-pattern-btn metro-accent-btn" title="Accent on beat 1: on" aria-label="Accent on beat 1" aria-pressed="true">${icon('accent-one')}</button>
             </div>
-            <div class="metro-controls">
-                <button class="metro-btn" data-metro-adjust="-5">-5</button>
-                <button class="metro-btn" data-metro-adjust="-1">-1</button>
-                <button id="metroPlayBtn" class="metro-play-btn">\u25B6 Play</button>
-                <button class="metro-btn" data-metro-adjust="1">+1</button>
-                <button class="metro-btn" data-metro-adjust="5">+5</button>
-            </div>
         </div>`;
 
     const DRUM_HTML = `
         <div class="metronome-box" tabindex="0" id="drumMachineBox">
             <div class="drum-topbar">
-                <div class="metro-bpm-display drum-bpm" title="Click to tap tempo - arrow keys change BPM"><span id="drumBpmVal">120</span> <small class="bpm-unit">BPM</small></div>
+                <button id="drumPlayBtn" class="metro-play-btn drum-play">\u25B6 Play</button>
                 <div class="drum-style-group">
+                    <button id="drumResBtn" class="metro-btn drum-res-btn" title="Grid resolution: eighth / sixteenth notes">8ths</button>
                     <select id="drumStyleSel" class="drum-style-sel" title="Pattern preset">
                         <option value="custom">Custom</option>
                     </select>
-                    <button id="drumResBtn" class="metro-btn drum-res-btn" title="Grid resolution: eighth / sixteenth notes">8ths</button>
-                </div>
-                <div class="drum-adjust-group">
-                    <button class="metro-btn drum-adjust--wide" data-drum-adjust="-5">-5</button>
-                    <button class="metro-btn drum-adjust" data-drum-adjust="-1">-1</button>
-                    <button id="drumPlayBtn" class="metro-play-btn drum-play">\u25B6 Play</button>
-                    <button class="metro-btn drum-adjust" data-drum-adjust="1">+1</button>
-                    <button class="metro-btn drum-adjust--wide" data-drum-adjust="5">+5</button>
                 </div>
             </div>
-            <input type="range" id="drumBpmSlider" class="metro-slider" min="40" max="240" value="120">
             <div id="drumGridContainer" class="drum-grid-container"></div>
             <div class="drum-bottombar">
-                <button class="metro-btn drum-sig-btn" id="timeSigBtn">Time Signature: 4/4</button>
                 <div class="drum-swing">
                     <span class="drum-swing-label">Swing:</span>
                     <button id="swingToggleBtn" class="metro-btn drum-swing-btn">OFF</button>
                 </div>
                 <div class="drum-act-group">
-                    <button class="metro-btn drum-reset-btn" id="drumResetBtn" title="Reset">\uD83D\uDD04</button>
-                    <button class="metro-btn drum-clear-btn" id="drumClearBtn" title="Clear">\uD83D\uDDD1</button>
+                    <button class="metro-btn drum-reset-btn" id="drumResetBtn" title="Reset to the preset" aria-label="Reset to the preset">${icon('reset')}</button>
+                    <button class="metro-btn drum-clear-btn" id="drumClearBtn" title="Clear the grid" aria-label="Clear the grid">${icon('trash')}</button>
                 </div>
             </div>
         </div>`;

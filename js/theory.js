@@ -888,7 +888,9 @@
 
     function build() {
         if (built) return true;
-        const wrap = document.querySelector('.theory-card');
+        // The scales & chords tool is one header of the Theory board: its wrapper
+        // is the block the controls live in (the old card is gone).
+        const wrap = document.getElementById('sub-fretboard-theory');
         if (!wrap) return false;
         boardEl = wrap.querySelector('.theory-board');
         rootSel = wrap.querySelector('.theory-root');

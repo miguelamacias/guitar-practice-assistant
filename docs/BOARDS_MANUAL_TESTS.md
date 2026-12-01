@@ -78,13 +78,50 @@ de iconos** arriba y **un board abierto** debajo. Ya no existen el botón
 
 ## 4. Paneles fijos (Theory, Songbook, Rhythm)
 
-- [ ] **Theory**: el board muestra la misma tarjeta de antes (Fretboard Trainer,
-  Scales & Chords) con su mástil, selects y pestañas funcionando.
-- [ ] **Songbook**: la lista de canciones, filtros y el workspace funcionan
-  igual que antes (probar una canción con su backing y el play).
-- [ ] **Rhythm**: aparecen **metrónomo** y **caja de ritmos** (los mismos de
-  antes, una instancia de cada) y, debajo, las filas que tenía la sección
-  Rhythm (si tenía).
+- [ ] Los tres paneles van **sin tarjeta propia ni título dentro**: el tablero ya es
+  la superficie y el icono de la tira ya los nombra. No debe verse un marco ni un
+  `h2` repetido dentro del board.
+- [ ] **Theory** muestra **cuatro cabeceras**: *Fretboard Trainer*, *Scales &
+  Chords*, *Chords in Key* y *Chord Diagrams*. Se abre **una a la vez** y su
+  cuerpo aparece a todo el ancho debajo; la activa se distingue por el resaltado
+  (no lleva flecha: son pestañas, no desplegables).
+- [ ] No hay barras grises de subcarpeta ni cajas dentro de cajas: la herramienta
+  abierta se apoya directamente en el tablero.
+- [ ] **Fretboard Trainer**: el mástil y el juego responden; el botón de empezar
+  lleva el foco al entrenador y lo deja visible.
+- [ ] **Scales & Chords**: el mástil dibuja con sus colores por grado, y los
+  selects (root, tipo, pestañas Scales/Chords/Arpeggios/Triads) siguen vivos.
+- [ ] **Chords in Key**: al clicar un acorde suena el arpegio. **Debajo de cada
+  acorde hay su diagrama**, siempre visible, en la misma rejilla (mismo ancho de
+  columna). Al pasar el ratón por un diagrama se agranda en el sitio, sin mover
+  nada; al cambiarlo de tonalidad/modo, los diagramas se actualizan solos. Si un
+  acorde no tiene imagen, su tarjeta muestra un guion. El botón **Chord Diagrams**
+  sigue disponible para buscar por root/calidad a mano.
+- [ ] Con un ejercicio que tenga un recurso de Theory, el botón del recurso abre
+  el board de Theory **en esa herramienta concreta**.
+- [ ] Cierra y reabre el board de Theory: se recuerda qué herramienta estaba
+  abierta (también tras F5).
+- [ ] En **Settings**, apaga una de las cuatro herramientas de Theory: su cabecera
+  desaparece y, si era la abierta, la sustituye otra; nunca queda un cuerpo vacío.
+- [ ] **Songbook**: la lista de canciones, filtros y el workspace funcionan igual
+  que antes (probar una canción con su backing y el play).
+- [ ] **Rhythm**: arriba hay un **bloque Tempo** propio (etiqueta `TEMPO`, BPM
+  grande — clic = tap tempo —, slider, `−5 −1 +1 +5` y el compás `4/4 · 3/4 · 2/4 · 6/8`).
+  No vive dentro de ninguna de las dos tarjetas, porque manda en las dos.
+- [ ] El **metrónomo** queda con sus dots de beat, los patrones de clic y el
+  acento, más **su** Play. La **batería**, con su preset, su rejilla, swing y
+  **su** Play.
+- [ ] Cada **Play** arranca y para **solo** su widget; se pueden tener los dos
+  sonando a la vez (mismo tempo) o uno solo sin tocar el otro.
+- [ ] Cambiar el compás (incluido **2/4**) cambia los puntos de beat del
+  metrónomo **y** la rejilla de la batería: ya no hay ningún modo que uno tenga y
+  el otro ignore.
+- [ ] Las flechas ←/→ dentro de cualquiera de los dos widgets mueven el **mismo**
+  BPM del bloque Tempo.
+- [ ] Con un ejercicio que tenga recurso de **metronome** suena sólo el clic; con
+  recurso de **drums**, sólo la batería; al cambiar de ejercicio se paran los dos.
+- [ ] El metrónomo y la batería miden lo mismo de alto (la columna izquierda ya
+  no queda con hueco muerto debajo).
 - [ ] Los tres paneles **no se duplican**: al cambiar de board, el panel se
   mueve, no se copia. Vuelve a Theory y comprueba que el mástil sigue vivo.
 - [ ] En **Settings**, apaga *Theory section* (o *Songbook section*) y guarda:
@@ -172,6 +209,8 @@ que influye (la app es solo para PC).
 
 - Las **tres columnas** (lanes) y el drag&drop de tarjetas entre columnas:
   sustituidos por la tira de iconos y los boards.
+- La **tarjeta y el título propios de los paneles**, y las **barras de subcarpeta**
+  con sus cajas internas en Theory: sus herramientas son ahora cabeceras del board.
 - El botón **Reset layout** y el select **Column** del editor de secciones.
 - Las columnas de base de datos `lane` y `full_width` de `sections` (sin uso).
 - El aviso flotante de layout (`layout-toast`) y las clases CSS de arrastre de

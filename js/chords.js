@@ -201,14 +201,14 @@
                 const tn = document.createElement('span');
                 tn.className = 'chord-tones'; tn.textContent = c.tones.join(' ');
                 card.appendChild(rn); card.appendChild(nm); card.appendChild(tn);
-                card.addEventListener('click', function () {
-                    playChordArp(c.pcs);
-                    if (GPH.chordDiagrams && GPH.chordDiagrams.showChord) {
-                        GPH.chordDiagrams.showChord(c);
-                    }
-                });
+                card.addEventListener('click', function () { playChordArp(c.pcs); });
                 grid.appendChild(card);
             });
+            // One diagram per chord, always visible under its card (hover grows it).
+            const dbox = panel.querySelector('.chords-diagrams');
+            if (dbox && GPH.chordDiagrams && GPH.chordDiagrams.fillRow) {
+                GPH.chordDiagrams.fillRow(data.chords, dbox);
+            }
         }
 
         rootSel.addEventListener('change', function () { render(); persist(); });

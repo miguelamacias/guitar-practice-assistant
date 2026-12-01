@@ -1,13 +1,20 @@
         :root {
-            --bg-color: #121212;
-            --card-bg: #1e1e1e;
+            --bg-color: #0d0d0d;
+            /* One surface for every block, one hairline, one muted grey: the style
+               contract of docs/pending-BOARDS_PLAN.md §7. */
+            --surface: #151515;
+            --line: rgba(255, 255, 255, 0.08);
+            --muted: #8a8a8a;
+            --r-row: 6px;
+            --r-card: 8px;
+            --r-board: 10px;
+            --card-bg: var(--surface);
             --text-color: #e0e0e0;
             --accent-blue: #2196f3;
             --accent-orange: #ff9800;
-            --hover-bg: #2a2a2a;
-            /* Hover background for list rows (links, folders, widgets):
-               it must contrast with rgba(255,255,255,0.03-0.05) over #1e1e1e */
-            --row-hover: #363636;
+            --hover-bg: #1d1d1d;
+            /* Hover background for list rows (links, folders, widgets) */
+            --row-hover: #1d1d1d;
 			--accent-red: #f44336;
             --accent-green: #4caf50;
             /* Shipped accent (matches settings.DEFAULTS.accent_color): the page
@@ -37,6 +44,9 @@
             justify-content: center;
         }
 
+        /* One column owns the whole page now (the lanes are gone), so the container
+           keeps the width of the old wide column (1200px) at every screen size: the
+           board is a reading surface, not a wall. */
         .container {
             width: 100%;
             max-width: 1200px;
@@ -77,16 +87,11 @@
            the width. The old three-lane dashboard is gone. */
         .layout-left { min-width: 0; }
 
-        /* Wide screens: one board, wider container. */
-        @media (min-width: 1840px) {
-            .container { max-width: 1808px; }
-        }
-
         .section-card {
             background-color: var(--card-bg);
-            border-radius: 8px;
+            border: 1px solid var(--line);
+            border-radius: var(--r-card);
             padding: 6px 14px;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
             box-sizing: border-box;
         }
 
@@ -94,8 +99,6 @@
         .fretboard-section {
             margin-top: 16px;
         }
-        .fretboard-section h2 { color: var(--sec-color, #607d8b); border-bottom-color: var(--sec-color, #607d8b); }
-        .fretboard-mount.collapsed { display: none; }
 
         h2 {
             margin-top: 0;
@@ -132,9 +135,7 @@
 
         .link-list {
             list-style: none;
-            /* Room for the hover shift (translateX(5px)): without it the row is
-               clipped by the list's overflow and loses its rounded corners. */
-            padding: 0 6px 0 0;
+            padding: 0;
             margin: 8px 0 0 0;
             max-height: 2000px;
             overflow: hidden;
@@ -152,27 +153,33 @@
             display: block;
             color: var(--text-color);
             text-decoration: none;
-            padding: 10px 15px;
-            border-radius: 6px;
-            background-color: rgba(255, 255, 255, 0.03);
-            transition: background-color 0.2s, transform 0.1s;
+            padding: 9px 12px;
+            border-radius: var(--r-row);
+            background-color: transparent;
+            transition: background-color 0.15s;
             cursor: pointer;
-            font-size: 0.95rem;
+            font-size: 0.85rem;
         }
 
+        /* Flat rows: the surface lights up, nothing slides (style contract §7.5). */
         .link-item a:hover, .audio-trigger:hover {
-            background-color: var(--row-hover);
-            transform: translateX(5px);
+            background-color: var(--surface);
         }
 
         .link-item a span.tag, .audio-trigger span.tag {
-            font-weight: bold;
-            color: #ffffff;
+            font-weight: 600;
+            font-size: 0.72rem;
+            letter-spacing: 0.09em;
+            text-transform: uppercase;
+            color: var(--muted);
         }
 
         .subfolder-toggle span.tag {
-            font-weight: bold;
-            color: #ffffff;
+            font-weight: 600;
+            font-size: 0.72rem;
+            letter-spacing: 0.09em;
+            text-transform: uppercase;
+            color: var(--muted);
         }
 
 		
@@ -218,19 +225,6 @@
             outline: none;
         }
 
-        .metro-bpm-display {
-            font-size: 2rem;
-            font-weight: bold;
-            color: var(--sec-color, var(--accent-red));
-        }
-
-        .metro-controls {
-            display: flex;
-            gap: 10px;
-            align-items: center;
-            width: 100%;
-            justify-content: center;
-        }
 
         .metro-btn {
             background: var(--hover-bg);
@@ -335,19 +329,19 @@
 
         /* Collapsible subfolders and inner scroll */
         .subfolder-toggle {
-            background: rgba(255, 255, 255, 0.05);
-            padding: 10px 15px;
-            border-radius: 6px;
+            background: transparent;
+            padding: 9px 12px;
+            border-radius: var(--r-row);
             cursor: pointer;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            transition: background-color 0.2s, transform 0.1s;
+            font-size: 0.85rem;
+            transition: background-color 0.15s;
         }
 
         .subfolder-toggle:hover {
-            background-color: var(--row-hover);
-            transform: translateX(5px);
+            background-color: var(--surface);
         }
 
         /* Section accent on the left, same as links and audio rows */
@@ -1313,30 +1307,19 @@
     align-items: center;
     width: 100%;
     gap: 8px;
+    /* Play on the left, preset + resolution on the right: same edge as the
+       bottom bar's action buttons. */
+    justify-content: space-between;
 }
-.drum-bpm { font-size: 1.4rem; }
-.drum-bpm .bpm-unit { font-size: 0.8rem; }
-/* BPM stacked: number on top, unit centred underneath. The width of a 3-digit
-   number is reserved (tabular digits) so the rest of the bar never shifts when
-   the tempo crosses 99 -> 100. */
-.drum-bpm {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    line-height: 1;
-    gap: 3px;
-    min-width: 3ch;
-    font-variant-numeric: tabular-nums;
+/* Reset / clear: flat line icons in the section colour, not OS emoji glyphs. */
+.drum-act-group .metro-btn {
+    color: var(--sec-color, var(--accent-red));
+    background: transparent;
+    border-color: rgba(255, 255, 255, 0.14);
+    height: 30px; padding: 0 8px;
 }
-.drum-bpm .bpm-unit { font-size: 0.62rem; letter-spacing: 0.6px; color: #9a9a9a; }
-.drum-adjust-group { display: flex; gap: 4px; flex: 0 0 auto; align-items: stretch; }
-.drum-adjust-group .metro-btn,
-.drum-play { white-space: nowrap; }
-/* Slightly smaller than the metronome buttons: the drum bar carries more controls */
-.drum-adjust-group .metro-btn { font-size: 0.78rem; line-height: 1.1; }
-.drum-adjust { padding: 5px 7px; }
-.drum-adjust--wide { padding: 5px 9px; }
-.drum-play { padding: 5px 12px; font-size: 0.8rem; }
+.drum-act-group .metro-btn:hover { border-color: var(--sec-color, var(--accent-red)); }
+.drum-act-group .metro-btn svg { width: 16px; height: 16px; }
 .drum-bottombar {
     display: flex;
     justify-content: space-between;
@@ -1346,30 +1329,53 @@
     flex-wrap: wrap;
     gap: 6px;
 }
-.drum-sig-btn { font-size: 0.75rem; padding: 4px 8px; }
 .drum-swing { display: flex; align-items: center; gap: 6px; }
 /* Metronome: beat indicator, time signature and click pattern controls */
 .metro-beats {
     display: flex;
-    gap: 10px;
+    gap: 6px;
     justify-content: center;
     align-items: center;
-    height: 18px;
+    flex-wrap: wrap;
     margin: 3px 0 5px;
 }
+/* Big numbered discs: this is the beat the metronome is on, so it has to be read
+   from across the desk instead of guessed from a 13px dot. */
 .metro-beat-dot {
-    width: 13px;
-    height: 13px;
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.14);
-    transition: background 0.08s, transform 0.08s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--muted);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--line);
+    transition: background 0.08s linear, color 0.08s linear;
 }
-/* The first beat is tinted with the section accent while the accent on beat 1
-   is on; with it off the dot uses the same neutral colour as the other beats. */
+/* The first beat is highlighted with the section accent while the accent on beat 1
+   is on; with it off the disc uses the same neutral colour as the others. */
 .metro-beat-dot.is-first {
-    background: color-mix(in srgb, var(--sec-color, var(--accent-red)) 40%, transparent);
+    color: var(--text-color);
+    border-color: rgba(255, 255, 255, 0.24);
 }
 .metro-beat-dot.is-on {
+    background: var(--sec-color, var(--accent-red));
+    border-color: transparent;
+    color: #fff;
+}
+/* Subdivision marks: one small dot per extra click inside the beat. It lights up
+   with its click, in the section colour but smaller than the beat. */
+.metro-beat-sub {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: rgba(255, 255, 255, 0.16);
+    flex: 0 0 auto;
+    transition: background 0.08s linear, transform 0.08s linear;
+}
+.metro-beat-sub.is-on {
     background: var(--sec-color, var(--accent-red));
     transform: scale(1.35);
 }
@@ -1446,9 +1452,11 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    flex: 1 1 auto;
+    /* Hugs the right edge like the action buttons of the bottom bar: the preset
+       select is the last control of the row. */
+    flex: 0 0 auto;
     min-width: 0;
-    justify-content: center;
+    justify-content: flex-end;
 }
 .drum-style-sel {
     background: #1b1b1b;
@@ -1982,7 +1990,8 @@ body.manager-open { overflow: hidden; }
 .notes-hint { margin-top: 6px; text-align: right; font-size: 0.72rem; color: #777; }
 
 /* Widget calculadora de delay */
-.delay-widget { background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; padding: 12px 14px; margin: 5px 0; }
+/* One frame per block (§7.1): the widget plates are gone, the board is the frame. */
+.delay-widget { background: none; border: 0; padding: 0; margin: 0; }
 .delay-controls { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .delay-controls label { font-size: 0.85rem; color: #aaa; }
 .delay-bpm { width: 90px; background: #1b1b1b; color: #eee; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; padding: 6px 8px; font-size: 0.95rem; }
@@ -2007,9 +2016,6 @@ body.manager-open { overflow: hidden; }
 }
 .delay-note .note-icon { vertical-align: middle; }
 
-/* BPM display: click = tap tempo, no text selection */
-.metro-bpm-display { user-select: none; -webkit-user-select: none; cursor: pointer; }
-
 
 
 /* ---- Widget Fretboard Trainer ---- */
@@ -2028,7 +2034,7 @@ body.manager-open { overflow: hidden; }
 .fb-prompt.bad { color: var(--accent-red); }
 
 /* ---- Widget Song Info (BPM/Key) ---- */
-.song-widget { background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; padding: 12px 14px; margin: 5px 0; }
+.song-widget { background: none; border: 0; padding: 0; margin: 0; }
 .song-search { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .song-input { flex: 1 1 auto; min-width: 0; background: #1b1b1b; color: #eee; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; padding: 7px 9px; font-size: 0.9rem; }
 .song-go { flex: 0 0 auto; }
@@ -2067,7 +2073,7 @@ body.manager-open { overflow: hidden; }
 .song-result[hidden], .song-candidates[hidden] { display: none; }
 
 /* ---- Widget Chord Transposer ---- */
-.transposer-widget { background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; padding: 12px 14px; margin: 5px 0; }
+.transposer-widget { background: none; border: 0; padding: 0; margin: 0; }
 .transposer-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .transposer-controls { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .transpose-step { padding: 4px 8px; font-size: 0.76rem; }
@@ -2119,27 +2125,19 @@ body.manager-open { overflow: hidden; }
 .transposer-best[hidden] { display: none; }
 @media (max-width: 700px) { .transposer-panes { grid-template-columns: 1fr; } }
 
-/* ---- Fretboard Theory: one more item inside the section ---- */
+/* ---- Fretboard Theory: the tools of the Theory board ---- */
 .fretboard-body.collapsed { display: none; }
-.theory-card { margin-top: 12px; --deg-0: var(--sec-color, var(--accent)); --deg-1: #c9c9c9; --deg-2: #9aa0a6; --deg-3: #7bd88f; --deg-4: #4fc3f7; --deg-5: #ffd54f; --deg-6: #8f8f8f; --deg-7: #64b5f6; --deg-8: #a0a0a0; --deg-9: #ba68c8; --deg-10: #ffb74d; --deg-11: #ff8a65; }
-.theory-card .link-list { margin: 0; }
-/* The inner panel of every Theory tool (Trainer, Scales, Chords, Diagrams)
-   matches the bordered boxes used by the Rhythm widgets. */
-.theory-card .fk-panel:not(.collapsed) {
-    background: rgba(0, 0, 0, 0.3);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 6px;
-    padding: 10px 12px;
-    margin-left: 10px;
-    margin-right: 5px;
+/* Degree colours of the theory board. They used to hang off the card that wrapped
+   the four tools; the card is gone (the board is the surface), so they live on the
+   panel itself. */
+#fretboardSection {
+    --deg-0: var(--sec-color, var(--accent)); --deg-1: #c9c9c9; --deg-2: #9aa0a6;
+    --deg-3: #7bd88f; --deg-4: #4fc3f7; --deg-5: #ffd54f; --deg-6: #8f8f8f;
+    --deg-7: #64b5f6; --deg-8: #a0a0a0; --deg-9: #ba68c8; --deg-10: #ffb74d;
+    --deg-11: #ff8a65;
 }
-.theory-card .subfolder-content:not(.collapsed) { max-height: 640px; overflow: visible; }
-/* The trainer panel (game + statistics) can be taller than the theory board:
-   keep it inside its subfolder and scroll it instead of spilling over the next
-   subfolders. */
-#sub-fretboard-trainer .subfolder-content:not(.collapsed) {
-    max-height: 640px; overflow-y: auto; overflow-x: hidden;
-}
+/* Each tool is a header of the board: only the open one shows its body. */
+.theory-tool { padding-top: 2px; }
 /* The theory board spans the full width and starts where the controls and legend do */
 .theory-board .fb2 { max-width: none; margin: 8px 0 2px; }
 /* Slightly taller board so strings 1 and 6 do not touch the edge with 22 px dots */
@@ -2337,18 +2335,44 @@ body.manager-open { overflow: hidden; }
 .fb-topbar-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 .fb-home { padding: 3px 10px; font-size: 0.95rem; line-height: 1; }
 
-/* ---- Widget Chords by Key ---- */
 /* ---- Panel Chords in Key (dentro de Theory) ---- */
-.theory-card .chords-widget { background: none; border: 0; padding: 0; margin: 0; }
-.theory-card .chords-widget .chords-scale { margin-top: 2px; }
+#boardPanelHost .chords-widget .chords-scale { margin-top: 2px; }
 
-.chords-widget { background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; padding: 12px 14px; margin: 5px 0; }
+.chords-widget { background: none; border: 0; padding: 0; margin: 0; }
 .chords-controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
 .chords-field { display: flex; align-items: center; gap: 6px; font-size: 0.72rem; color: #9a9a9a; text-transform: uppercase; letter-spacing: 0.09em; }
 .chords-field select { background: #1b1b1b; color: #eee; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; padding: 5px 8px; font-size: 0.9rem; text-transform: none; letter-spacing: 0; max-width: 195px; }
 .chords-opt { display: flex; align-items: center; gap: 5px; font-size: 0.85rem; color: #bbb; cursor: pointer; }
 .chords-scale { font-size: 0.78rem; color: #8f8f8f; margin-bottom: 10px; letter-spacing: 0.04em; }
 .chords-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(86px, 1fr)); gap: 8px; }
+/* A diagram per chord, always visible right under its chord card: same grid, same
+   column width, small image. Hovering grows the image over its own card, so the
+   layout never moves. */
+.chords-diagrams {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
+    gap: 8px; margin-top: 8px;
+}
+.chord-diagram-card {
+    position: relative; display: flex; align-items: center; justify-content: center;
+    border-radius: 8px; cursor: zoom-in;
+}
+/* The diagram fills its column, as wide as the chord card above it: no frame and
+   no padding eating the size. */
+.chord-diagram-img {
+    width: 100%; height: auto; display: block;
+    border-radius: 6px; background: #fff;
+}
+.chord-diagram-card.is-empty {
+    min-height: 62px; color: var(--muted); cursor: default;
+    border: 1px dashed var(--line); border-radius: 8px;
+}
+.chord-diagram-card:hover { z-index: 30; }
+.chord-diagram-card:hover .chord-diagram-img {
+    position: absolute; left: 50%; top: 50%;
+    height: auto; width: 300px; max-width: none;
+    transform: translate(-50%, -50%); padding: 4px; z-index: 31;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
 .chord-card { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 6px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.04); color: var(--text-color); cursor: pointer; font-family: inherit; transition: background-color 0.15s, border-color 0.15s, transform 0.1s; }
 .chord-card:hover { background: var(--row-hover); border-color: rgba(255, 255, 255, 0.22); transform: translateY(-1px); }
 .chord-card:active { transform: translateY(0); }
@@ -2497,7 +2521,6 @@ body.manager-open { overflow: hidden; }
     margin-top: 16px;
     --accent: var(--sec-color, #ba68c8);
 }
-.songbook-section h2 { color: var(--sec-color, #ba68c8); border-bottom-color: var(--sec-color, #ba68c8); }
 .songbook-body { padding: 12px 0 2px; }
 .songbook-body.collapsed { display: none; }
 .songbook-body.is-list, .songbook-body.is-workspace { min-height: 120px; }
@@ -2825,11 +2848,6 @@ body.manager-open { overflow: hidden; }
 }
 .sb-app-msg.is-visible { display: block; }
 
-@media (min-width: 1840px) {
-    .grid-layout .songbook-section { margin-top: 0; }
-}
-
-
 /* Timeline of the sections: one lane, or one per overlap. */
 .sb-timeline { display: flex; flex-direction: column; gap: 5px; margin: 0 0 10px; }
 .sb-timeline-lane {
@@ -2940,17 +2958,17 @@ body.manager-open { overflow: hidden; }
 
 .bd-area { margin-top: 12px; }
 #boardPanelHost:empty, #boardContent:empty { display: none; }
-/* The panels keep their markup (and their modules), not their own frame: inside
-   the board they are the board. */
+/* The panels keep their markup (and their modules) but they are the board: same
+   surface, same frame, same breathing room as a group board. */
 #boardPanelHost .section-card {
-    margin: 0; padding: 10px 14px 14px;
+    margin: 0; padding: 14px 18px 16px;
     background: var(--bd-surface); border: 1px solid var(--bd-line);
     border-radius: var(--bd-r-lg);
 }
 
 .bd-board {
     background: var(--bd-surface); border: 1px solid var(--bd-line);
-    border-radius: var(--bd-r-lg); padding: 10px 14px 14px;
+    border-radius: var(--bd-r-lg); padding: 14px 18px 16px;
 }
 .bd-head { display: flex; align-items: baseline; gap: 10px; margin: 2px 0 10px; }
 .bd-head h2 { margin: 0; font-size: 1rem; color: var(--g, var(--accent)); }
@@ -2982,6 +3000,12 @@ body.manager-open { overflow: hidden; }
 }
 /* Widgets keep their natural width instead of stretching (D18). */
 .bd-tile { max-width: var(--bd-widget-max); }
+
+/* Theory lists its four tools as headers: same grammar as a group, one open. */
+.bd-tools { margin-bottom: 10px; }
+.bd-card[hidden] { display: none; }
+/* The tool dots take the panel's colour, like a group's subsections do. */
+.bd-tools .bd-card { --s: var(--sec-color, var(--bd-muted)); }
 .bd-tile-notes { --bd-widget-max: 720px; }
 .bd-tile-delay { --bd-widget-max: 560px; }
 .bd-tile-song { --bd-widget-max: 520px; }
@@ -3031,11 +3055,75 @@ body.manager-open { overflow: hidden; }
    The two widgets side by side at the width they need (the drum grid already
    scrolls instead of deforming), and the panel's own rows below. */
 .rhythm-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
-    gap: 12px; align-items: start;
+    /* The metronome needs little width; the drum grid needs all it can get. */
+    display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr);
+    gap: 12px; align-items: stretch;
 }
-.rhythm-host { min-width: 0; }
-.rhythm-host .metronome-box { margin: 0; }
+.rhythm-host { min-width: 0; display: flex; }
+.rhythm-host .metronome-box { margin: 0; flex: 1 1 auto; }
+
+/* ---- Rhythm: tempo and compas live in their own block --------------------- */
+/* They drive both widgets, so neither the metronome nor the drums owns them; each
+   card keeps only its own Play (see js/rhythm.js). One row, one height, one
+   baseline: label + number on the same line, the rest centred on it. */
+.rhythm-tempo {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    flex-wrap: wrap;
+    background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 6px; padding: 8px 14px; margin-bottom: 12px;
+    min-height: 52px;
+}
+/* Everything sits on the row's centre line: no baseline tricks. */
+.rhythm-tempo-main { display: flex; align-items: center; gap: 10px; }
+/* The number sits between its nudge buttons: -5 -1 152 +5 +1. The fixed width
+   keeps the buttons still when the tempo crosses 99 -> 100. */
+.rhythm-nudge { display: flex; align-items: center; gap: 6px; }
+.rhythm-nudge .metro-bpm-display {
+    min-width: 96px; justify-content: center; text-align: center;
+}
+.rhythm-tempo-label {
+    font-size: 0.72rem; font-weight: 600; letter-spacing: 0.09em;
+    text-transform: uppercase; color: var(--muted); line-height: 1;
+}
+.rhythm-tempo .metro-bpm-display {
+    font-size: 1.6rem; line-height: 1;
+    display: inline-flex; align-items: baseline; gap: 5px;
+}
+.rhythm-tempo .metro-bpm-display .bpm-unit { font-size: 0.68rem; }
+/* The slider shares the free width with the gaps around it, so the bar does not
+   leave an empty stretch on the right. */
+.rhythm-tempo .metro-slider {
+    flex: 0 1 460px; max-width: 460px; min-width: 200px;
+    width: auto; height: 20px; margin: 0;
+}
+/* One height, one centre line: nudge buttons, selector and the drums' bar. */
+.rhythm-nudge .metro-btn,
+.rhythm-tempo .metro-select,
+.metro-topbar .metro-play-btn,
+.drum-topbar .metro-play-btn,
+.drum-topbar .metro-btn,
+.drum-topbar .drum-style-sel {
+    height: 34px; box-sizing: border-box; line-height: 1;
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 0 10px;
+}
+.rhythm-nudge .metro-btn { min-width: 42px; }
+.metro-bpm-display {
+    font-size: 2rem; font-weight: bold;
+    color: var(--sec-color, var(--accent-red));
+    font-variant-numeric: tabular-nums; cursor: pointer; user-select: none;
+}
+.metro-bpm-display .bpm-unit {
+    font-size: 0.72rem; font-weight: 600; letter-spacing: 0.09em;
+    color: var(--muted); text-transform: uppercase;
+}
+/* The metronome body fills its card: Play on top, the beat counter in the middle,
+   the click pattern at the bottom. No dead space. */
+#metronomeBox { justify-content: space-between; gap: 12px; }
+.metro-topbar {
+    display: flex; align-items: center; gap: 8px; width: 100%;
+}
+.drum-play { padding: 6px 12px; font-size: 0.8rem; }
 .rhythm-extras { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--bd-line); }
 .rhythm-extras:empty { display: none; }
 

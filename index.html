@@ -16,7 +16,7 @@
             }
         } catch (e) { /* private mode: the CSS default is the shipped one */ }
     </script>
-    <link rel="stylesheet" href="css/styles.css?v=196">
+    <link rel="stylesheet" href="css/styles.css?v=215">
 
     <!-- App modules (classic scripts, in dependency order) -->
     <!-- Debug dry-run + sandbox badge (?debug=1). Must load before the other modules
@@ -27,27 +27,28 @@
     <script defer src="js/vendor/signalsmith-stretch/SignalsmithStretch.js?v=1"></script>
     <script defer src="js/players.js?v=24"></script>
     <script defer src="js/scrobbler.js?v=3"></script>
-    <script defer src="js/icons.js?v=14"></script>
+    <script defer src="js/icons.js?v=15"></script>
     <script defer src="js/ui.js?v=4"></script>
-    <script defer src="js/metronome.js?v=7"></script>
-    <script defer src="js/drumMachine.js?v=15"></script>
-    <script defer src="js/practiceAssistant.js?v=112"></script>
+    <script defer src="js/rhythm.js?v=3"></script>
+    <script defer src="js/metronome.js?v=12"></script>
+    <script defer src="js/drumMachine.js?v=18"></script>
+    <script defer src="js/practiceAssistant.js?v=115"></script>
     <script defer src="js/api.js?v=2"></script>
     <script defer src="js/settings.js?v=7"></script>
     <script defer src="js/prefs.js?v=1"></script>
-    <script defer src="js/chords.js?v=4"></script>
-    <script defer src="js/chordDiagrams.js?v=5"></script>
-    <script defer src="js/widgets.js?v=21"></script>
+    <script defer src="js/chords.js?v=6"></script>
+    <script defer src="js/chordDiagrams.js?v=9"></script>
+    <script defer src="js/widgets.js?v=28"></script>
     <script defer src="js/guitars.js?v=2"></script>
     <script defer src="js/guitarsWidget.js?v=7"></script>
     <script defer src="js/fretboardBoard.js?v=3"></script>
-    <script defer src="js/fretboard.js?v=18"></script>
-    <script defer src="js/theory.js?v=27"></script>
+    <script defer src="js/fretboard.js?v=19"></script>
+    <script defer src="js/theory.js?v=28"></script>
     <script defer src="js/sections.js?v=55"></script>
-    <script defer src="js/boards.js?v=6"></script>
+    <script defer src="js/boards.js?v=11"></script>
     <script defer src="js/chordLines.js?v=3"></script>
     <script defer src="js/songbook.js?v=41"></script>
-    <script defer src="js/main.js?v=33"></script>
+    <script defer src="js/main.js?v=38"></script>
 </head>
 <body>
 
@@ -215,102 +216,101 @@
         </div>
         <div id="boardHolders" hidden>
         <div class="section-card fretboard-section" id="fretboardSection" style="display:none; --sec-color:#607d8b;">
-            <h2>Theory</h2>
             <div class="fretboard-body" id="fretboardBody">
-                <div class="theory-card">
-                    <ul class="link-list">
-                        <li class="link-item" id="sub-fretboard-trainer">
-                            <div class="subfolder-toggle" data-sub-key="fretboard-trainer">
-                                <span><span class="tag">Theory</span> - Fretboard Trainer</span>
-                            </div>
-                            <div class="subfolder-content fk-panel">
-                                <div class="fretboard-mount" id="fretboardMount"></div>
-                            </div>
-                        </li>
-                        <li class="link-item" id="sub-fretboard-theory">
-                            <div class="subfolder-toggle collapsed" data-sub-key="fretboard-theory">
-                                <span><span class="tag">Theory</span> - Scales &amp; Chords</span>
-                            </div>
-                            <div class="subfolder-content fk-panel collapsed">
-                                <div class="theory-controls">
-                                    <select class="theory-root" title="Root note"></select>
-                                    <div class="theory-tabs" role="tablist" aria-label="Theory category">
-                                        <button type="button" class="theory-tab is-active" role="tab"
-                                                aria-selected="true" data-kind="scale">Scales</button>
-                                        <button type="button" class="theory-tab" role="tab"
-                                                aria-selected="false" data-kind="chord">Chords</button>
-                                        <button type="button" class="theory-tab" role="tab"
-                                                aria-selected="false" data-kind="arp">Arpeggios</button>
-                                        <button type="button" class="theory-tab" role="tab"
-                                                aria-selected="false" data-kind="triad">Triads</button>
-                                    </div>
-                                    <select class="theory-type" title="Item type"></select>
-                                    <select class="theory-triad-set" title="Adjacent string set" hidden>
-                                        <option value="0">Strings 1-2-3</option>
-                                        <option value="1">Strings 2-3-4</option>
-                                        <option value="2">Strings 3-4-5</option>
-                                        <option value="3">Strings 4-5-6</option>
-                                    </select>
-                                    <select class="theory-system" title="Shape system" hidden>
-                                        <option value="caged">CAGED</option>
-                                        <option value="3nps">3NPS</option>
-                                    </select>
-                                    <label class="theory-opt"><input type="checkbox" class="theory-all"> All notes</label>
-                                    <label class="theory-opt"><input type="checkbox" class="theory-notes"> Note names</label>
-                                    <label class="theory-opt"><input type="checkbox" class="theory-overlay"> Scale under chord</label>
-                                    <select class="theory-bg" title="Background scale" hidden></select>
-                                </div>
-                                <div class="theory-shapes" hidden></div>
-                                <div class="theory-board"></div>
-                                <div class="theory-legend"></div>
-                                <div class="theory-msg"></div>
-                            </div>
-                        </li>
-                        <li class="link-item" id="sub-fretboard-chords">
-                            <div class="subfolder-toggle collapsed" data-sub-key="fretboard-chords">
-                                <span><span class="tag">Theory</span> - Chords in Key</span>
-                            </div>
-                            <div class="subfolder-content fk-panel collapsed">
-                                <div class="chords-widget" id="chordsPanel">
-                                    <div class="chords-controls">
-                                        <label class="chords-field">Key <select class="chords-root"></select></label>
-                                        <label class="chords-field">Mode <select class="chords-mode"></select></label>
-                                        <label class="chords-opt"><input type="checkbox" class="chords-seventh"> 7ths</label>
-                                    </div>
-                                    <div class="chords-scale"></div>
-                                    <div class="chords-grid"></div>
-                                </div>
-                            </div>
-                        </li>
-                        <li class="link-item" id="sub-fretboard-chord-diagrams">
-                            <div class="subfolder-toggle collapsed" data-sub-key="fretboard-chord-diagrams">
-                                <span><span class="tag">Theory</span> - Chord Diagrams</span>
-                            </div>
-                            <div class="subfolder-content fk-panel collapsed">
-                                <div id="chordDiagramsPanel" class="chord-diagrams-panel">
-                                    <div class="chord-diag-controls">
-                                        <label class="chord-diag-field">Root <select class="diag-root"></select></label>
-                                        <label class="chord-diag-field">Quality <select class="diag-quality"></select></label>
-                                    </div>
-                                    <div class="chord-diag-preview">
-                                        <img class="chord-diag-img" src="" alt="Chord diagram" hidden>
-                                        <div class="chord-diag-msg" hidden>Diagram not found for this chord.</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </li>
-                    </ul>
+                <div class="theory-tool" id="sub-fretboard-trainer" data-key="trainer"
+                     data-label="Fretboard Trainer">
+                    <div class="fretboard-mount" id="fretboardMount"></div>
+                </div>
+                <div class="theory-tool" id="sub-fretboard-theory" data-key="scales"
+                     data-label="Scales &amp; Chords">
+                    <div class="theory-controls">
+                        <select class="theory-root" title="Root note"></select>
+                        <div class="theory-tabs" role="tablist" aria-label="Theory category">
+                            <button type="button" class="theory-tab is-active" role="tab"
+                                    aria-selected="true" data-kind="scale">Scales</button>
+                            <button type="button" class="theory-tab" role="tab"
+                                    aria-selected="false" data-kind="chord">Chords</button>
+                            <button type="button" class="theory-tab" role="tab"
+                                    aria-selected="false" data-kind="arp">Arpeggios</button>
+                            <button type="button" class="theory-tab" role="tab"
+                                    aria-selected="false" data-kind="triad">Triads</button>
+                        </div>
+                        <select class="theory-type" title="Item type"></select>
+                        <select class="theory-triad-set" title="Adjacent string set" hidden>
+                            <option value="0">Strings 1-2-3</option>
+                            <option value="1">Strings 2-3-4</option>
+                            <option value="2">Strings 3-4-5</option>
+                            <option value="3">Strings 4-5-6</option>
+                        </select>
+                        <select class="theory-system" title="Shape system" hidden>
+                            <option value="caged">CAGED</option>
+                            <option value="3nps">3NPS</option>
+                        </select>
+                        <label class="theory-opt"><input type="checkbox" class="theory-all"> All notes</label>
+                        <label class="theory-opt"><input type="checkbox" class="theory-notes"> Note names</label>
+                        <label class="theory-opt"><input type="checkbox" class="theory-overlay"> Scale under chord</label>
+                        <select class="theory-bg" title="Background scale" hidden></select>
+                    </div>
+                    <div class="theory-shapes" hidden></div>
+                    <div class="theory-board"></div>
+                    <div class="theory-legend"></div>
+                    <div class="theory-msg"></div>
+                </div>
+                <div class="theory-tool" id="sub-fretboard-chords" data-key="chords"
+                     data-label="Chords in Key">
+                    <div class="chords-widget" id="chordsPanel">
+                        <div class="chords-controls">
+                            <label class="chords-field">Key <select class="chords-root"></select></label>
+                            <label class="chords-field">Mode <select class="chords-mode"></select></label>
+                            <label class="chords-opt"><input type="checkbox" class="chords-seventh"> 7ths</label>
+                        </div>
+                        <div class="chords-scale"></div>
+                        <div class="chords-grid"></div>
+                        <div class="chords-diagrams" id="chordsDiagrams"></div>
+                    </div>
+                </div>
+                <div class="theory-tool" id="sub-fretboard-chord-diagrams" data-key="diagrams"
+                     data-label="Chord Diagrams">
+                    <div id="chordDiagramsPanel" class="chord-diagrams-panel">
+                        <div class="chord-diag-controls">
+                            <label class="chord-diag-field">Root <select class="diag-root"></select></label>
+                            <label class="chord-diag-field">Quality <select class="diag-quality"></select></label>
+                        </div>
+                        <div class="chord-diag-preview">
+                            <img class="chord-diag-img" src="" alt="Chord diagram" hidden>
+                            <div class="chord-diag-msg" hidden>Diagram not found for this chord.</div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
 
         <div class="section-card songbook-section" id="songbookSection" style="display:none;">
-            <h2>Songbook</h2>
             <div class="songbook-body" id="songbookBody"></div>
         </div>
 
         <div class="section-card rhythm-section" id="rhythmSection" style="display:none;">
-            <h2>Rhythm</h2>
+            <!-- Tempo and compas belong to the panel, not to the metronome: they
+                 drive both widgets, so they live in their own block. -->
+            <div class="rhythm-tempo" id="rhythmTempo">
+                <div class="rhythm-tempo-main">
+                    <span class="rhythm-tempo-label">Tempo</span>
+                    <div class="rhythm-nudge">
+                        <button class="metro-btn" data-metro-adjust="-5">-5</button>
+                        <button class="metro-btn" data-metro-adjust="-1">-1</button>
+                        <div class="metro-bpm-display" title="Click to tap tempo - arrow keys change BPM"><span id="bpmVal">120</span> <small class="bpm-unit">BPM</small></div>
+                        <button class="metro-btn" data-metro-adjust="1">+1</button>
+                        <button class="metro-btn" data-metro-adjust="5">+5</button>
+                    </div>
+                </div>
+                <input type="range" id="bpmSlider" class="metro-slider" min="40" max="240" value="120">
+                <select id="metroSig" class="metro-select" title="Time signature: the first beat is accented (both widgets follow)">
+                    <option value="4/4">4/4</option>
+                    <option value="3/4">3/4</option>
+                    <option value="2/4">2/4</option>
+                    <option value="6/8">6/8</option>
+                </select>
+            </div>
             <div class="rhythm-grid">
                 <div class="rhythm-host" id="rhythmMetronome"></div>
                 <div class="rhythm-host" id="rhythmDrums"></div>

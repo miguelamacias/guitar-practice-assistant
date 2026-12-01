@@ -85,6 +85,41 @@
         sel.appendChild(opt);
     }
 
+    // Loads one diagram into a pair of img/msg elements. Some roots only ship the
+    // flat spelling (e.g. c18_Bb_maj7.jpg but not c18_As_maj7.jpg): try the
+    // alternate first and keep the canonical name as the fallback.
+    function loadDiagram(imgEl, msgEl, root, qualCode) {
+        if (!imgEl || !msgEl) return;
+        const qualObj = QUALITIES.find(q => q.code === qualCode) || QUALITIES[0];
+        const rObj = ROOTS.find(r => r.value === root) || ROOTS[0];
+        const filenames = [];
+        if (rObj.alt) {
+            filenames.push(`./chords/${qualCode}_${rObj.alt}${qualObj.suffix}.jpg`);
+        }
+        filenames.push(`./chords/${qualCode}_${rObj.value}${qualObj.suffix}.jpg`);
+        let idx = 0;
+        function tryLoad() {
+            if (idx >= filenames.length) {
+                imgEl.hidden = true;
+                imgEl.removeAttribute('src');
+                msgEl.hidden = false;
+                msgEl.textContent = `Diagram not found for ${rObj.label} ${qualObj.label}`;
+                return;
+            }
+            const url = filenames[idx];
+            imgEl.onload = function() {
+                imgEl.hidden = false;
+                msgEl.hidden = true;
+            };
+            imgEl.onerror = function() {
+                idx++;
+                tryLoad();
+            };
+            imgEl.src = url;
+        }
+        tryLoad();
+    }
+
     function mount(rootEl) {
         if (!rootEl) return;
         const panel = (rootEl.id === 'chordDiagramsPanel') ? rootEl : rootEl.querySelector('#chordDiagramsPanel');
@@ -111,42 +146,12 @@
         function updateDiagram() {
             const root = rootSel.value;
             const qualCode = qualSel.value;
-            const qualObj = QUALITIES.find(q => q.code === qualCode) || QUALITIES[0];
-            const rObj = ROOTS.find(r => r.value === root) || ROOTS[0];
-            
-            const filenames = [];
-            // Some roots only ship the flat spelling (e.g. A#/Bb Maj7 has
-            // c18_Bb_maj7.jpg but not c18_As_maj7.jpg). Try the alternate
-            // spelling first; the canonical name remains the fallback.
-            if (rObj.alt) {
-                filenames.push(`./chords/${qualCode}_${rObj.alt}${qualObj.suffix}.jpg`);
-            }
-            filenames.push(`./chords/${qualCode}_${rObj.value}${qualObj.suffix}.jpg`);
 
             try {
                 localStorage.setItem(SAVED_KEY, JSON.stringify({ root: root, quality: qualCode }));
             } catch (e) {}
 
-            let idx = 0;
-            function tryLoad() {
-                if (idx >= filenames.length) {
-                    imgEl.hidden = true;
-                    msgEl.hidden = false;
-                    msgEl.textContent = `Diagram not found for ${rObj.label} ${qualObj.label}`;
-                    return;
-                }
-                const url = filenames[idx];
-                imgEl.onload = function() {
-                    imgEl.hidden = false;
-                    msgEl.hidden = true;
-                };
-                imgEl.onerror = function() {
-                    idx++;
-                    tryLoad();
-                };
-                imgEl.src = url;
-            }
-            tryLoad();
+            loadDiagram(imgEl, msgEl, root, qualCode);
         }
 
         rootSel.addEventListener('change', updateDiagram);
@@ -173,50 +178,56 @@
         api(st);
     }
 
-    // Clear any stale diagram and explain why the clicked chord has no image.
-    function showUnavailable(text) {
-        const panel = document.getElementById('chordDiagramsPanel');
-        if (!panel) return;
-        const imgEl = panel.querySelector('.chord-diag-img');
-        const msgEl = panel.querySelector('.chord-diag-msg');
-        if (imgEl) {
-            imgEl.onload = null;
-            imgEl.onerror = null;
-            imgEl.hidden = true;
-            imgEl.removeAttribute('src');
-        }
-        if (msgEl) {
-            msgEl.hidden = false;
-            msgEl.textContent = text;
-        }
-    }
-
-    // Called from a Chords in Key card: open the diagrams panel when needed and
-    // load the matching root/quality before showing the diagram.
-    function showChord(chord) {
-        if (!chord) return false;
+    // One small card per chord, always visible under the chord row. The image is
+    // shrunk to fit its card and grows on hover (CSS), so the layout never moves.
+    function diagramCard(chord) {
+        const card = document.createElement('div');
+        card.className = 'chord-diagram-card';
         const root = rootValue(chord.root || (chord.tones && chord.tones[0]));
         const quality = QUALITY_BY_NAME[chord.quality];
-        const section = document.getElementById('sub-fretboard-chord-diagrams');
-        if (section) {
-            const toggle = section.querySelector('.subfolder-toggle');
-            if (toggle && toggle.classList.contains('collapsed')) toggle.click();
-            setTimeout(function () {
-                section.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-            }, 60);
+        const qualObj = quality ? (QUALITIES.find(q => q.code === quality) || QUALITIES[0]) : null;
+        const rObj = root ? (ROOTS.find(r => r.value === root) || ROOTS[0]) : null;
+        if (!rObj || !qualObj) {
+            card.classList.add('is-empty');
+            card.textContent = '\u2013';
+            card.title = 'No diagram for ' + (chord.name || 'this chord');
+            return card;
         }
-        if (!root || !quality) {
-            showUnavailable('No diagram available for ' + (chord.name || 'this chord') + '.');
-            return false;
-        }
-        setState({ root: root, quality: quality });
-        return true;
+        card.title = `${rObj.label} ${qualObj.label}`;
+        const filenames = [];
+        if (rObj.alt) filenames.push(`./chords/${quality}_${rObj.alt}${qualObj.suffix}.jpg`);
+        filenames.push(`./chords/${quality}_${rObj.value}${qualObj.suffix}.jpg`);
+        const img = document.createElement('img');
+        img.className = 'chord-diagram-img';
+        img.alt = `${rObj.label} ${qualObj.label} diagram`;
+        let idx = 0;
+        img.onerror = function () {
+            idx++;
+            if (idx < filenames.length) {
+                img.src = filenames[idx];
+                return;
+            }
+            img.remove();
+            card.classList.add('is-empty');
+            card.textContent = '\u2013';
+        };
+        img.src = filenames[0];
+        card.appendChild(img);
+        return card;
+    }
+
+    function fillRow(chords, box) {
+        if (!box) return;
+        box.innerHTML = '';
+        (chords || []).forEach(function (chord) {
+            if (chord) box.appendChild(diagramCard(chord));
+        });
     }
 
     GPH.chordDiagrams = {
         mount: mount,
         apply: setState,
-        showChord: showChord,
+        fillRow: fillRow,
         ROOTS: ROOTS,
         QUALITIES: QUALITIES
     };
