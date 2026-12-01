@@ -118,6 +118,37 @@
     }
 
     // ---- the strip -----------------------------------------------------------
+
+    // One scroll only: the page. A click re-renders the board, and the height it loses
+    // would make the browser clamp the scroll (that clamp is the jump everyone sees),
+    // so the document keeps its height and the offset is put back exactly where it was.
+    function repaintBoard() {
+        // Closing the board leaves the page naturally short; there is nothing to keep.
+        if (!ui.board) { document.documentElement.style.paddingBottom = ''; paint(); return; }
+        const root = document.documentElement;
+        const vh = window.innerHeight;
+        const y = window.scrollY;
+        // The board is emptied while it is rebuilt, and that instant is what bites: the
+        // page collapses and the browser clamps the scroll. Holding the box at its
+        // current height keeps the document tall throughout.
+        const keep = content.offsetHeight;
+        content.style.minHeight = keep + 'px';
+        paint();
+        content.style.minHeight = '';
+        // The root's scrollHeight never drops below the viewport height, so it cannot be
+        // used to measure content: the body reports the real height. What matters is
+        // that `y + viewport` still fits in the document.
+        const natural = document.body.scrollHeight;
+        const need = Math.max(0, Math.ceil(y + vh - natural));
+        root.style.paddingBottom = need > 0 ? need + 'px' : '';
+        void root.scrollHeight;                       // reflow WITH the tail
+        if (window.scrollY !== y) {
+            window.scrollTo(0, y);
+            requestAnimationFrame(function () {
+                if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
+            });
+        }
+    }
     function stripButton(board, title, iconName, color, badge) {
         const button = el('button', 'bd-btn');
         button.type = 'button';
@@ -131,7 +162,7 @@
             ui.board = ui.board === board ? '' : board;
             ui.open = null;
             saveUi();
-            paint();
+            repaintBoard();
         });
         return button;
     }
@@ -390,13 +421,12 @@
         } else {
             const n = count(sec);
             card.appendChild(el('span', 'bd-card-count', n ? String(n) : ''));
-            card.appendChild(el('span', 'bd-caret', open ? '\u25be' : '\u25b8'));
         }
         card.addEventListener('click', function () {
             if (isLink) { openLink(sec); return; }
             ui.open = ui.open === sec.id ? null : sec.id;
             saveUi();
-            paint();
+            repaintBoard();
         });
         return card;
     }
@@ -404,19 +434,16 @@
     function renderGroupBoard(group) {
         const board = el('div', 'bd-board');
         board.style.setProperty('--g', group.color || '#ff9800');
-        const head = el('div', 'bd-head');
-        head.appendChild(el('h2', null, group.name || 'Group'));
+        // No heading: the strip icon already names the group, and the cards say how
+        // many subsections there are.
         const list = groupSections(group.id);
-        head.appendChild(el('span', 'bd-hint',
-            list.length + (list.length === 1 ? ' subsection' : ' subsections')));
-        board.appendChild(head);
         const grid = el('div', 'bd-grid');
         list.forEach(function (sec) { grid.appendChild(cardButton(sec)); });
         board.appendChild(grid);
         const open = sectionById(ui.open);
         if (open && open.group_id === group.id) {
             const body = el('div', 'bd-body');
-            body.appendChild(el('div', 'bd-body-who', open.title));
+            // No caption: the active card right above already says which one it is.
             sectionBody(open, body, {});
             board.appendChild(body);
         }
@@ -426,10 +453,8 @@
     function renderSectionBoard(sec) {
         const board = el('div', 'bd-board');
         board.style.setProperty('--g', sec.color || '#ff9800');
-        const head = el('div', 'bd-head');
-        head.appendChild(el('h2', null, sec.title));
-        if (sec.description) head.appendChild(el('span', 'bd-hint', sec.description));
-        board.appendChild(head);
+        // The strip names it: only its own description travels with the body.
+        if (sec.description) board.appendChild(el('div', 'bd-hint bd-board-note', sec.description));
         const body = el('div', 'bd-body');
         sectionBody(sec, body, {});
         board.appendChild(body);

@@ -198,6 +198,14 @@
             if (it.hidden) return;
             ul.appendChild(renderItemLi(it, rendered || {}));
         });
+        // Zebra bands for the board body: counted here, skipping dividers, so a
+        // separator never gets a band of its own and the alternation stays even.
+        let band = false;
+        Array.prototype.forEach.call(ul.children, function (li) {
+            if (li.classList.contains('list-divider')) return;
+            if (band) li.classList.add('is-zebra');
+            band = !band;
+        });
         return ul;
     }
 

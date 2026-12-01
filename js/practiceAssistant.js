@@ -410,6 +410,10 @@
         hideTip();
         if (!anchor || !node) return;
         tipEl = node;
+        // The panel lives on <body>, so it does not inherit the row's section
+        // colour: copy it here and the side line follows the section.
+        const sec = getComputedStyle(anchor).getPropertyValue('--sec-color').trim();
+        if (sec) node.style.setProperty('--sec-color', sec);
         document.body.appendChild(node);
         const r = anchor.getBoundingClientRect();
         const t = node.getBoundingClientRect();

@@ -147,13 +147,13 @@
             margin: 0;
         }
 
-        .link-item { margin-bottom: 10px; }
+        .link-item { margin-bottom: 2px; }
 
         .link-item a, .audio-trigger {
             display: block;
             color: var(--text-color);
             text-decoration: none;
-            padding: 9px 12px;
+            padding: 7px 10px;
             border-radius: var(--r-row);
             background-color: transparent;
             transition: background-color 0.15s;
@@ -672,7 +672,9 @@
     background: #1b1b1b;
     color: #e6e6e6;
     border: 1px solid rgba(255, 255, 255, 0.14);
-    border-left: 3px solid var(--accent);
+    /* The side line takes the colour of where it comes from (a section row); the
+       app accent stays as the fallback for tips with no section behind them. */
+    border-left: 3px solid var(--sec-color, var(--accent));
     border-radius: 8px;
     box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
     font-size: 0.84rem;
@@ -1559,24 +1561,18 @@
 }
 .manage-link:hover { background: var(--hover-bg); color: #fff; }
 
-/* Type icon shown on hover */
-.has-icon { position: relative; }
-a.has-icon, .audio-trigger.has-icon { padding-right: 32px; }
-/* Type icon shown on hover (SVG, painted with the section accent) */
+/* Type icon: it belongs to the row name, so it shows right after it on hover. The
+   space is reserved (visibility, not display) so the row never reflows. */
 .type-icon {
-    position: absolute;
-    right: 10px;
-    top: 50%;
-    transform: translateY(-50%);
-    opacity: 0;
-    transition: opacity 0.15s ease;
-    pointer-events: none;
-    font-size: 1rem;
-    line-height: 1;
-    color: var(--sec-color, var(--accent));
     display: inline-flex;
     align-items: center;
+    margin-left: 6px;
+    vertical-align: -0.15em;
+    color: var(--sec-color, var(--accent));
+    font-size: 1rem;
+    visibility: hidden;
 }
+.has-icon:hover .type-icon { visibility: visible; }
 .type-icon .ico { width: 1.18em; height: 1.18em; }
 /* Small inline icon in front of a song name / warning text */
 .song-icon {
@@ -1587,7 +1583,6 @@ a.has-icon, .audio-trigger.has-icon { padding-right: 32px; }
     margin-right: 2px;
 }
 .song-icon .ico { width: 1.15em; height: 1.15em; }
-.has-icon:hover .type-icon { opacity: 1; }
 
 /* MP3 player: fixed bar across the bottom. Hidden (zero space) unless a track
    is loaded; `body.has-player` keeps the page end, the floating clock and the
@@ -2957,6 +2952,9 @@ body.manager-open { overflow: hidden; }
 }
 
 .bd-area { margin-top: 12px; }
+/* The board is re-rendered on every click, so Chrome's scroll anchoring has nothing
+   to guess here: we move the scroll ourselves (js/boards.js). */
+#boardContent { overflow-anchor: none; }
 #boardPanelHost:empty, #boardContent:empty { display: none; }
 /* The panels keep their markup (and their modules) but they are the board: same
    surface, same frame, same breathing room as a group board. */
@@ -2970,9 +2968,10 @@ body.manager-open { overflow: hidden; }
     background: var(--bd-surface); border: 1px solid var(--bd-line);
     border-radius: var(--bd-r-lg); padding: 14px 18px 16px;
 }
-.bd-head { display: flex; align-items: baseline; gap: 10px; margin: 2px 0 10px; }
-.bd-head h2 { margin: 0; font-size: 1rem; color: var(--g, var(--accent)); }
+/* No board heading: the strip icon already names it. Only a section's own
+   description travels with its body. */
 .bd-hint { color: var(--bd-muted); font-size: 0.74rem; }
+.bd-board-note { display: block; margin-bottom: 10px; }
 
 /* Subsection headers: one card for a list, a widget or a link (D19). */
 .bd-grid {
@@ -2990,13 +2989,21 @@ body.manager-open { overflow: hidden; }
 .bd-card .bd-dot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; background: var(--s, var(--bd-muted)); }
 .bd-card-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bd-card-count { margin-left: auto; color: var(--bd-muted); font-size: 0.72rem; }
-.bd-card .bd-caret { color: var(--bd-muted); font-size: 0.78rem; }
 .bd-card svg { flex: 0 0 auto; width: 14px; height: 14px; color: var(--bd-muted); }
 
-.bd-body { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--bd-line); }
-.bd-body-who {
-    color: var(--bd-muted); font-size: 0.72rem; letter-spacing: 0.12em;
-    text-transform: uppercase; margin-bottom: 6px;
+.bd-body { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--bd-line); }
+/* Zebra rows: with the tight spacing the eye needs a guide down the list. The
+   band is painted by sections.js, which skips dividers. */
+.bd-body .link-list > li.is-zebra {
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 6px;
+}
+/* Hover inside a board brightens the row instead of turning it grey: a darker
+   tone would look like the band disappearing. */
+.bd-body .link-item a:hover,
+.bd-body .audio-trigger:hover,
+.bd-body .subfolder-toggle:hover {
+    background-color: rgba(255, 255, 255, 0.07);
 }
 /* Widgets keep their natural width instead of stretching (D18). */
 .bd-tile { max-width: var(--bd-widget-max); }
