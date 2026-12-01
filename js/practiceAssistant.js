@@ -2417,7 +2417,7 @@
         const p = parseResourceParams(url);
         const view = THEORY_VIEWS[p.view] ? p.view : 'scales';
         const el = document.getElementById(THEORY_VIEWS[view]);
-        if (!el || el.style.display === 'none') return;   // subsection disabled in Settings
+        if (!el || el.style.display === 'none') return;   // tool switched off in the Manager
         // The tools live in the Theory board now: open it and the tool itself.
         if (GPH.boards && GPH.boards.openPanel) GPH.boards.openPanel('theory');
         if (GPH.boards && GPH.boards.showTool) GPH.boards.showTool(view);
@@ -2507,18 +2507,12 @@
         if (GPH.songbook && GPH.songbook.notice) GPH.songbook.notice(text);
     }
 
-    // Reveals the fixed section (and unfolds it) before showing its message.
+    // Opens the Songbook panel before showing its message. A panel hidden in the
+    // Manager stays hidden; the notice is reported by the caller either way.
     function revealSongbook() {
         const sec = document.getElementById('songbookSection');
         if (!sec) return null;
-        sec.style.display = '';
-        const head = sec.querySelector('h2');
-        if (head && head.classList.contains('collapsed')) {
-            head.classList.remove('collapsed');
-            if (GPH.sections && GPH.sections.saveCollapsed) GPH.sections.saveCollapsed(head);
-            const body = head.nextElementSibling;
-            if (body) body.classList.remove('collapsed');
-        }
+        if (GPH.boards && GPH.boards.openPanel) GPH.boards.openPanel('songbook');
         if (GPH.songbook && GPH.songbook.init) GPH.songbook.init();
         return sec;
     }

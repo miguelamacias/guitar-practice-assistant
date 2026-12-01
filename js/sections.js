@@ -130,8 +130,11 @@
             if (!songs.length) {
                 const e = document.createElement('div'); e.className = 'song-empty'; e.textContent = 'No songs in folder.'; content.appendChild(e);
             } else {
-                songs.forEach(function (sng) {
-                    const dd = document.createElement('div'); dd.className = 'audio-trigger';
+                songs.forEach(function (sng, idx) {
+                    const dd = document.createElement('div');
+                    // Same bands as the board rows: a folder has no dividers, so the
+                    // alternation simply starts again with its first song.
+                    dd.className = 'audio-trigger' + (idx % 2 === 0 ? ' is-zebra' : '');
                     dd.dataset.url = '/api/media?path=' + encodeURIComponent(sng.path);
                     dd.dataset.title = sng.title;
                     wireAudioTip(dd);
@@ -198,13 +201,14 @@
             if (it.hidden) return;
             ul.appendChild(renderItemLi(it, rendered || {}));
         });
-        // Zebra bands for the board body: counted here, skipping dividers, so a
-        // separator never gets a band of its own and the alternation stays even.
+        // Zebra bands for the board body. A divider opens a new stretch, so the row
+        // right after it starts the alternation again (and a divider never gets a
+        // band of its own).
         let band = false;
         Array.prototype.forEach.call(ul.children, function (li) {
-            if (li.classList.contains('list-divider')) return;
-            if (band) li.classList.add('is-zebra');
+            if (li.classList.contains('list-divider')) { band = false; return; }
             band = !band;
+            if (band) li.classList.add('is-zebra');
         });
         return ul;
     }

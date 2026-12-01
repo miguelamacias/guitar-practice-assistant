@@ -219,9 +219,9 @@
             align-items: center;
         }
 
+        /* The widgets still take focus (arrow keys move the shared tempo), but the
+           accent cue belongs to the Tempo header now, where tap tempo lives. */
         .metronome-box:focus {
-            border-color: var(--sec-color, var(--accent-red));
-            box-shadow: 0 0 8px rgba(244, 67, 54, 0.3);
             outline: none;
         }
 
@@ -2992,6 +2992,29 @@ body.manager-open { overflow: hidden; }
 .bd-card svg { flex: 0 0 auto; width: 14px; height: 14px; color: var(--bd-muted); }
 
 .bd-body { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--bd-line); }
+/* Songs inside a folder: the same tight rows and the same bands as the board (a
+   folder has no dividers, so the alternation runs straight from its first song). */
+.subfolder-content > .audio-trigger {
+    margin-bottom: 0;
+    padding: 3px 10px;
+    font-size: 0.85rem;
+}
+.subfolder-content > .audio-trigger:last-child { margin-bottom: 0; }
+.subfolder-content > .audio-trigger.is-zebra {
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 6px;
+}
+.subfolder-content > .audio-trigger .song-icon { vertical-align: -0.1em; margin-right: 3px; }
+.subfolder-content > .audio-trigger .song-icon .ico { width: 1em; height: 1em; }
+/* Tighter rows in a board: it reads as a list of tracks, not as a stack of cards. */
+.bd-body .link-item { margin-bottom: 0; }
+.bd-body .link-list { margin-top: 6px; }
+.bd-body .link-item a,
+.bd-body .audio-trigger { padding: 3px 10px; }
+.bd-body .link-item > .subfolder-toggle { padding: 4px 10px; }
+/* The hover icon shrinks with the row, so it never pokes out of its band. */
+.bd-body .type-icon { margin-left: 5px; vertical-align: -0.1em; }
+.bd-body .type-icon .ico { width: 1em; height: 1em; }
 /* Zebra rows: with the tight spacing the eye needs a guide down the list. The
    band is painted by sections.js, which skips dividers. */
 .bd-body .link-list > li.is-zebra {
@@ -3097,6 +3120,9 @@ body.manager-open { overflow: hidden; }
     display: inline-flex; align-items: baseline; gap: 5px;
 }
 .rhythm-tempo .metro-bpm-display .bpm-unit { font-size: 0.68rem; }
+/* The shared tempo is where tap tempo and the arrows live, so it is the block that
+   lights up when it has the focus, not the widgets below. */
+.rhythm-tempo:focus-within { border-color: var(--sec-color, var(--accent-red)); }
 /* The slider shares the free width with the gaps around it, so the bar does not
    leave an empty stretch on the right. */
 .rhythm-tempo .metro-slider {
@@ -3131,6 +3157,6 @@ body.manager-open { overflow: hidden; }
     display: flex; align-items: center; gap: 8px; width: 100%;
 }
 .drum-play { padding: 6px 12px; font-size: 0.8rem; }
-.rhythm-extras { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--bd-line); }
-.rhythm-extras:empty { display: none; }
+.panel-extras { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--bd-line); }
+.panel-extras:empty { display: none; }
 

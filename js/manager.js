@@ -1536,16 +1536,29 @@
         const audio = $('audioCloseOnChange');
         if (audio) audio.addEventListener('change', function () { putSetting('audio_close_on_change', this.checked ? '1' : '0'); });
     }
-    function loadSongbookSettings() {
-        GPH.settings.getOr('songbook_enabled').then(function (v) {
-            const cb = $('songbookEnabled');
-            if (cb) cb.checked = GPH.settings.isOn(v);
-        }).catch(function () {});
+    // The four Theory tools keep their own settings; their checkboxes live in the
+    // editor of the Theory panel section (see js/managerSections.js), not in Settings.
+    const THEORY_TOOL_KEYS = {
+        'fbTrainerEnabled': 'fretboard_trainer_enabled',
+        'fbTheoryEnabled': 'fretboard_theory_enabled',
+        'fbChordsEnabled': 'fretboard_chords_enabled',
+        'fbChordDiagramsEnabled': 'fretboard_chord_diagrams_enabled'
+    };
+    function loadTheoryTools() {
+        Object.keys(THEORY_TOOL_KEYS).forEach(function (id) {
+            const cb = $(id);
+            if (!cb) return;
+            GPH.settings.getOr(THEORY_TOOL_KEYS[id]).then(function (v) { cb.checked = GPH.settings.isOn(v); }).catch(function () {});
+        });
     }
-    function bindSongbookSettings() {
-        const cb = $('songbookEnabled');
-        if (cb) cb.addEventListener('change', function () { putSetting('songbook_enabled', this.checked ? '1' : '0'); });
+    function bindTheoryTools() {
+        Object.keys(THEORY_TOOL_KEYS).forEach(function (id) {
+            const cb = $(id);
+            if (!cb) return;
+            cb.addEventListener('change', function () { putSetting(THEORY_TOOL_KEYS[id], this.checked ? '1' : '0'); });
+        });
     }
+    GPH.mgr.loadTheoryTools = loadTheoryTools;
     function getStringChecks() { return Array.prototype.slice.call(document.querySelectorAll('.fb-str')); }
     function setStringChecks(val) {
         const arr = GPH.util.parseCsvInts(val, 1, 6, [1, 2, 3, 4, 5, 6]);
@@ -1558,45 +1571,15 @@
         putSetting('fretboard_strings', checked.map(function (c) { return c.value; }).join(','));
     }
     function loadFretboardSettings() {
-        Promise.all(['fretboard_enabled', 'fretboard_strings', 'fretboard_frets'].map(GPH.settings.getOr)).then(function (res) {
-            const cb = $('fbEnabled');
-            if (cb) cb.checked = GPH.settings.isOn(res[0]);
-            setStringChecks(res[1]);
-            const f = $('fbFrets'); if (f) f.value = parseInt(res[2], 10) || 12;
+        Promise.all(['fretboard_strings', 'fretboard_frets'].map(GPH.settings.getOr)).then(function (res) {
+            setStringChecks(res[0]);
+            const f = $('fbFrets'); if (f) f.value = parseInt(res[1], 10) || 12;
         }).catch(function () {});
     }
     function bindFretboardSettings() {
-        const cb = $('fbEnabled');
-        if (cb) cb.addEventListener('change', function () { putSetting('fretboard_enabled', this.checked ? '1' : '0'); });
         document.querySelectorAll('.fb-str').forEach(function (c) { c.addEventListener('change', saveStringsSelection); });
         const f = $('fbFrets');
         if (f) f.addEventListener('change', function () { putSetting('fretboard_frets', String(Math.max(1, Math.min(24, parseInt(this.value, 10) || 12)))); });
-    }
-    function loadFretboardSubSettings() {
-        ['fbTrainerEnabled', 'fbTheoryEnabled', 'fbChordsEnabled', 'fbChordDiagramsEnabled'].forEach(function (id) {
-            const cb = $(id);
-            if (!cb) return;
-            const key = {
-                'fbTrainerEnabled': 'fretboard_trainer_enabled',
-                'fbTheoryEnabled': 'fretboard_theory_enabled',
-                'fbChordsEnabled': 'fretboard_chords_enabled',
-                'fbChordDiagramsEnabled': 'fretboard_chord_diagrams_enabled'
-            }[id];
-            GPH.settings.getOr(key).then(function (v) { cb.checked = GPH.settings.isOn(v); }).catch(function () {});
-        });
-    }
-    function bindFretboardSubSettings() {
-        ['fbTrainerEnabled', 'fbTheoryEnabled', 'fbChordsEnabled', 'fbChordDiagramsEnabled'].forEach(function (id) {
-            const cb = $(id);
-            if (!cb) return;
-            const key = {
-                'fbTrainerEnabled': 'fretboard_trainer_enabled',
-                'fbTheoryEnabled': 'fretboard_theory_enabled',
-                'fbChordsEnabled': 'fretboard_chords_enabled',
-                'fbChordDiagramsEnabled': 'fretboard_chord_diagrams_enabled'
-            }[id];
-            cb.addEventListener('change', function () { putSetting(key, this.checked ? '1' : '0'); });
-        });
     }
 
     // ---- Developer: debug dry-run toggle ----------------------------------
@@ -1716,12 +1699,10 @@
         bindExports();
         bindFretboardSettings();
         loadFretboardSettings();
-        bindFretboardSubSettings();
-        loadFretboardSubSettings();
+        bindTheoryTools();
+        loadTheoryTools();
         bindAssistantSettings();
         loadAssistantSettings();
-        bindSongbookSettings();
-        loadSongbookSettings();
         bindRigReminderSettings();
         loadRigReminderSettings();
         $('newRoutineBtn').addEventListener('click', createRoutine);

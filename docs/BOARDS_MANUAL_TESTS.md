@@ -101,8 +101,9 @@ de iconos** arriba y **un board abierto** debajo. Ya no existen el botón
   el board de Theory **en esa herramienta concreta**.
 - [ ] Cierra y reabre el board de Theory: se recuerda qué herramienta estaba
   abierta (también tras F5).
-- [ ] En **Settings**, apaga una de las cuatro herramientas de Theory: su cabecera
-  desaparece y, si era la abierta, la sustituye otra; nunca queda un cuerpo vacío.
+- [ ] En **Manager > Sections > Theory**, apaga una de las cuatro herramientas
+  (*Tools shown in the panel*): su cabecera desaparece y, si era la abierta, la
+  sustituye otra; nunca queda un cuerpo vacío.
 - [ ] **Songbook**: la lista de canciones, filtros y el workspace funcionan igual
   que antes (probar una canción con su backing y el play).
 - [ ] **Rhythm**: arriba hay un **bloque Tempo** propio (etiqueta `TEMPO`, BPM
@@ -124,9 +125,12 @@ de iconos** arriba y **un board abierto** debajo. Ya no existen el botón
   no queda con hueco muerto debajo).
 - [ ] Los tres paneles **no se duplican**: al cambiar de board, el panel se
   mueve, no se copia. Vuelve a Theory y comprueba que el mástil sigue vivo.
-- [ ] En **Settings**, apaga *Theory section* (o *Songbook section*) y guarda:
-  el icono desaparece de la tira y, si era el board abierto, el board se cierra.
-  Vuelve a encenderlo: el icono regresa.
+- [ ] En **Manager > Sections**, oculta la sección *Theory* (o *Songbook*, o
+  *Rhythm*) con el ojo: el icono desaparece de la tira y, si era el board abierto,
+  el board se cierra. Vuelve a mostrarla: el icono regresa.
+- [ ] Añade una fila cualquiera (un enlace, un PDF, una carpeta) a la sección
+  *Theory*, *Songbook* o *Rhythm*: aparece **debajo** del panel, separada por una
+  línea, como una lista más.
 
 ## 5. Asistente plegable
 
@@ -162,6 +166,17 @@ de iconos** arriba y **un board abierto** debajo. Ya no existen el botón
 
 - [ ] Cada fila de **Sections** muestra: asa de arrastre, punto de color, nombre,
   ojo (ocultar), `↑` `↓`. Ya **no** hay badge *L1/L2/R*.
+- [ ] Las secciones de panel (*Theory*, *Songbook*, *Rhythm*) van **fijas arriba**, en
+  ese orden, sin asa de arrastre y con las flechas apagadas. Llevan un chip **`panel`**:
+  sus filas se ven dentro del panel, no como icono propio. El ojo sigue ahí y es lo que
+  muestra u oculta el panel entero, y su **Group** no se muestra (un panel no va
+  en la tira).
+- [ ] El **Color** de la cabecera es el de siempre: paleta de 12 colores en una sección
+  normal y **selector libre** en *Theory*, *Songbook* y *Rhythm* (guardan en el ajuste
+  que pinta el panel, así que cualquier color vale). El punto de la lista usa ese mismo
+  color. En *Rhythm* ese color pinta el metrónomo y la batería (BPM, dots, jugadas).
+- [ ] Seleccionar *Theory* muestra el bloque con las cuatro herramientas y el mástil
+  (cuerdas y trastes); apagar una herramienta la quita del panel al volver a la app.
 - [ ] Arrastrar por el asa reordena; `↑` `↓` también. F5: el orden se mantiene,
   tanto en la lista como en el board de su grupo.
 - [ ] Selecciona una sección: la cabecera del editor tiene **Title**, **Color**,
@@ -188,8 +203,8 @@ de iconos** arriba y **un board abierto** debajo. Ya no existen el botón
 - [ ] **Historial** y **estadísticas**: los gráficos y totales siguen saliendo.
 - [ ] **Ejercicios** y sus herramientas: los botones que abren metrónomo o caja
   de ritmos llevan al panel Rhythm con el foco en el widget.
-- [ ] **Ajustes**: accent color, Theory color, Songbook color, fretboard color y
-  sus *Reset* siguen repintando al momento.
+- [ ] **Ajustes**: queda **App color (accent)** con su *Reset*. Los colores de los
+  paneles Theory y Songbook están en el **Color** de su sección, en Sections.
 - [ ] **Songbook**: crear canción, FreqBlog, secciones, chart y play del backing.
 - [ ] **Mástil (Theory)**: dibuja, cambia de escala/acorde y no se rompe tras
   entrar y salir del board varias veces.

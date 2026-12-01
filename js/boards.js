@@ -91,25 +91,25 @@
     }
 
     function ungrouped() {
-        return sections.filter(function (s) { return !s.group_id && !s.hidden; });
+        // A section with a `key` belongs to a fixed panel (its rows are rendered inside
+        // that panel), so it never gets an icon of its own.
+        return sections.filter(function (s) { return !s.group_id && !s.hidden && !s.key; });
     }
 
-    // A fixed panel only exists in the strip while its setting keeps it on: the
-    // markup starts hidden and main.js flips its inline display.
+    // A fixed panel lives in the strip while the section that owns it (`key`) is
+    // visible: that section's eye in the Manager is the panel's on/off switch, so
+    // there is no setting to wait for.
     function panelNode(def) {
         return document.getElementById(def.el);
     }
 
-    function panelEnabled(def) {
-        const node = panelNode(def);
-        return !!node && node.style.display !== 'none';
+    function panelHolder(def) {
+        return sections.filter(function (s) { return s.key === def.key; })[0] || null;
     }
 
-    // A panel starts hidden in the markup and only the settings decide, so before
-    // that answer "hidden" does not mean "turned off".
-    function panelDecided(def) {
-        const node = panelNode(def);
-        return !!node && node.dataset.panelReady === '1';
+    function panelEnabled(def) {
+        const holder = panelHolder(def);
+        return !!holder && !holder.hidden;
     }
 
     function count(sec) {
@@ -219,7 +219,7 @@
         host.appendChild(node);
         node.style.display = '';
         if (def.key === 'theory') initTheoryTools();
-        if (def.key === 'rhythm') renderRhythmExtras();
+        renderPanelExtras(def);
     }
 
     // ---- Theory panel: its four tools as headers, one open at a time ----------
@@ -307,18 +307,17 @@
             metro.dataset.mounted = '1';
             drums.dataset.mounted = '1';
         }
-        node.style.display = '';            // the panel has no setting of its own
-        node.dataset.panelReady = '1';
+        node.style.display = '';
         if (GPH.wireWidgets) GPH.wireWidgets();
     }
 
-    function renderRhythmExtras() {
-        const box = document.getElementById('rhythmExtras');
+    // The rows of the section that owns the panel (same `key`), edited in the
+    // Manager like any other section; it has no icon in the strip.
+    function renderPanelExtras(def) {
+        const box = document.getElementById(def.key + 'Extras');
         if (!box) return;
         box.innerHTML = '';
-        const holder = sections.filter(function (s) {
-            return s.hidden && (s.title || '').trim().toLowerCase() === 'rhythm';
-        })[0];
+        const holder = panelHolder(def);
         if (!holder) return;
         const list = GPH.sections.renderSectionList(holder, {});
         if (list.children.length) box.appendChild(list);
@@ -462,9 +461,9 @@
     }
 
     // ---- painting ------------------------------------------------------------
-    // The stored board is a request: while the panels have not answered their
-    // setting and the sections have not arrived, a missing board means "not yet",
-    // not "gone". Wiping it there is what lost the open board on every reload.
+    // The stored board is a request: until the sections arrive a missing board
+    // means "not yet", not "gone". Wiping it there is what lost the open board on
+    // every reload.
     function forgetBoard() {
         ui.board = '';
         ui.open = null;
@@ -485,7 +484,7 @@
                 paintStripState();
                 return;
             }
-            if (def && panelDecided(def)) forgetBoard();
+            if (def && loaded) forgetBoard();
         } else if (board.indexOf('group:') === 0) {
             const group = groupById(Number(board.slice(6)));
             if (group && !group.hidden) {
@@ -496,7 +495,7 @@
             if (loaded) forgetBoard();
         } else if (board.indexOf('section:') === 0) {
             const sec = sectionById(Number(board.slice(8)));
-            if (sec && !sec.hidden) {
+            if (sec && !sec.hidden && !sec.key) {
                 renderSectionBoard(sec);
                 paintStripState();
                 return;
@@ -513,14 +512,14 @@
         paint();
     }
 
-    // A panel switched off in the settings loses its icon; if it was the open
-    // board, the board closes. A Theory tool switched off in the settings hands
-    // over to the next enabled one instead of leaving an empty body.
+    // A panel hidden in the Manager loses its icon; if it was the open board, the
+    // board closes. A Theory tool switched off hands over to the next enabled one
+    // instead of leaving an empty body.
     function syncPanels() {
         if (ui.board.indexOf('panel:') === 0) {
             const key = ui.board.slice(6);
             const def = PANELS.filter(function (p) { return p.key === key; })[0];
-            if (def && panelDecided(def) && !panelEnabled(def)) {
+            if (def && loaded && !panelEnabled(def)) {
                 ui.board = '';
                 saveUi();
             }

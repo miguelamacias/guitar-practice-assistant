@@ -244,7 +244,7 @@
         if (!isMetroRunning) toggleMetronome();
     }
 
-    // Arrows and tap belong to the shared engine too.
+    // Arrows move the shared tempo; tap tempo lives in the Tempo header now.
     function handleMetroKeyboard(event) {
         if (event.key === 'ArrowLeft') {
             event.preventDefault();
@@ -256,16 +256,7 @@
             event.stopPropagation();
             if (GPH.rhythm) GPH.rhythm.adjust(1);
             else adjustBpm(1);
-        } else if (event.key === ' ' || event.key === 'Spacebar' || event.code === 'Space') {
-            if (event.target.closest && event.target.closest('button, input, select, textarea')) return;
-            event.preventDefault();
-            event.stopPropagation();
-            if (GPH.rhythm) GPH.rhythm.tap();
         }
-    }
-
-    function tap() {
-        if (GPH.rhythm && GPH.rhythm.tap) GPH.rhythm.tap();
     }
 
     function init() {
@@ -314,7 +305,6 @@
         start: startMetronome,
         stop: stopMetronome,
         handleMetroKeyboard,
-        tap,
         getBpm,
         setSig,
         setSubdiv,

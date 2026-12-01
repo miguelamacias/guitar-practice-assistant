@@ -15,7 +15,7 @@
         } catch (e) { /* private mode: the CSS default is the shipped one */ }
     </script>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>%F0%9F%8E%B8</text></svg>">
-    <link rel="stylesheet" href="css/manager.css?v=97">
+    <link rel="stylesheet" href="css/manager.css?v=100">
 </head>
 <body>
 <div class="mgr" id="managerTopbar">
@@ -173,8 +173,11 @@
                         <input type="text" id="sTitle">
                     </div>
                     <div class="field section-color-field">
-                        <label>Color</label>
+                        <label for="sColor">Color</label>
                         <select id="sColor"></select>
+                        <!-- A panel section takes any colour (its panel reads a setting),
+                             so it gets a free picker in the very same slot. -->
+                        <input type="color" id="sPanelColor" value="#607d8b" hidden>
                     </div>
                     <div class="field section-group-field">
                         <label>Group</label>
@@ -183,6 +186,34 @@
                     <div class="editor-actions section-head-actions">
                         <button id="saveSectionBtn" class="btn primary" title="Save the section and all item changes">Save</button>
                         <button id="delSectionBtn" class="btn danger">Delete</button>
+                    </div>
+                </div>
+
+                <div id="theoryPanel" hidden>
+                    <div class="sub-block">
+                        <div class="sub-title">Tools shown in the panel</div>
+                        <label class="sub-check"><input type="checkbox" id="fbTrainerEnabled" checked> Fretboard Trainer — find notes on the fretboard</label>
+                        <label class="sub-check"><input type="checkbox" id="fbTheoryEnabled" checked> Scales &amp; chords</label>
+                        <label class="sub-check"><input type="checkbox" id="fbChordsEnabled" checked> Chords in Key</label>
+                        <label class="sub-check"><input type="checkbox" id="fbChordDiagramsEnabled" checked> Chord Diagrams</label>
+                    </div>
+                    <div class="sub-block">
+                        <div class="sub-title">Fretboard</div>
+                        <div class="field">
+                            <label>Strings enabled in the trainer</label>
+                            <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                                <label style="display:inline-flex;align-items:center;gap:4px;" title="String 1 — high E"><input type="checkbox" class="fb-str" value="1" checked> 1 · E</label>
+                                <label style="display:inline-flex;align-items:center;gap:4px;" title="String 2 — B"><input type="checkbox" class="fb-str" value="2" checked> 2 · B</label>
+                                <label style="display:inline-flex;align-items:center;gap:4px;" title="String 3 — G"><input type="checkbox" class="fb-str" value="3" checked> 3 · G</label>
+                                <label style="display:inline-flex;align-items:center;gap:4px;" title="String 4 — D"><input type="checkbox" class="fb-str" value="4" checked> 4 · D</label>
+                                <label style="display:inline-flex;align-items:center;gap:4px;" title="String 5 — A"><input type="checkbox" class="fb-str" value="5" checked> 5 · A</label>
+                                <label style="display:inline-flex;align-items:center;gap:4px;" title="String 6 — low E"><input type="checkbox" class="fb-str" value="6" checked> 6 · E</label>
+                            </div>
+                        </div>
+                        <div class="field">
+                            <label>Frets shown in the trainer</label>
+                            <input type="number" id="fbFrets" min="1" max="24" value="12">
+                        </div>
                     </div>
                 </div>
 
@@ -752,20 +783,6 @@
                 <button id="resetAccentBtn" class="btn small" title="Restore the default color (#ff8040)">Reset</button>
             </div>
         </div>
-        <div class="field">
-            <label>Theory Section color</label>
-            <div class="field-row">
-                <input type="color" id="fbColor" value="#607d8b">
-                <button id="resetFbColorBtn" class="btn small" title="Restore the default color (#607d8b)">Reset</button>
-            </div>
-        </div>
-        <div class="field">
-            <label>Songbook color</label>
-            <div class="field-row">
-                <input type="color" id="sbColor" value="#ba68c8">
-                <button id="resetSbColorBtn" class="btn small" title="Restore the default color (#ba68c8)">Reset</button>
-            </div>
-        </div>
     </div>
 
     <div class="about-card">
@@ -810,47 +827,6 @@
             </div>
             <p class="about-note">Shown as a blocking reminder when you finish a routine on the selected day, and again when you start the next new routine after that session, even if you skip a day.</p>
         </div>
-    </div>
-
-    <div class="about-card">
-        <h2>Theory Section</h2>
-        <div class="field">
-            <label class="sub-check"><input type="checkbox" id="fbEnabled" checked> Show Theory section</label>
-        </div>
-
-        <div class="sub-block">
-            <div class="sub-title">Items in the section</div>
-            <label class="sub-check"><input type="checkbox" id="fbTrainerEnabled" checked> Show Trainer - Find notes on the fretboard</label>
-            <label class="sub-check"><input type="checkbox" id="fbTheoryEnabled" checked> Show Theory - Scales &amp; chords</label>
-            <label class="sub-check"><input type="checkbox" id="fbChordsEnabled" checked> Show Theory - Chords in Key</label>
-            <label class="sub-check"><input type="checkbox" id="fbChordDiagramsEnabled" checked> Show Theory - Chord Diagrams</label>
-        </div>
-        <div class="sub-block">
-            <div class="sub-title">Trainer settings</div>
-            <div class="field">
-                <label>Strings enabled in the trainer</label>
-                <div style="display:flex;gap:12px;flex-wrap:wrap;">
-                    <label style="display:inline-flex;align-items:center;gap:4px;" title="String 1 — high E"><input type="checkbox" class="fb-str" value="1" checked> 1 · E</label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;" title="String 2 — B"><input type="checkbox" class="fb-str" value="2" checked> 2 · B</label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;" title="String 3 — G"><input type="checkbox" class="fb-str" value="3" checked> 3 · G</label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;" title="String 4 — D"><input type="checkbox" class="fb-str" value="4" checked> 4 · D</label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;" title="String 5 — A"><input type="checkbox" class="fb-str" value="5" checked> 5 · A</label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;" title="String 6 — low E"><input type="checkbox" class="fb-str" value="6" checked> 6 · E</label>
-                </div>
-            </div>
-            <div class="field">
-                <label>Frets shown in the trainer</label>
-                <input type="number" id="fbFrets" min="1" max="24" value="12">
-            </div>
-        </div>
-    </div>
-
-    <div class="about-card">
-        <h2>Songbook</h2>
-        <div class="field">
-            <label class="sub-check"><input type="checkbox" id="songbookEnabled" checked> Show Songbook section</label>
-        </div>
-        <p class="about-note">Songs with their backings, chart and practice logs. Hiding the section keeps every song saved.</p>
     </div>
 
     <div class="about-card">
@@ -962,7 +938,7 @@
 
 <div id="toast" class="toast"></div>
 <script src="js/debug.js?v=2"></script>
-<script src="js/settings.js?v=6"></script>
+<script src="js/settings.js?v=8"></script>
 <script src="js/managerLastfm.js?v=2"></script>
 <script src="js/icons.js?v=14"></script>
 <script src="js/theory.js?v=27"></script>
@@ -971,11 +947,11 @@
 <script src="js/managerCommon.js?v=9"></script>
 <script src="js/guitars.js?v=2"></script>
 <!-- the drum preset catalog comes from the widget itself (single source of truth) -->
-<script src="js/drumMachine.js?v=14"></script>
-<script src="js/manager.js?v=41"></script>
+<script src="js/drumMachine.js?v=19"></script>
+<script src="js/manager.js?v=42"></script>
 <script src="js/managerExercises.js?v=10"></script>
 <script src="js/managerPaths.js?v=3"></script>
-<script src="js/managerSections.js?v=33"></script>
+<script src="js/managerSections.js?v=41"></script>
 <script src="js/managerGuitars.js?v=3"></script>
 <script src="js/songMeta.js?v=3"></script>
 <script src="js/chordLines.js?v=3"></script>

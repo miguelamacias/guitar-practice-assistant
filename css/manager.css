@@ -160,11 +160,21 @@ textarea { resize: vertical; min-height: 44px; }
 }
 .section-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
 .section-item .sname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A panel section: its rows live inside a fixed panel, so it has no icon of its own
+   and nothing to hide. */
+.section-panel-tag {
+    flex: 0 0 auto; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--muted);
+    border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 999px; padding: 1px 7px;
+}
 /* Section editor header: title + color + group + actions on a single line */
 .section-head-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 12px; }
 .section-head-row .field { margin-bottom: 0; }
 .section-title-field { flex: 1 1 260px; min-width: 200px; }
 .section-color-field { flex: 0 0 auto; }
+/* `.field` is a flex column, so `hidden` alone would not hide it. */
+.section-color-field[hidden],
+.section-group-field[hidden] { display: none; }
 .section-head-actions { margin-bottom: 0; }
 /* Same height for Title / Color / buttons so the row lines up */
 .section-head-row .field input,

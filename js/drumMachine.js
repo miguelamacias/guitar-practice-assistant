@@ -642,17 +642,9 @@
             event.stopPropagation();
             if (GPH.rhythm) GPH.rhythm.adjust(1);
             else adjustDrumBpm(1);
-        } else if (event.key === ' ' || event.key === 'Spacebar' || event.code === 'Space') {
-            if (event.target.closest && event.target.closest('button, input, select, textarea')) return;
-            event.preventDefault();
-            event.stopPropagation();
-            tap();
         }
     }
 
-    function tap() {
-        if (GPH.rhythm && GPH.rhythm.tap) GPH.rhythm.tap();
-    }
     function getBpm() { return drumBpm; }
 
     // Reset: back to the selected preset (or to the factory pattern when custom)
@@ -894,7 +886,6 @@
         resetDrumPattern,
         clearDrumPattern,
         handleDrumKeyboard,
-        tap,
         getBpm,
         setStyle: setDrumStyle,
         setSig: setDrumSig,

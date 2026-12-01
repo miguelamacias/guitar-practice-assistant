@@ -68,7 +68,16 @@
             });
         });
         const disp = document.querySelector('#rhythmTempo .metro-bpm-display');
-        if (disp) disp.addEventListener('click', function () { if (GPH.rhythm) GPH.rhythm.tap(); });
+        if (disp) {
+            disp.addEventListener('click', function () { if (GPH.rhythm) GPH.rhythm.tap(); });
+            // Tap tempo is keyboard reachable from the Tempo header itself.
+            disp.addEventListener('keydown', function (event) {
+                if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return;
+                event.preventDefault();
+                event.stopPropagation();
+                if (GPH.rhythm) GPH.rhythm.tap();
+            });
+        }
         GPH.metronome.init();
     }
 
@@ -131,6 +140,7 @@
             loadFretboardFixed();
             loadAssistantPref();
             loadSongbookPref();
+            loadRhythmColor();
             const secs = await sectionsReady;
             const grps = await groupsReady;
             if (secs) {
@@ -214,6 +224,9 @@
         });
     }
 
+    // The Theory panel: its own section in the Manager decides whether it is shown
+    // (see js/boards.js); here it just gets its colour, its fretboard and the four
+    // tools, each with its own switch.
     function loadFretboardFixed() {
         const sec = document.getElementById('fretboardSection');
         const mount = document.getElementById('fretboardMount');
@@ -225,20 +238,12 @@
             { setting: 'fretboard_chords_enabled', elId: 'sub-fretboard-chords' },
             { setting: 'fretboard_chord_diagrams_enabled', elId: 'sub-fretboard-chord-diagrams' }
         ];
-        Promise.all(['fretboard_enabled', 'fretboard_strings', 'fretboard_frets', 'fretboard_color'].map(S.getOr)).then(function (res) {
-            if (!S.isOn(res[0])) {
-                sec.dataset.panelReady = '1';
-                sec.style.display = 'none';
-                if (GPH.boards) GPH.boards.syncPanels();
-                return;
-            }
-            const enabled = U.parseCsvInts(res[1], 1, 6, [1, 2, 3, 4, 5, 6]);
-            const frets = Math.max(1, Math.min(24, parseInt(res[2], 10) || 12));
-            const color = U.normalizeHex(res[3]) || S.DEFAULTS.fretboard_color;
+        Promise.all(['fretboard_strings', 'fretboard_frets', 'fretboard_color'].map(S.getOr)).then(function (res) {
+            const enabled = U.parseCsvInts(res[0], 1, 6, [1, 2, 3, 4, 5, 6]);
+            const frets = Math.max(1, Math.min(24, parseInt(res[1], 10) || 12));
+            const color = U.normalizeHex(res[2]) || S.DEFAULTS.fretboard_color;
             sec.style.setProperty('--sec-color', color);
             const cfg = enabled.join(',') + '|' + frets + '|' + color;
-            sec.dataset.panelReady = '1';
-            sec.style.display = '';
             if (GPH.boards) GPH.boards.syncPanels();
             if (fbMountedConfig !== cfg) {
                 fbMountedConfig = cfg;
@@ -270,24 +275,28 @@
         }).catch(function () {});
     }
 
-    // The Songbook section is hidden from the start in the markup (no flash for
-    // anyone who keeps it off); this shows it, paints its colour and mounts the
-    // module once.
+    // The Songbook panel is shown by its own section in the Manager (see
+    // js/boards.js); this paints its colour and mounts the module once.
     function loadSongbookPref() {
         const sec = document.getElementById('songbookSection');
         if (!sec || !GPH.settings) return;
-        const S = GPH.settings;
-        Promise.all([S.getOr('songbook_enabled'), S.getOr('songbook_color')])
-            .then(function (res) {
-                const on = S.isOn(res[0]);
-                const color = (GPH.util && GPH.util.normalizeHex)
-                    ? GPH.util.normalizeHex(res[1]) : null;
-                if (color) sec.style.setProperty('--sec-color', color);
-                sec.dataset.panelReady = '1';
-                sec.style.display = on ? '' : 'none';
-                if (on && GPH.songbook) GPH.songbook.init();
-                if (GPH.boards) GPH.boards.syncPanels();
-            }).catch(function () {});
+        GPH.settings.getOr('songbook_color').then(function (v) {
+            const color = (GPH.util && GPH.util.normalizeHex) ? GPH.util.normalizeHex(v) : null;
+            if (color) sec.style.setProperty('--sec-color', color);
+            if (GPH.songbook) GPH.songbook.init();
+            if (GPH.boards) GPH.boards.syncPanels();
+        }).catch(function () {});
+    }
+
+    // The Rhythm panel paints the metronome and the drums with its own colour.
+    function loadRhythmColor() {
+        const sec = document.getElementById('rhythmSection');
+        if (!sec || !GPH.settings) return;
+        GPH.settings.getOr('rhythm_color').then(function (v) {
+            const color = (GPH.util && GPH.util.normalizeHex) ? GPH.util.normalizeHex(v) : null;
+            if (color) sec.style.setProperty('--sec-color', color);
+            if (GPH.boards) GPH.boards.syncPanels();
+        }).catch(function () {});
     }
 
     async function initApp() {
@@ -320,6 +329,7 @@
         loadFretboardFixed();
         loadAssistantPref();
         loadSongbookPref();
+        loadRhythmColor();
         wireMetronome();
         wireDrumMachine();
         wirePracticeAssistant();

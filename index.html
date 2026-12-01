@@ -16,7 +16,7 @@
             }
         } catch (e) { /* private mode: the CSS default is the shipped one */ }
     </script>
-    <link rel="stylesheet" href="css/styles.css?v=224">
+    <link rel="stylesheet" href="css/styles.css?v=228">
 
     <!-- App modules (classic scripts, in dependency order) -->
     <!-- Debug dry-run + sandbox badge (?debug=1). Must load before the other modules
@@ -30,11 +30,11 @@
     <script defer src="js/icons.js?v=15"></script>
     <script defer src="js/ui.js?v=4"></script>
     <script defer src="js/rhythm.js?v=3"></script>
-    <script defer src="js/metronome.js?v=12"></script>
-    <script defer src="js/drumMachine.js?v=18"></script>
-    <script defer src="js/practiceAssistant.js?v=116"></script>
+    <script defer src="js/metronome.js?v=13"></script>
+    <script defer src="js/drumMachine.js?v=19"></script>
+    <script defer src="js/practiceAssistant.js?v=117"></script>
     <script defer src="js/api.js?v=2"></script>
-    <script defer src="js/settings.js?v=7"></script>
+    <script defer src="js/settings.js?v=9"></script>
     <script defer src="js/prefs.js?v=1"></script>
     <script defer src="js/chords.js?v=6"></script>
     <script defer src="js/chordDiagrams.js?v=9"></script>
@@ -44,11 +44,11 @@
     <script defer src="js/fretboardBoard.js?v=3"></script>
     <script defer src="js/fretboard.js?v=19"></script>
     <script defer src="js/theory.js?v=28"></script>
-    <script defer src="js/sections.js?v=56"></script>
-    <script defer src="js/boards.js?v=29"></script>
+    <script defer src="js/sections.js?v=58"></script>
+    <script defer src="js/boards.js?v=31"></script>
     <script defer src="js/chordLines.js?v=3"></script>
     <script defer src="js/songbook.js?v=41"></script>
-    <script defer src="js/main.js?v=38"></script>
+    <script defer src="js/main.js?v=41"></script>
 </head>
 <body>
 
@@ -283,10 +283,12 @@
                     </div>
                 </div>
             </div>
+            <div class="panel-extras" id="theoryExtras"></div>
         </div>
 
         <div class="section-card songbook-section" id="songbookSection" style="display:none;">
             <div class="songbook-body" id="songbookBody"></div>
+            <div class="panel-extras" id="songbookExtras"></div>
         </div>
 
         <div class="section-card rhythm-section" id="rhythmSection" style="display:none;">
@@ -298,7 +300,10 @@
                     <div class="rhythm-nudge">
                         <button class="metro-btn" data-metro-adjust="-5">-5</button>
                         <button class="metro-btn" data-metro-adjust="-1">-1</button>
-                        <div class="metro-bpm-display" title="Click to tap tempo - arrow keys change BPM"><span id="bpmVal">120</span> <small class="bpm-unit">BPM</small></div>
+                        <div class="metro-bpm-display" tabindex="0" role="button"
+                     aria-label="Tap tempo" title="Click or press Enter to tap the tempo">
+                    <span id="bpmVal">120</span> <small class="bpm-unit">BPM</small>
+                </div>
                         <button class="metro-btn" data-metro-adjust="1">+1</button>
                         <button class="metro-btn" data-metro-adjust="5">+5</button>
                     </div>
@@ -315,7 +320,7 @@
                 <div class="rhythm-host" id="rhythmMetronome"></div>
                 <div class="rhythm-host" id="rhythmDrums"></div>
             </div>
-            <div class="rhythm-extras" id="rhythmExtras"></div>
+            <div class="panel-extras" id="rhythmExtras"></div>
         </div>
         </div><!-- /#boardHolders -->
         </div><!-- /.layout-left -->

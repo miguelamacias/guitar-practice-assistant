@@ -1443,7 +1443,7 @@ def _is_media_allowed(conn, target):
 def api_sections(conn):
     secs = conn.execute(
         'SELECT id, title, subtitle, accent_color, position, hidden,'
-        ' group_id, kind, widget, url FROM sections'
+        ' group_id, kind, widget, url, key FROM sections'
         ' ORDER BY position, id'
     ).fetchall()
     out = []
@@ -1458,6 +1458,7 @@ def api_sections(conn):
             'hidden': s['hidden'],
             'group_id': s['group_id'], 'kind': s['kind'] or 'list',
             'widget': s['widget'] or '', 'url': s['url'] or '',
+            'key': s['key'] or '',
             'items': [
                 {'id': i['id'], 'kind': i['kind'], 'label': i['label'], 'tag': i['tag'],
                  'url': i['url'], 'position': i['position'], 'hidden': i['hidden'],

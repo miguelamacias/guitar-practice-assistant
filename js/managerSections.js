@@ -18,6 +18,28 @@
     ];
     const COLORS = COLOR_DEFS.map(function (c) { return c.hex; });
     const KIND_LABELS = { youtube: 'YouTube', external: 'External', audio: 'Web audio', divider: 'Divider', folder: 'Local folder', song: 'Local song', file: 'Local file', widget: 'Widget' };
+    // Sections that belong to a fixed panel: their rows render inside it, so they get
+    // a `panel` chip instead of an icon; the eye shows or hides the whole panel.
+    const PANEL_NAMES = { theory: 'Theory', songbook: 'Songbook', rhythm: 'Rhythm' };
+    // The panel sections sit at the top of the list, in the order the strip shows
+    // them, and never move: there is no order for them to keep.
+    const PANEL_ORDER = { theory: 0, songbook: 1, rhythm: 2 };
+    // Where each panel reads its colour from: the panels paint from these settings, so
+    // the editor writes them instead of the section colour.
+    const PANEL_COLOR_SETTING = {
+        theory: 'fretboard_color', songbook: 'songbook_color', rhythm: 'rhythm_color'
+    };
+    const panelColors = { theory: '', songbook: '', rhythm: '' };
+
+    function pinnedFirst(list) {
+        const pinned = list.filter(function (s) { return s.key; })
+            .sort(function (a, b) {
+                const ka = PANEL_ORDER[a.key] === undefined ? 9 : PANEL_ORDER[a.key];
+                const kb = PANEL_ORDER[b.key] === undefined ? 9 : PANEL_ORDER[b.key];
+                return ka - kb;
+            });
+        return pinned.concat(list.filter(function (s) { return !s.key; }));
+    }
     const { $, api, toast, notify } = GPH.mgr;
 
     let sections = [];
@@ -91,7 +113,7 @@
     }
 
     async function loadSections(preferId) {
-        sections = await api('GET', '/api/sections');
+        sections = pinnedFirst(await api('GET', '/api/sections'));
         renderSectionList();
         const target = pickTarget(preferId);
         if (target != null) { await selectSection(target); }
@@ -105,19 +127,36 @@
         return null;
     }
 
+    // A panel section paints its panel from a setting, not from the section colour,
+    // so its dot (and its header picker) follow that setting.
+    function dotColor(s) {
+        if (s.key && panelColors[s.key]) return panelColors[s.key];
+        return s.color || '#888';
+    }
+
     function renderSectionList() {
         const list = $('sectionList'); list.innerHTML = '';
         if (!sections.length) {
             const d = document.createElement('div'); d.className = 'empty'; d.textContent = 'No sections yet.'; list.appendChild(d); return;
         }
         sections.forEach(function (s, index) {
+            const pinned = !!s.key;
             const it = document.createElement('div');
-            it.className = 'section-item has-drag' + (s.id === selectedId ? ' selected' : '') +
-                (s.hidden ? ' is-hidden' : '');
+            it.className = 'section-item' + (pinned ? ' is-pinned' : ' has-drag') +
+                (s.id === selectedId ? ' selected' : '') + (s.hidden ? ' is-hidden' : '');
             it.dataset.id = String(s.id);
-            it.appendChild(GPH.mgr.dragHandle('Drag to reorder this section'));
-            const dot = document.createElement('span'); dot.className = 'section-dot'; dot.style.background = s.color || '#888'; it.appendChild(dot);
+            if (!pinned) it.appendChild(GPH.mgr.dragHandle('Drag to reorder this section'));
+            const dot = document.createElement('span'); dot.className = 'section-dot'; dot.style.background = dotColor(s); it.appendChild(dot);
             const nm = document.createElement('span'); nm.className = 'sname'; nm.textContent = s.title; it.appendChild(nm);
+            if (s.key) {
+                // A panel section: its rows are rendered inside that panel, so it has
+                // no icon of its own (see js/boards.js).
+                const tag = document.createElement('span');
+                tag.className = 'section-panel-tag';
+                tag.textContent = 'panel';
+                tag.title = 'Its rows are shown inside the ' + (PANEL_NAMES[s.key] || s.key) + ' panel';
+                it.appendChild(tag);
+            }
             const hide = mkIconBtn(s.hidden ? 'eye-off' : 'eye',
                 s.hidden ? 'Show this section' : 'Hide this section', null,
                 function (ev) { ev.stopPropagation(); toggleSectionHidden(s); });
@@ -126,15 +165,15 @@
             const prevSec = sections[index - 1];
             const nextSec = sections[index + 1];
             const up = mkBtn('↑', 'Move up', null, function (ev) { ev.stopPropagation(); moveSectionById(s.id, -1); });
-            up.disabled = !prevSec;
+            up.disabled = pinned || !prevSec || !!prevSec.key;
             const down = mkBtn('↓', 'Move down', null, function (ev) { ev.stopPropagation(); moveSectionById(s.id, 1); });
-            down.disabled = !nextSec;
+            down.disabled = pinned || !nextSec;
             it.appendChild(up); it.appendChild(down);
             it.addEventListener('click', function () { selectSection(s.id); });
             list.appendChild(it);
         });
         GPH.mgr.makeSortable(list, {
-            itemSelector: '.section-item[data-id]',
+            itemSelector: '.section-item[data-id]:not(.is-pinned)',
             onReorder: applySectionOrder
         });
     }
@@ -278,6 +317,30 @@
         $('sectionEmpty').hidden = true;
         $('sectionEditor').hidden = false;
         $('sTitle').value = current.title || '';
+        // The colour stays in the header for every section: a panel reads it from its
+        // setting (free picker, any colour), a normal section from its own palette
+        // (select).
+        const set = (current.key && PANEL_COLOR_SETTING[current.key]) || '';
+        const colorField = document.querySelector('.section-color-field');
+        if (colorField) colorField.hidden = !!current.key && !set;
+        const sel = $('sColor');
+        if (sel) sel.hidden = !!set;
+        const colorLabel = document.querySelector('.section-color-field label');
+        if (colorLabel) colorLabel.htmlFor = set ? 'sPanelColor' : 'sColor';
+        const picker = $('sPanelColor');
+        if (picker) {
+            picker.hidden = !set;
+            if (set) picker.value = panelColors[current.key] || current.color || '#888888';
+        }
+        // The Theory panel keeps its tools and fretboard right here.
+        const panel = $('theoryPanel');
+        if (panel) {
+            panel.hidden = current.key !== 'theory';
+            if (current.key === 'theory' && GPH.mgr.loadTheoryTools) GPH.mgr.loadTheoryTools();
+        }
+        // A panel section is not part of the strip, so it has no group to pick.
+        const groupField = document.querySelector('.section-group-field');
+        if (groupField) groupField.hidden = !!current.key;
         colorOptions(current.color);
         paintGroupOptions();
         $('itemCount').textContent = '(' + (current.items ? current.items.length : 0) + ')';
@@ -363,10 +426,14 @@
     }
 
     // Persists the new section order. One flat list: the board lays the sections
-    // out by group, so a single position per section is all it needs.
+    // out by group, so a single position per section is all it needs. The panel
+    // sections always go first, in their fixed order, whatever the list sent.
     async function applySectionOrder(ids) {
         try { await savePendingQuiet(); } catch (ignore) { /* noop */ }
-        const order = ids.map(function (id) { return Number(id); });
+        const pinned = sections.filter(function (s) { return s.key; })
+            .map(function (s) { return s.id; });
+        const order = pinned.concat(ids.map(function (id) { return Number(id); })
+            .filter(function (id) { return pinned.indexOf(id) < 0; }));
         try {
             await api('POST', '/api/sections/reorder', { order: order });
             notify();
@@ -772,36 +839,20 @@
             .catch(function () { toast('Error saving setting', true); });
     }
 
-    function loadFretboardColor() {
-        GPH.settings.getOr('fretboard_color').then(function (v) {
-            var inp = $('fbColor');
-            if (inp) inp.value = v;
-        }).catch(function () {});
-    }
-
-    function resetFretboardColor() {
-        var v = GPH.settings.DEFAULTS.fretboard_color;
-        var inp = $('fbColor');
-        if (inp) inp.value = v;
-        putSetting('fretboard_color', v)
-            .then(function () { toast('Theory Section color reset to ' + v); })
-            .catch(function () { toast('Error saving setting', true); });
-    }
-
-    function loadSongbookColor() {
-        GPH.settings.getOr('songbook_color').then(function (v) {
-            var inp = $('sbColor');
-            if (inp) inp.value = v;
-        }).catch(function () {});
-    }
-
-    function resetSongbookColor() {
-        var v = GPH.settings.DEFAULTS.songbook_color;
-        var inp = $('sbColor');
-        if (inp) inp.value = v;
-        putSetting('songbook_color', v)
-            .then(function () { toast('Songbook color reset to ' + v); })
-            .catch(function () { toast('Error saving setting', true); });
+    // The panel colours come from their settings (that is what the panels paint), so
+    // they are read once and kept here for the list dots and the header picker.
+    function loadPanelColors() {
+        Object.keys(PANEL_COLOR_SETTING).forEach(function (key) {
+            GPH.settings.getOr(PANEL_COLOR_SETTING[key]).then(function (v) {
+                if (!v || panelColors[key] === v) return;
+                panelColors[key] = v;
+                if (current && current.key === key) {
+                    var inp = $('sPanelColor');
+                    if (inp) inp.value = v;
+                }
+                if (sections.length) renderSectionList();
+            }).catch(function () {});
+        });
     }
 
     // ---- FreqBlog API key (widget Song Info) ----
@@ -915,12 +966,14 @@
         loadAccentSetting();
         var resetAccentBtn = $('resetAccentBtn');
         if (resetAccentBtn) resetAccentBtn.addEventListener('click', resetAccent);
-        var fbColorInput = $('fbColor');
-        if (fbColorInput) fbColorInput.addEventListener('change', function () { putSetting('fretboard_color', this.value); });
-        loadFretboardColor();
-        var sbColorInput = $('sbColor');
-        if (sbColorInput) sbColorInput.addEventListener('change', function () { putSetting('songbook_color', this.value); });
-        loadSongbookColor();
+        var panelColorInput = $('sPanelColor');
+        if (panelColorInput) panelColorInput.addEventListener('change', function () {
+            if (!current || !PANEL_COLOR_SETTING[current.key]) return;
+            panelColors[current.key] = this.value;
+            putSetting(PANEL_COLOR_SETTING[current.key], this.value);
+            renderSectionList();
+        });
+        loadPanelColors();
         var keyInp = $('fbApiKey');
         if (keyInp) {
             keyInp.addEventListener('change', saveApiKey);
@@ -936,10 +989,6 @@
         var keyTest = $('fbApiKeyTest');
         if (keyTest) keyTest.addEventListener('click', function () { saveApiKey().then(testApiKey); });
         loadApiKey();
-        var resetFbBtn = $('resetFbColorBtn');
-        if (resetFbBtn) resetFbBtn.addEventListener('click', resetFretboardColor);
-        var resetSbBtn = $('resetSbColorBtn');
-        if (resetSbBtn) resetSbBtn.addEventListener('click', resetSongbookColor);
         renderNewItemFields('youtube');
         api('GET', '/api/widgets').then(function (w) { widgets = w || []; }).catch(function () {});
         loadSections().catch(function (e) { toast('Error: ' + e.message, true); });
