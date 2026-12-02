@@ -6,6 +6,7 @@
     let currentExerciseIndex = 0;
     let exerciseTimeTotal = 0;
     let exerciseTimeLeft = 0;
+    let exerciseDeadline = 0;          // wall-clock target of the running countdown
     let exerciseTimerInterval = null;
     let isExerciseRunning = false;
     let isExerciseFinished = false;
@@ -1476,13 +1477,25 @@
         updateChangeLock();
     }
 
+    // The picker keeps the catalog in memory. A failure is not cached: the next
+    // attempt asks again instead of showing an empty list until the page reloads.
     function loadCatalog() {
         if (catalogCache) return Promise.resolve(catalogCache);
         if (catalogLoading) return catalogLoading;
         catalogLoading = fetch('/api/catalog', { cache: 'no-store' })
-            .then(function (r) { return r.ok ? r.json() : { exercises: [] }; })
-            .then(function (d) { catalogCache = (d && d.exercises) || []; return catalogCache; })
-            .catch(function () { catalogCache = []; return catalogCache; });
+            .then(function (r) {
+                if (!r.ok) throw new Error('catalog ' + r.status);
+                return r.json();
+            })
+            .then(function (d) {
+                catalogCache = (d && d.exercises) || [];
+                catalogLoading = null;
+                return catalogCache;
+            })
+            .catch(function () {
+                catalogLoading = null;
+                return [];
+            });
         return catalogLoading;
     }
 
@@ -1492,9 +1505,19 @@
         if (pathsCache) return Promise.resolve(pathsCache);
         if (pathsLoading) return pathsLoading;
         pathsLoading = fetch('/api/paths', { cache: 'no-store' })
-            .then(function (r) { return r.ok ? r.json() : { paths: [] }; })
-            .then(function (d) { pathsCache = (d && d.paths) || []; return pathsCache; })
-            .catch(function () { pathsCache = []; return pathsCache; });
+            .then(function (r) {
+                if (!r.ok) throw new Error('paths ' + r.status);
+                return r.json();
+            })
+            .then(function (d) {
+                pathsCache = (d && d.paths) || [];
+                pathsLoading = null;
+                return pathsCache;
+            })
+            .catch(function () {
+                pathsLoading = null;
+                return [];
+            });
         return pathsLoading;
     }
 
@@ -2785,6 +2808,7 @@
         if (!total) return;
         clearAlarmFlash();
         exerciseTimeLeft = Math.round(total * (1 - f));
+        if (isExerciseRunning) exerciseDeadline = Date.now() + exerciseTimeLeft * 1000;
         const btn = document.getElementById('exPlayBtn');
         if (exerciseTimeLeft <= 0) {
             exerciseTimeLeft = 0;
@@ -2889,9 +2913,14 @@
             return;
         }
 
+        // The countdown follows the wall clock, not the ticks: a throttled tab or a
+        // busy main thread would otherwise stretch the exercise and shrink the time
+        // the session records (`exerciseTimeLeft--` per tick lost that).
+        exerciseDeadline = Date.now() + exerciseTimeLeft * 1000;
         exerciseTimerInterval = setInterval(function () {
-            if (exerciseTimeLeft > 0) {
-                exerciseTimeLeft--;
+            const left = Math.max(0, Math.ceil((exerciseDeadline - Date.now()) / 1000));
+            if (left !== exerciseTimeLeft) {
+                exerciseTimeLeft = left;
                 persistCurrentPlayed();
                 updateTimerDisplay();
                 updateProgressBar();
@@ -3012,37 +3041,56 @@
         try { localStorage.setItem(SESSION_QUEUE_KEY, JSON.stringify(q.slice(-100))); } catch (e) {}
     }
 
+    // Every session write goes through the queue, so the order is the one the app
+    // produced: the flush sends the oldest entry and only when it lands does the
+    // next one leave. Sending first and replaying the queue afterwards let an old
+    // item arrive after the `finish` (409, dropped) and a 5xx threw the write away.
+    // `done` is an in-memory callback for the live page: it cannot survive a reload.
+    const sessionDone = new Map();
+    let sessionFlushing = false;
+
     function sessionPost(method, url, body, done) {
-        fetch(url, {
-            method: method,
-            headers: { 'Content-Type': 'application/json' },
-            body: body == null ? undefined : JSON.stringify(body),
-            keepalive: true
-        }).then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (data) {
-                if (data && done) done(data);
-                flushSessionQueue();
-            })
-            .catch(function () {
-                sessionQueueSet(sessionQueue().concat([{ method: method, url: url, body: body }]));
-            });
+        const entry = {
+            id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+            method: method, url: url, body: body == null ? null : body
+        };
+        if (done) sessionDone.set(entry.id, done);
+        sessionQueueSet(sessionQueue().concat([entry]));
+        flushSessionQueue();
     }
 
-    // Replays pending writes in order. 404/409 mean the row is stale: drop it.
+    // 404/409 mean the row is gone (a session closed under us): drop the entry. A
+    // network error keeps it. A 5xx keeps it only when a retry cannot duplicate
+    // anything — item PUTs are idempotent, and a lost `start` is worth an extra
+    // empty session — while a failed `add item` is dropped with a warning.
     function flushSessionQueue() {
+        if (sessionFlushing) return;         // one in flight: the order is the point
         const q = sessionQueue();
         if (!q.length) return;
         const entry = q[0];
+        sessionFlushing = true;
         fetch(entry.url, {
             method: entry.method,
             headers: { 'Content-Type': 'application/json' },
             body: entry.body == null ? undefined : JSON.stringify(entry.body),
             keepalive: true
         }).then(function (r) {
-            if (r.status !== 404 && r.status !== 409 && !r.ok) throw new Error('http');
+            sessionFlushing = false;
+            const stale = r.status === 404 || r.status === 409;
+            const retryable = r.status >= 500 &&
+                (entry.method === 'PUT' || /\/api\/sessions\/start$/.test(entry.url));
+            if (!r.ok && retryable) return;          // kept: the next write retries it
+            if (!r.ok && !stale) {
+                console.warn('session write dropped', r.status, entry.method, entry.url);
+            }
+            const cb = sessionDone.get(entry.id);
+            sessionDone.delete(entry.id);
             sessionQueueSet(q.slice(1));
+            if (cb && r.ok) r.json().then(cb).catch(function () { /* noop */ });
             flushSessionQueue();
-        }).catch(function () { /* keep it for the next attempt */ });
+        }).catch(function () {
+            sessionFlushing = false;                 // network down: keep it, retry later
+        });
     }
 
     function loadSessionId() {
@@ -3660,6 +3708,10 @@
     }
 
     function refresh() {
+        // Coming back from the Manager: the catalog and the paths may have changed, so
+        // the pickers must not keep the names they cached.
+        catalogCache = null;
+        pathsCache = null;
         if (typeof rActiva() === 'undefined' || !rActiva() || !rActiva().ejercicios) return;
         const exerciseCard = document.getElementById('exerciseCard');
         const exerciseVisible = exerciseCard && !exerciseCard.classList.contains('is-hidden');

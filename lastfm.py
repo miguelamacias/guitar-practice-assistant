@@ -767,11 +767,11 @@ class LastfmWorker(threading.Thread):
     def __init__(self, sandbox=False):
         super().__init__(name='lastfm-worker', daemon=True)
         self.sandbox = bool(sandbox)
-        self._stop = threading.Event()
+        self._stop_event = threading.Event()
         self._wake = threading.Event()
 
     def stop(self):
-        self._stop.set()
+        self._stop_event.set()
         self._wake.set()
 
     def wake(self):
@@ -785,7 +785,7 @@ class LastfmWorker(threading.Thread):
         _set(conn, SETTING_LAST_ERROR, text or '')
 
     def run(self):
-        while not self._stop.is_set():
+        while not self._stop_event.is_set():
             delay = 30
             try:
                 if not self.sandbox:
@@ -820,11 +820,18 @@ class LastfmWorker(threading.Thread):
         finally:
             conn.close()
 
-    def _transient(self, conn, rows, message):
+    def _transient(self, conn, rows, message, count_attempt=True):
+        """A failure that will pass: keep the row pending with a growing backoff.
+
+        `count_attempt=False` is for the case where we never got an answer (code 0:
+        the network is down). That is not the scrobble's fault, so it keeps its
+        backoff but never walks towards `failed` — an evening offline used to burn
+        the five attempts and leave those scrobbles lost, with nothing retrying them.
+        """
         now = int(time.time())
         for row in rows:
             attempts = int(row.get('attempts') or 0) + 1
-            status = 'failed' if attempts >= 5 else 'pending'
+            status = 'failed' if (count_attempt and attempts >= 5) else 'pending'
             next_at = 0 if status == 'failed' else int(now + _backoff(attempts))
             db.lastfm_update_scrobble(conn, row['id'], status, message,
                                       attempts, next_at)
@@ -859,7 +866,8 @@ class LastfmWorker(threading.Thread):
             self._permanent(conn, rows, _error_text(body) or ('error %s' % error))
             return
         if code != 200 or not isinstance(body, dict) or 'scrobbles' not in body:
-            self._transient(conn, rows, _error_text(body) or ('HTTP %s' % code))
+            self._transient(conn, rows, _error_text(body) or ('HTTP %s' % code),
+                            count_attempt=code != 0)
             return
         scrobbles = body.get('scrobbles') or {}
         attr = scrobbles.get('@attr') or {}

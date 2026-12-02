@@ -6,7 +6,7 @@ La capa de datos (esquema, seed y CRUD) vive en db.py.
 Uso:  python server.py [puerto]
 """
 import os, sys, re, functools, mimetypes, subprocess, threading, json, unicodedata
-import base64, hashlib, shutil
+import base64, hashlib, shutil, traceback
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, unquote, parse_qs, urlencode
 from urllib.request import Request, urlopen
@@ -280,6 +280,10 @@ def _dialog_file_payload(path):
     return out
 
 
+class BadBody(Exception):
+    """A request body that is not a JSON object. `_route_api` answers 400."""
+
+
 class Handler(SimpleHTTPRequestHandler):
     """Sirve estaticos desde ROOT y atiende /api/* con JSON."""
 
@@ -302,6 +306,13 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def _read_json(self):
+        """The request body as a JSON object.
+
+        An empty body is `{}` (several POSTs carry no payload). A body that is not
+        valid JSON, or not an object, raises `BadBody` and `_route_api` answers 400:
+        returning `{}` for both cases used to turn a broken request into a row with
+        default values ("New Section" out of nothing).
+        """
         try:
             length = int(self.headers.get('Content-Length') or 0)
         except (TypeError, ValueError):
@@ -310,9 +321,12 @@ class Handler(SimpleHTTPRequestHandler):
             return {}
         raw = self.rfile.read(length)
         try:
-            return json.loads(raw.decode('utf-8'))
-        except Exception:  # noqa: BLE001
-            return {}
+            data = json.loads(raw.decode('utf-8'))
+        except Exception as exc:  # noqa: BLE001
+            raise BadBody('invalid json: %s' % exc)
+        if not isinstance(data, dict):
+            raise BadBody('the body must be a JSON object, not %s' % type(data).__name__)
+        return data
 
     # ------------------------- Song Info (FreqBlog) -------------------------
 
@@ -1060,7 +1074,11 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._send_json({'ok': True})
 
             self._send_json({'error': 'not_found', 'method': method, 'path': path}, 404)
+        except BadBody as exc:
+            self._send_json({'error': 'bad_json', 'detail': str(exc)}, 400)
         except Exception as exc:  # noqa: BLE001
+            # `log_message` is silenced, so without this a 500 leaves no trace anywhere.
+            traceback.print_exc()
             self._send_json({'error': 'server_error', 'detail': str(exc)}, 500)
         finally:
             conn.close()

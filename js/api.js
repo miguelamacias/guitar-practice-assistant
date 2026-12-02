@@ -11,11 +11,9 @@
             if (!res.ok) throw new Error('api ' + res.status);
             const state = await res.json();
             GPH.data.activeRoutine = (state && state.activeRoutine) || null;
-            GPH.data.songSources = (state && state.songSources) || {};
             return true;
         } catch (err) {
             GPH.data.activeRoutine = GPH.data.activeRoutine || null;
-            GPH.data.songSources = GPH.data.songSources || {};
             return false;
         }
     }

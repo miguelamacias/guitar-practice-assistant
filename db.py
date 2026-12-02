@@ -1120,20 +1120,9 @@ def api_state(conn):
                            for e in exs],
         }
 
-    sources = {}
-    folders = conn.execute(
-        'SELECT id, rel_path, source_key FROM song_folders ORDER BY position, id'
-    ).fetchall()
-    for f in folders:
-        songs = conn.execute(
-            'SELECT title, rel_path FROM songs WHERE folder_id=? ORDER BY position, id',
-            (f['id'],),
-        ).fetchall()
-        lst = sources.setdefault(f['source_key'], [])
-        for s in songs:
-            lst.append({'carpeta': f['rel_path'], 'nombre': s['title'], 'url': '/' + s['rel_path']})
-
-    return {'activeRoutine': active, 'songSources': sources}
+    # `songSources` used to ride along on every /api/state (one query per folder) and
+    # nothing in the app ever read it: the Songbook keeps its own index.
+    return {'activeRoutine': active}
 
 
 def api_routines(conn):
