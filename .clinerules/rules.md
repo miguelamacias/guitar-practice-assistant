@@ -116,6 +116,31 @@
 - El código debe ser fácilmente mantenible por un usuario humano.
 - Al terminar, reportar: resumen, archivos tocados, verificaciones realizadas, riesgos y pendientes.
 
+## Herramientas: shell en Windows
+
+Cada capa que se añade (PowerShell → cmd → programa) añade una forma más de
+romper el texto. Se usa la capa más baja que haga el trabajo. Esta máquina tiene
+PowerShell **5.1**, no 7: sin `?.`, y con `Set-Content` en ANSI por defecto.
+
+- **Editar ficheros: siempre la herramienta de edición**, nunca `Set-Content`,
+  `Out-File`, `>` ni `-replace | Set-Content`. PS 5.1 recodifica (ANSI o UTF-8
+  **con** BOM) y se lleva acentos, `·` y el BOM. Y `.gitattributes` normaliza los
+  saltos de línea, así que parte del destrozo no aparece ni en el diff.
+- **Trabajo scriptado** (varios ficheros, JSON, BD, medidas): un `.py` temporal
+  creado con la herramienta de edición y ejecutado con `python`, con
+  `encoding='utf-8'`, `newline=''` si hay que conservar los saltos, y contando
+  los cambios hechos. Nada de `-replace` de PowerShell.
+- **Comandos nativos** (`git`, `node`, `python`): sin `2>&1`, sin redirecciones y
+  sin tuberías hacia cmdlets cuando la salida pueda llevar acentos (se decodifica
+  con la página de códigos de la consola). Si hay que parsearla, la parsea Python.
+- **El éxito se lee del estado, no de la salida**: `git push` escribe el progreso
+  en stderr, así que `2>&1` lo convierte en un falso error. Se comprueba con
+  `git rev-parse main origin/main` o `git status --short --branch`.
+- **Nunca `cmd /c`** con comillas dentro: `cmd` y PowerShell re-parsean la línea.
+- **Verificación tras editar texto**: `git diff --numstat` con las líneas
+  esperadas y, si el fichero tiene BOM o acentos, los 3 primeros bytes y que no
+  haya `\ufffd`.
+
 ## Protocolo obligatorio
 1. Clasificar la intención: Plan o Act.
 2. Si hay duda **de objetivo o de alcance**: preguntar una vez con opciones concretas y parar. Las dudas sobre detalles equivalentes (un commit o dos, este nombre o aquel, este helper u otro) no se preguntan: se deciden.
