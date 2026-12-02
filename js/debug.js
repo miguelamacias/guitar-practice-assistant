@@ -6,8 +6,10 @@
 // The flag lives in localStorage, so it applies to the manager iframe too and
 // survives reloads until it is switched off.
 //
-// It also paints two amber badges (bottom-right, self-styled so no stylesheet
-// has to know about them):
+// It also makes the dry run impossible to miss: a fixed amber bar across the top
+// of the window (with a one-click way out, ?debug=0) plus a frame around the
+// viewport. A corner chip went unnoticed when the flag was left on by mistake.
+// The sandbox server keeps its small chip (bottom-right):
 //   DEBUG   - the client is not sending any write to the server.
 //   SANDBOX - the server is running against practice_sandbox.db (`--sandbox`).
 (function (GPH) {
@@ -89,14 +91,12 @@
         if (window.console) console.info('[debug] local session keys cleared');
     }
 
-    // ---- Badges ------------------------------------------------------------
-    const COLORS = {
-        debug: { bg: '#f0b429', fg: '#1a1a1a', border: '#8a6413' },
-        sandbox: { bg: '#b45309', fg: '#fff', border: '#f0b429' }
-    };
+    // ---- Sandbox chip ------------------------------------------------------
+    // Only the sandbox server uses a chip now: the dry-run flag paints a whole
+    // bar (see debugBar below), because a corner chip goes unnoticed.
     let badgeBox = null;
 
-    function addBadge(text, title, kind) {
+    function addBadge(text, title) {
         if (!document.body) return;
         if (!badgeBox) {
             badgeBox = document.createElement('div');
@@ -105,20 +105,66 @@
                 'display:flex;flex-direction:column;gap:6px;align-items:flex-end;pointer-events:none;';
             document.body.appendChild(badgeBox);
         }
-        const c = COLORS[kind] || COLORS.debug;
         const el = document.createElement('div');
         el.textContent = text;
         el.title = title || '';
         el.style.cssText = 'pointer-events:auto;cursor:help;padding:4px 10px;border-radius:12px;' +
             'font:700 11px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;letter-spacing:.5px;' +
-            'background:' + c.bg + ';color:' + c.fg + ';border:1px solid ' + c.border + ';' +
+            'background:#b45309;color:#fff;border:1px solid #f0b429;' +
             'box-shadow:0 2px 10px rgba(0,0,0,.5);white-space:nowrap;';
         badgeBox.appendChild(el);
     }
 
+    // ---- Debug bar ---------------------------------------------------------
+    // The corner chip was too easy to miss: walking into a session with the flag
+    // left on looks like a normal one and every write is silently blocked. A
+    // full-width bar plus a frame around the window cannot go unnoticed, and the
+    // bar carries the way out (one click, ?debug=0).
+    function debugBar() {
+        if (!document.body) return;
+        const bar = document.createElement('div');
+        bar.id = 'gphDebugBar';
+        bar.title = 'Dry run: every write is blocked (?debug=0 turns it off).'
+            + ' GPH.debug.dump() lists them.';
+        bar.style.cssText = [
+            'position:fixed', 'top:0', 'left:0', 'right:0', 'z-index:2147483001',
+            'display:flex', 'align-items:center', 'justify-content:center', 'gap:14px',
+            'flex-wrap:wrap', 'padding:7px 12px', 'background:#f0b429', 'color:#1a1a1a',
+            'border-bottom:2px solid #8a6413',
+            'font:700 12px/1.4 system-ui,-apple-system,Segoe UI,sans-serif',
+            'letter-spacing:.6px', 'text-transform:uppercase', 'text-align:center'
+        ].join(';');
+        const label = document.createElement('span');
+        label.textContent = 'Debug \u00b7 writes are blocked, nothing is saved';
+        bar.appendChild(label);
+        const off = document.createElement('button');
+        off.type = 'button';
+        off.textContent = 'Turn debug off';
+        off.title = 'Reloads with ?debug=0 (and clears the dry-run session keys)';
+        off.style.cssText = 'pointer-events:auto;cursor:pointer;padding:2px 10px;' +
+            'border-radius:10px;border:1px solid #1a1a1a;background:#1a1a1a;color:#f0b429;' +
+            'font:700 11px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;' +
+            'letter-spacing:.5px;text-transform:uppercase';
+        off.addEventListener('click', function () {
+            location.href = location.pathname + '?debug=0';
+        });
+        bar.appendChild(off);
+        document.body.appendChild(bar);
+
+        // The bar is fixed: make room so the header is never covered.
+        document.documentElement.classList.add('gph-debug-on');
+        document.body.style.paddingTop = (bar.offsetHeight || 32) + 10 + 'px';
+
+        // And a frame around the whole window, the same amber.
+        const style = document.createElement('style');
+        style.textContent = 'html.gph-debug-on::after{content:"";position:fixed;inset:0;' +
+            'pointer-events:none;z-index:2147483000;box-shadow:inset 0 0 0 3px #f0b429;}';
+        document.head.appendChild(style);
+    }
+
     function paint() {
         if (enabled) {
-            addBadge('DEBUG \u00b7 no log', 'Dry run: writes are blocked. ?debug=0 to disable. (GPH.debug.dump() to inspect)', 'debug');
+            debugBar();
             if (document.title.indexOf('DEBUG') < 0) document.title += ' \u00b7 DEBUG';
         }
         // Server-side sandbox: detected from /api/health (a GET, never blocked).
@@ -126,7 +172,7 @@
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (h) {
                 if (!h || !h.sandbox) return;
-                addBadge('SANDBOX \u00b7 ' + (h.db || ''), 'The server is using a throw-away database (' + (h.db || '') + '). Real data is untouched.', 'sandbox');
+                addBadge('SANDBOX \u00b7 ' + (h.db || ''), 'The server is using a throw-away database (' + (h.db || '') + '). Real data is untouched.');
                 if (document.title.indexOf('SANDBOX') < 0) document.title += ' \u00b7 SANDBOX';
             })
             .catch(function () { /* server down or old version */ });
