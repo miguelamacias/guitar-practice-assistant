@@ -20,10 +20,11 @@
     const KIND_LABELS = { youtube: 'YouTube', external: 'External', audio: 'Web audio', divider: 'Divider', folder: 'Local folder', song: 'Local song', file: 'Local file', widget: 'Widget' };
     // Sections that belong to a fixed panel: their rows render inside it, so they get
     // a `panel` chip instead of an icon; the eye shows or hides the whole panel.
-    const PANEL_NAMES = { theory: 'Theory', songbook: 'Songbook', rhythm: 'Rhythm', tools: 'Tools' };
+    const PANEL_NAMES = { theory: 'Theory', songbook: 'Songbook', rhythm: 'Rhythm', tools: 'Tools',
+        stats: 'Stats' };
     // The panel sections sit at the top of the list, in the order the strip shows
     // them, and never move: there is no order for them to keep.
-    const PANEL_ORDER = { theory: 0, songbook: 1, rhythm: 2, tools: 3 };
+    const PANEL_ORDER = { theory: 0, songbook: 1, rhythm: 2, tools: 3, stats: 4 };
     // Where each panel reads its colour from: the panels paint from these settings, so
     // the editor writes them instead of the section colour.
     const PANEL_COLOR_SETTING = {
@@ -63,7 +64,14 @@
 
     function colorOptions(sel) {
         const s = $('sColor'); s.innerHTML = '';
-        COLOR_DEFS.forEach(function (cd) {
+        const defs = COLOR_DEFS.slice();
+        // A colour that is not in the palette (a panel that picked its own, or a
+        // section from an older version) must still appear: otherwise the field
+        // looks empty and saving would wipe the colour.
+        if (sel && !defs.some(function (cd) { return cd.hex === sel; })) {
+            defs.unshift({ hex: sel, name: 'Current', text: '#fff' });
+        }
+        defs.forEach(function (cd) {
             const o = document.createElement('option');
             o.value = cd.hex;
             o.textContent = cd.name;
@@ -75,11 +83,13 @@
         applySelectColor();
     }
 
+    // The swatch follows the chosen option, whatever it is (the "Current" one is
+    // not in COLOR_DEFS, so looking the colour up by hex would paint it orange).
     function applySelectColor() {
         const s = $('sColor');
-        const cd = COLOR_DEFS.filter(function (c) { return c.hex === s.value; })[0] || COLOR_DEFS[0];
-        s.style.backgroundColor = cd.hex;
-        s.style.color = cd.text;
+        const opt = s.selectedOptions && s.selectedOptions[0];
+        s.style.backgroundColor = (opt && opt.style.backgroundColor) || COLOR_DEFS[0].hex;
+        s.style.color = (opt && opt.style.color) || COLOR_DEFS[0].text;
     }
 
     function showView(which) {
@@ -90,8 +100,6 @@
         r.classList.toggle('view-hidden', which !== 'routines');
         s.classList.toggle('view-hidden', which !== 'sections');
         if (a) a.classList.toggle('view-hidden', which !== 'about');
-        const h = $('viewHistory');
-        if (h) h.classList.toggle('view-hidden', which !== 'history');
         const x = $('viewExercises');
         if (x) x.classList.toggle('view-hidden', which !== 'exercises');
         const gu = $('viewGuitars');
@@ -101,11 +109,9 @@
         $('tabRoutines').classList.toggle('active', which === 'routines');
         $('tabSections').classList.toggle('active', which === 'sections');
         const tabA = $('tabAbout'); if (tabA) tabA.classList.toggle('active', which === 'about');
-        const tabH = $('tabHistory'); if (tabH) tabH.classList.toggle('active', which === 'history');
         const tabE = $('tabExercises'); if (tabE) tabE.classList.toggle('active', which === 'exercises');
         const tabG = $('tabGuitars'); if (tabG) tabG.classList.toggle('active', which === 'guitars');
         const tabS = $('tabSongbook'); if (tabS) tabS.classList.toggle('active', which === 'songbook');
-        if (which === 'history' && GPH.history) GPH.history.show();
         if (which === 'exercises' && GPH.exercises) {
             GPH.exercises.show();
             if (GPH.paths) GPH.paths.show();
@@ -320,20 +326,24 @@
         $('sectionEmpty').hidden = true;
         $('sectionEditor').hidden = false;
         $('sTitle').value = current.title || '';
-        // The colour stays in the header for every section: a panel reads it from its
-        // setting (free picker, any colour), a normal section from its own palette
-        // (select).
+        // The colour stays in the header for every section, with the same free
+        // picker: a panel with a colour setting of its own writes that setting,
+        // and a panel without one (Tools, Stats) keeps its own section colour,
+        // which is what it paints with. Normal sections keep the palette.
         const set = (current.key && PANEL_COLOR_SETTING[current.key]) || '';
+        const isPanel = !!current.key;
         const colorField = document.querySelector('.section-color-field');
-        if (colorField) colorField.hidden = !!current.key && !set;
+        if (colorField) colorField.hidden = false;
         const sel = $('sColor');
-        if (sel) sel.hidden = !!set;
+        if (sel) sel.hidden = isPanel;
         const colorLabel = document.querySelector('.section-color-field label');
-        if (colorLabel) colorLabel.htmlFor = set ? 'sPanelColor' : 'sColor';
+        if (colorLabel) colorLabel.htmlFor = isPanel ? 'sPanelColor' : 'sColor';
         const picker = $('sPanelColor');
         if (picker) {
-            picker.hidden = !set;
-            if (set) picker.value = panelColors[current.key] || current.color || '#888888';
+            picker.hidden = !isPanel;
+            if (isPanel) {
+                picker.value = (set ? panelColors[current.key] : current.color) || '#888888';
+            }
         }
         // The Theory panel keeps its tools and fretboard right here.
         const panel = $('theoryPanel');
@@ -369,7 +379,10 @@
         if (!current) return;
         await api('PUT', '/api/sections/' + current.id, {
             title: $('sTitle').value,
-            color: $('sColor').value,
+            // A panel without a colour setting keeps its colour in the section row
+            // (the picker); the rest keep whatever their select holds.
+            color: (current.key && !PANEL_COLOR_SETTING[current.key])
+                ? $('sPanelColor').value : $('sColor').value,
             group_id: $('sGroup').value ? parseInt($('sGroup').value, 10) : null
         });
         const items = current.items || [];
@@ -943,7 +956,7 @@
     function paintTabIcons() {
         const map = { tabRoutines: 'viewRoutines', tabExercises: 'viewExercises',
                       tabSections: 'viewSections', tabSongbook: 'viewSongbook',
-                      tabGuitars: 'viewGuitars', tabHistory: 'viewHistory',
+                      tabGuitars: 'viewGuitars',
                       tabAbout: 'viewAbout' };
         Object.keys(map).forEach(function (tabId) {
             const tab = $(tabId);
@@ -968,15 +981,15 @@
         const tabSongbook = $('tabSongbook');
         if (tabSongbook) tabSongbook.addEventListener('click', function () { showView('songbook'); });
         $('tabAbout').addEventListener('click', function () { showView('about'); });
-        const tabHistory = $('tabHistory');
-        if (tabHistory) tabHistory.addEventListener('click', function () { showView('history'); });
         const tabExercises = $('tabExercises');
         if (tabExercises) tabExercises.addEventListener('click', function () { showView('exercises'); });
         paintTabIcons();
-        // Deep link from the app (chart icon on the welcome card): manager.html?view=history
+        // Deep link from the app: the Songbook buttons open the overlay on their
+        // own tab (`manager.html?view=songbook`). Unknown values fall back to
+        // routines, which is the view the page already shows.
         try {
             const want = new URLSearchParams(location.search).get('view');
-            if (want && ['routines', 'sections', 'history', 'about', 'exercises', 'guitars',
+            if (want && ['routines', 'sections', 'about', 'exercises', 'guitars',
                 'songbook'].indexOf(want) >= 0) showView(want);
         } catch (e) { /* noop */ }
         $('newSectionBtn').addEventListener('click', newSection);
@@ -1005,9 +1018,17 @@
         if (resetAccentBtn) resetAccentBtn.addEventListener('click', resetAccent);
         var panelColorInput = $('sPanelColor');
         if (panelColorInput) panelColorInput.addEventListener('change', function () {
-            if (!current || !PANEL_COLOR_SETTING[current.key]) return;
-            panelColors[current.key] = this.value;
-            putSetting(PANEL_COLOR_SETTING[current.key], this.value);
+            if (!current || !current.key) return;
+            const set = PANEL_COLOR_SETTING[current.key];
+            if (set) {
+                panelColors[current.key] = this.value;
+                putSetting(set, this.value);
+            } else {
+                // Tools and Stats paint from their section colour: it is saved with
+                // the section, so the Save button turns dirty like for any edit.
+                current.color = this.value;
+                setDirty(true);
+            }
             renderSectionList();
         });
         loadPanelColors();

@@ -1,5 +1,7 @@
-// Practice History tab: KPIs, charts and the session log, all built from
+// Practice History: KPIs, charts and the session log, all built from
 // /api/sessions and /api/sessions/stats (no chart library, plain SVG/CSS).
+// It is the Stats section of the board in the app; the Manager no longer has a
+// History tab, so this module is the only implementation.
 (function (GPH) {
     'use strict';
 
@@ -29,11 +31,29 @@
         });
     }
 
-    // Area id -> label; the empty id is the group of the pre-catalog history.
+    // Area id -> label, from the same list the filter is filled with. Unknown ids
+    // fall back to the id itself, the empty one to "Unassigned".
+    let areaNames = {};
+
     function areaLabel(id) {
         if (!id) return 'Unassigned';
-        if (GPH.mgr && GPH.mgr.areaLabel) return GPH.mgr.areaLabel(id) || id;
-        return id;
+        return areaNames[id] || id;
+    }
+
+    // Exercise names for the session detail: the current catalog wins over the
+    // name stored with the session (a rename fixes the history too).
+    let catalogById = {};
+    let catalogAsked = false;
+
+    function loadCatalogOnce() {
+        if (catalogAsked) return;
+        catalogAsked = true;
+        fetch('/api/catalog', { cache: 'no-store' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (d) {
+                ((d && d.exercises) || []).forEach(function (ex) { catalogById[ex.id] = ex; });
+            })
+            .catch(function () { catalogAsked = false; });   // retried on the next open
     }
 
     // Stats URL with the optional filters; "_unassigned" is what the select
@@ -59,6 +79,8 @@
         ]).then(function (res) {
             let areas = [];
             try { areas = JSON.parse((res[0] && res[0].value) || '[]'); } catch (e) { areas = []; }
+            areaNames = {};
+            (areas || []).forEach(function (a) { areaNames[a.id] = a.label; });
             areaSel.innerHTML = '<option value="">All areas</option>';
             (areas || []).forEach(function (a) {
                 const o = document.createElement('option');
@@ -189,6 +211,20 @@
                 fmtDur(Math.round(avg)) + ' avg vs ' + fmtDur(Math.round(globalAvg)) + ' global'];
     }
 
+    // The record of the window: the single day with the most real practice time.
+    // `daily` is the timer (practiced_seconds), nearly the same figure every day,
+    // so the record is meaningless there; `activity` is the real clock, which is
+    // what the charts and "best day" should agree on.
+    function bestDayCard(stats) {
+        const rows = (stats.activity || stats.daily || [])
+            .filter(function (d) { return (d.seconds || 0) > 0; });
+        if (!rows.length) return ['Best day', '\u2014', 'no practice yet'];
+        const top = rows.slice().sort(function (a, b) {
+            return (b.seconds || 0) - (a.seconds || 0);
+        })[0];
+        return ['Best day', fmtDur(top.seconds), '~' + fmtDay(top.date) + '~'];
+    }
+
     function kpiCards(stats) {
         const t = stats.totals || {};
         const st = stats.states || {};
@@ -213,7 +249,8 @@
             ['Days practised', dp + ' / ' + dt, 'of the calendar days · ' + dayPct + '%'],
             ['Done exercises', closed ? Math.round(done / closed * 100) + '%' : '—', done + ' of ' + closed],
             topWeekdayCard(stats),
-            ['Current streak', streak + (streak === 1 ? ' day' : ' days'), streakNote(best)]
+            ['Current streak', streak + (streak === 1 ? ' day' : ' days'), streakNote(best)],
+            bestDayCard(stats)
         ];
         // Area cards come from the same by_area block the breakdown uses, so
         // the panel never needs an extra request for them.
@@ -469,40 +506,119 @@
             '<span>' + (days <= 60 ? 'Time per day' : 'Time per week') + '</span>' +
             '<span>' + esc(buckets.length ? buckets[buckets.length - 1].label : '') + '</span></div>';
     }
-    function donutChart(states) {
-        const partial = states.partial || 0;
-        const parts = [
-            { label: 'Done', value: states.done || 0, color: 'var(--accent, #e91e63)' },
-            { label: 'Partial', value: partial, color: '#f0b429' },
-            { label: 'Skipped', value: Math.max(0, (states.skipped || 0) - partial), color: '#8f8f8f' }
-        ];
-        const total = parts.reduce(function (s, p) { return s + p.value; }, 0) || 1;
+    // ---- Share donut: where the time went (area / exercise / slot) -----------
+    // The old "How exercises are closed" ring always read 100% done: a player who
+    // closes every exercise has nothing to see there. The same ring now splits the
+    // real practice time, and the dimension is a selector like the rankings one.
+    let donutDim = 'area';            // area | exercise | slot
+    const DONUT_DIMS = [['area', 'By: area'], ['exercise', 'By: exercise'], ['slot', 'By: slot']];
+    const DONUT_SLICES = 5;           // by name; the rest becomes one grey slice
+    const DONUT_COLORS = ['var(--accent, #e91e63)', '#f0b429', '#4dd0e1', '#9867c5', '#7cb342'];
+    const DONUT_OTHERS = '#8f8f8f';
+
+    function donutRows(stats) {
+        let rows;
+        if (donutDim === 'exercise') {
+            rows = (stats.by_exercise || []).map(function (x) {
+                return { label: x.name || 'Exercise', seconds: x.seconds || 0 };
+            });
+        } else if (donutDim === 'slot') {
+            rows = (stats.by_slot || []).map(function (x) {
+                return { label: x.name || 'Slot', seconds: x.seconds || 0 };
+            });
+        } else {
+            rows = (stats.by_area || []).map(function (x) {
+                return { label: areaLabel(x.area_id), seconds: x.seconds || 0 };
+            });
+        }
+        rows = rows.filter(function (r) { return r.seconds > 0; })
+            .sort(function (a, b) { return b.seconds - a.seconds; });
+        if (rows.length > DONUT_SLICES) {
+            const rest = rows.slice(DONUT_SLICES);
+            const seconds = rest.reduce(function (sum, r) { return sum + r.seconds; }, 0);
+            rows = rows.slice(0, DONUT_SLICES).concat([
+                { label: 'Others (' + rest.length + ')', seconds: seconds, others: true }
+            ]);
+        }
+        return rows;
+    }
+
+    function donutColor(row, index) {
+        return row.others ? DONUT_OTHERS : DONUT_COLORS[index % DONUT_COLORS.length];
+    }
+
+    // The ring is 130px wide: the centre label has to stay short.
+    function donutCentreLabel(text) {
+        const value = String(text == null ? '' : text);
+        return value.length > 14 ? value.slice(0, 13) + '\u2026' : value;
+    }
+
+    function donutBody(stats) {
+        const rows = donutRows(stats);
+        if (!rows.length) return '<div class="hist-empty-row">No practice recorded.</div>';
+        const total = rows.reduce(function (sum, r) { return sum + r.seconds; }, 0) || 1;
         // r + stroke/2 must stay inside the 120 viewBox (half = 60) or the SVG
         // clips the ring and the circle looks squared off: 50 + 9 = 59.
         const R = 50, C = 2 * Math.PI * R;
         let offset = 0;
-        const arcs = parts.map(function (p) {
-            const len = (p.value / total) * C;
-            const arc = '<circle cx="60" cy="60" r="' + R + '" fill="none" stroke="' + p.color +
-                '" stroke-width="18" stroke-dasharray="' + len.toFixed(2) + ' ' + (C - len).toFixed(2) +
-                '" stroke-dashoffset="' + (-offset).toFixed(2) + '" transform="rotate(-90 60 60)"></circle>';
+        const arcs = rows.map(function (r, i) {
+            const len = (r.seconds / total) * C;
+            const arc = '<circle cx="60" cy="60" r="' + R + '" fill="none" stroke="' +
+                donutColor(r, i) + '" stroke-width="18" stroke-dasharray="' + len.toFixed(2) +
+                ' ' + (C - len).toFixed(2) + '" stroke-dashoffset="' + (-offset).toFixed(2) +
+                '" transform="rotate(-90 60 60)"><title>' + esc(r.label) + ': ' +
+                esc(fmtDur(r.seconds)) + '</title></circle>';
             offset += len;
             return arc;
         }).join('');
-        const legend = parts.map(function (p) {
-            return '<span class="hist-legend-item"><i style="background:' + p.color + '"></i>' +
-                esc(p.label) + ' · ' + p.value + ' (' + Math.round(p.value / total * 100) + '%)</span>';
+        const legend = rows.map(function (r, i) {
+            return '<span class="hist-legend-item"><i style="background:' + donutColor(r, i) +
+                '"></i>' + esc(r.label) + ' \u00b7 ' + fmtDur(r.seconds) + ' (' +
+                Math.round(r.seconds / total * 100) + '%)</span>';
         }).join('');
+        const top = rows[0];
         return '<div class="hist-donut-wrap">' +
             '<svg viewBox="0 0 120 120" class="hist-donut">' + arcs +
             '<text x="60" y="57" text-anchor="middle" class="hist-donut-big">' +
-            Math.round((parts[0].value / total) * 100) + '%</text>' +
-            '<text x="60" y="76" text-anchor="middle" class="hist-donut-small">Done</text></svg>' +
+            Math.round(top.seconds / total * 100) + '%</text>' +
+            '<text x="60" y="76" text-anchor="middle" class="hist-donut-small">' +
+            esc(donutCentreLabel(top.label)) + '</text></svg>' +
             '<div class="hist-legend">' + legend + '</div></div>';
     }
 
+    function donutCard(stats) {
+        const options = DONUT_DIMS.map(function (d) {
+            return '<option value="' + d[0] + '"' + (donutDim === d[0] ? ' selected' : '') + '>' +
+                d[1] + '</option>';
+        }).join('');
+        return '<div class="hist-chart-head"><h3>Where the time goes</h3>' +
+            '<select id="histDonutDim" class="hist-select" aria-label="Split the time by">' +
+            options + '</select></div>' +
+            '<div id="histDonutBody">' + donutBody(stats) + '</div>';
+    }
+
+    // Only the ring is redrawn when the dimension changes, so the page keeps its
+    // scroll (the rankings selector works the same way).
+    function bindDonut(root) {
+        const sel = root.querySelector('#histDonutDim');
+        if (!sel) return;
+        sel.addEventListener('change', function () {
+            donutDim = this.value === 'exercise' ? 'exercise'
+                : this.value === 'slot' ? 'slot' : 'area';
+            const box = $('histDonutBody');
+            if (box && lastStats) {
+                box.innerHTML = donutBody(lastStats);
+                return;
+            }
+            load();
+        });
+    }
+
     function heatmapChart(cells) {
-        const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+        // Full weekday names: the label column has room for "Wednesday", and the
+        // axis reads better than "Wed".
+        const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday',
+            'Saturday', 'Sunday'];
         const grid = {};
         let max = 1;
         (cells || []).forEach(function (c) {
@@ -562,7 +678,7 @@
                 (partial ? '<span class="hist-chip is-partial" title="skipped after some work">' + partial + '</span>' : '') +
                 '</td>' +
                 '<td class="hist-nowrap"><span class="hist-status is-' + esc(s.status) + '">' + esc(s.status) + '</span></td>' +
-                '<td><button class="btn small hist-detail-btn" data-id="' + s.id + '">Details</button></td>' +
+                '<td><button class="hist-btn hist-detail-btn" data-id="' + s.id + '">Details</button></td>' +
                 '</tr>';
         }).join('');
         return '<div class="hist-table-wrap"><table class="hist-table"><thead><tr>' +
@@ -705,8 +821,8 @@
             const overText = extra
                 ? (extra < 60 ? '+' + Math.round(extra) + 's' : '+' + fmtDur(extra))
                 : '';
-            const cat = (it.catalog_exercise_id != null && GPH.mgr && GPH.mgr.catalogById)
-                ? GPH.mgr.catalogById(it.catalog_exercise_id) : null;
+            const cat = (it.catalog_exercise_id != null)
+                ? catalogById[it.catalog_exercise_id] : null;
             // The current catalog name wins (a rename fixes the history too);
             // the snapshot name covers a deleted exercise.
             const exName = cat ? cat.name : (it.catalog_name || '');
@@ -794,25 +910,37 @@
     }
 
     // The two ranking cards; they read the stats of the last load (no extra request).
+    // "Most skipped" told a player who closes every exercise nothing, so the twin of
+    // "most time invested" is how often each one comes up: same rows, other metric.
+    // Both dimensions carry `sessions`, so the selector keeps working either way.
     function rankCards() {
         const stats = lastStats || {};
         const byExercise = rankMode === 'exercise';
         const tag = byExercise ? ' (by exercise)' : ' (by slot)';
         const empty = byExercise ? 'No exercises recorded in this period.' : 'Not enough data yet.';
-        const emptySkipped = 'Nothing skipped in this period.';
-        const skippedSrc = (byExercise ? stats.top_skipped_exercise : stats.top_skipped) || [];
+        const src = (byExercise ? stats.by_exercise : stats.by_slot) || [];
+        const freqSrc = src.slice()
+            .filter(function (r) { return (r.sessions || 0) > 0; })
+            // Ties are common (a stable routine practices the same slots every
+            // time): the one with more time wins, so the five are not an accident.
+            .sort(function (a, b) {
+                return ((b.sessions || 0) - (a.sessions || 0)) ||
+                    ((b.seconds || 0) - (a.seconds || 0));
+            })
+            .slice(0, 5);
         const timeSrc = (byExercise ? stats.top_time_exercise : stats.top_time) || [];
-        const skipped = skippedSrc.map(function (r) {
-            const pct = r.total ? Math.round(r.skipped / r.total * 100) : 0;
+        const freq = freqSrc.map(function (r) {
+            const n = r.sessions || 0;
             return '<li><span class="hist-rank-name">' + esc(r.name) + '</span>' +
-                '<span class="hist-rank-val">' + pct + '% skipped</span></li>';
-        }).join('') || '<li class="hist-empty-row">' + esc(emptySkipped) + '</li>';
+                '<span class="hist-rank-val">' + n + (n === 1 ? ' session' : ' sessions') +
+                '</span></li>';
+        }).join('') || '<li class="hist-empty-row">' + esc(empty) + '</li>';
         const time = timeSrc.map(function (r) {
             return '<li><span class="hist-rank-name">' + esc(r.name) + '</span>' +
                 '<span class="hist-rank-val">' + fmtDur(r.seconds) + '</span></li>';
         }).join('') || '<li class="hist-empty-row">' + esc(empty) + '</li>';
-        return '<div class="hist-chart"><h3>Most skipped' + tag + '</h3><ul class="hist-rank">' +
-            skipped + '</ul></div>' +
+        return '<div class="hist-chart"><h3>Most sessions' + tag + '</h3><ul class="hist-rank">' +
+            freq + '</ul></div>' +
             '<div class="hist-chart"><h3>Most time invested' + tag + '</h3><ul class="hist-rank">' +
             time + '</ul></div>';
     }
@@ -831,11 +959,11 @@
         const from = page * PAGE_SIZE + 1;
         const to = Math.min(totalSessions, (page + 1) * PAGE_SIZE);
         return '<div class="hist-pager">' +
-            '<button class="btn small hist-page-btn" data-go="prev"' + (page <= 0 ? ' disabled' : '') +
+            '<button class="hist-btn hist-page-btn" data-go="prev"' + (page <= 0 ? ' disabled' : '') +
             '>← Newer</button>' +
             '<span class="hist-page-info">' + from + '–' + to + ' of ' + totalSessions +
             ' <span class="hist-page-sub">page ' + (page + 1) + ' / ' + pages + '</span></span>' +
-            '<button class="btn small hist-page-btn" data-go="next"' + (page >= pages - 1 ? ' disabled' : '') +
+            '<button class="hist-btn hist-page-btn" data-go="next"' + (page >= pages - 1 ? ' disabled' : '') +
             '>Older →</button>' +
             '</div>';
     }
@@ -924,8 +1052,7 @@
             // Real clock, like Welcome: `daily` counts practiced_seconds (the
             // timer), which is usually the same planned routine time every day.
             dailyChart(stats.activity || stats.daily) + '</div>' +
-            '<div class="hist-chart hist-chart-wide"><h3>How exercises are closed</h3>' +
-            donutChart(stats.states) + '</div>' +
+            '<div class="hist-chart hist-chart-wide">' + donutCard(stats) + '</div>' +
             '<div class="hist-chart hist-chart-wide"><h3>When you practise</h3>' +
             heatmapChart(stats.heatmap) + '</div>' +
             '</div>' + rankings(stats) +
@@ -942,24 +1069,29 @@
         if (which) days = which;
         const body = $('histBody');
         if (!body) return;
+        loadCatalogOnce();
         document.querySelectorAll('.hist-range-btn').forEach(function (b) {
             b.classList.toggle('active', parseInt(b.getAttribute('data-days'), 10) === days);
         });
-        fillFilters();
         body.innerHTML = '<div class="hist-empty">Loading…</div>';
-        Promise.all([api(statsUrl()),
+        // The filters first: they carry the area names the cards and the donut
+        // print, and without them the very first paint shows the raw ids. On every
+        // later load it resolves at once.
+        Promise.all([fillFilters(),
+                     api(statsUrl()),
                      api('/api/sessions?limit=' + PAGE_SIZE + '&offset=' + page * PAGE_SIZE)])
             .then(function (res) {
-                totalSessions = (res[1] && res[1].total) || 0;
-                const list = (res[1] && res[1].sessions) || [];
+                totalSessions = (res[2] && res[2].total) || 0;
+                const list = (res[2] && res[2].sessions) || [];
                 if (!list.length && page > 0) {          // page out of range
                     page = 0;
                     return load();
                 }
-                body.innerHTML = render(res[0], list);
+                body.innerHTML = render(res[1], list);
                 bindDetails(body);
                 bindPager(body);
                 bindRank(body);
+                bindDonut(body);
             });
     }
 
@@ -994,7 +1126,9 @@
         }
     }
 
-    GPH.history = { init: init, show: function () { load(); }, load: load };
+    // The board asks for a fresh read every time the Stats panel opens; the
+    // range buttons and the filters are wired once, at load.
+    GPH.practiceHistory = { init: init, show: function () { load(); }, load: load };
     init();
 })(window.GPH = window.GPH || {});
 

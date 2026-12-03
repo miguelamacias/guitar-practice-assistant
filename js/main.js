@@ -174,9 +174,10 @@
         if (GPH.songbook && GPH.songbook.refresh) GPH.songbook.refresh();
     }
 
-    // `view` opens the Manager straight on that tab (e.g. 'history'): that is
-    // what the little chart icon on the welcome card uses. `params` adds extra
-    // query values (the Songbook uses `new=1` for its "+ New song" bar).
+    // `view` opens the Manager straight on that tab (the Songbook buttons use
+    // 'songbook'). `params` adds extra query values (the Songbook uses `new=1`
+    // for its "+ New song" bar). The practice history is not here any more: it
+    // is the Stats panel of the app board, so it opens without leaving the page.
     function openManager(view, params) {
         const ov = document.getElementById('managerOverlay');
         const fr = document.getElementById('managerFrame');
@@ -200,11 +201,17 @@
         refreshSongbook();
     }
 
+    // The welcome card's chart strip and the "h" key open the Stats panel of the
+    // board: the practice history lives in the app now, not in the Manager.
+    function openStats() {
+        if (GPH.boards && GPH.boards.openPanel) GPH.boards.openPanel('stats');
+    }
+
     function wireManagerOverlay() {
         const manageBtn = document.getElementById('manageBtn');
         if (manageBtn) manageBtn.addEventListener('click', function (e) { e.preventDefault(); openManager(); });
         const histBtn = document.getElementById('welcomeHistBtn');
-        if (histBtn) histBtn.addEventListener('click', function (e) { e.preventDefault(); openManager('history'); });
+        if (histBtn) histBtn.addEventListener('click', function (e) { e.preventDefault(); openStats(); });
         const closeBtn = document.getElementById('managerCloseBtn');
         if (closeBtn) closeBtn.addEventListener('click', closeManager);
         const bd = document.getElementById('managerBackdrop');
@@ -219,7 +226,7 @@
                           t.tagName === 'SELECT' || t.isContentEditable)) return;
                 if (ov && ov.classList.contains('is-open')) return;
                 const wc = document.getElementById('welcomeCard');
-                if (wc && !wc.classList.contains('is-hidden')) openManager('history');
+                if (wc && !wc.classList.contains('is-hidden')) openStats();
             }
         });
     }

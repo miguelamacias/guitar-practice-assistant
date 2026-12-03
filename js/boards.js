@@ -11,7 +11,10 @@
         { key: 'theory', title: 'Theory', el: 'fretboardSection', icon: 'theory' },
         { key: 'songbook', title: 'Songbook', el: 'songbookSection', icon: 'songbook' },
         { key: 'rhythm', title: 'Rhythm', el: 'rhythmSection', icon: 'rhythm' },
-        { key: 'tools', title: 'Tools', el: 'toolsSection', icon: 'toolbox' }
+        { key: 'tools', title: 'Tools', el: 'toolsSection', icon: 'toolbox' },
+        // Practice history: the KPIs, the charts and the session log that used to
+        // be the Manager's History tab (js/practiceHistory.js paints it).
+        { key: 'stats', title: 'Stats', el: 'statsSection', icon: 'stats' }
     ];
     const ICONS = {
         // An open book: Theory is study, not a list.
@@ -24,6 +27,8 @@
         rhythm: '<path d="M9.4 3.8h5.2l3 16.4H6.4Z"></path>' +
             '<path d="M5.4 20.2h13.2"></path>' +
             '<path d="M11.9 16.6 14.6 8.8"></path>',
+        // Three bars: the same glyph the welcome card uses for the history.
+        stats: '<path d="M5.5 20V11"></path><path d="M12 20V4.5"></path><path d="M18.5 20V14.5"></path>',
         folder: '<path d="M4 7h5l2 2h9v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z"></path>',
         list: '<path d="M4 7h16M4 12h16M4 17h10"></path>',
         // A toolbox (the catch-all panel): a case with its handle and latch.
@@ -221,13 +226,20 @@
         applySectionColor(def);
         if (def.key === 'theory') initTheoryTools();
         if (def.key === 'tools') initTools();
+        // Fresh read every time it opens: a session finished a minute ago shows up.
+        if (def.key === 'stats' && GPH.practiceHistory) GPH.practiceHistory.show();
         renderPanelExtras(def);
     }
 
     // The panels with a colour setting get --sec-color from main.js; Tools has no
     // setting of its own, so its own section colour is what paints it.
+    // The panels that paint from their own section colour (a plain `--sec-color`):
+    // Tools hands it to its widgets, Stats to its cards, ring and heat grid. Theory,
+    // Songbook and Rhythm read theirs from a setting instead.
+    const SECTION_COLORED = { tools: true, stats: true };
+
     function applySectionColor(def) {
-        if (def.key !== 'tools') return;
+        if (!SECTION_COLORED[def.key]) return;
         const node = panelNode(def);
         const holder = panelHolder(def);
         if (node && holder && holder.color) node.style.setProperty('--sec-color', holder.color);

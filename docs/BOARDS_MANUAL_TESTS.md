@@ -32,7 +32,7 @@ de iconos** arriba y **un board abierto** debajo. Ya no existen el botón
 ## 1. Tira de iconos
 
 - [ ] Arriba del todo hay **una tira horizontal** con un icono por panel fijo
-  (**Theory**, **Songbook**, **Rhythm**, **Tools**), un separador, y después **Backing
+  (**Theory**, **Songbook**, **Rhythm**, **Tools**, **Stats**), un separador, y después **Backing
   Tracks** y **Tools** (los dos grupos).
 - [ ] Cada icono lleva nombre y, a la derecha, un número pequeño (las filas
   visibles); los paneles fijos no llevan número.
@@ -79,9 +79,9 @@ de iconos** arriba y **un board abierto** debajo. Ya no existen el botón
 - [ ] En **Manager > Sections > Tools**, *Add item → Widget* ofrece sólo los cinco
   del panel: nada de metrónomo, batería ni mástil, que tienen su propio panel.
 
-## 4. Paneles fijos (Theory, Songbook, Rhythm, Tools)
+## 4. Paneles fijos (Theory, Songbook, Rhythm, Tools, Stats)
 
-- [ ] Los cuatro paneles van **sin tarjeta propia ni título dentro**: el tablero ya es
+- [ ] Los cinco paneles van **sin tarjeta propia ni título dentro**: el tablero ya es
   la superficie y el icono de la tira ya los nombra. No debe verse un marco ni un
   `h2` repetido dentro del board.
 - [ ] **Theory** muestra **cuatro cabeceras**: *Fretboard Trainer*, *Scales &
@@ -134,6 +134,26 @@ de iconos** arriba y **un board abierto** debajo. Ya no existen el botón
 - [ ] Añade una fila cualquiera (un enlace, un PDF, una carpeta) a la sección
   *Theory*, *Songbook*, *Rhythm* o *Tools*: aparece **debajo** del panel, separada por una
   línea, como una lista más.
+
+**Panel *Stats*** (la práctica entera: antes era la pestaña *History* del Manager, que
+ya no existe; aquí también está el log de sesiones).
+
+- [ ] Al abrir **Stats** salen las tarjetas de cifras, los gráficos (*Activity*,
+  *Practice per day/week*, *Where the time goes*, *When you practise*), los
+  rankings y, debajo, **Last sessions** con 20 por página.
+- [ ] El donut **Where the time goes** cambia de dimensión con su selector:
+  **area / exercise / slot**. El centro muestra el mayor trozo y la leyenda el
+  tiempo y el % de cada uno (los cinco mayores; el resto va junto en *Others*).
+- [ ] Los filtros responden: **Group by** (day/area/exercise/slot), **área**,
+  **rutina** y el rango **30 días / 90 días / 1 año** (el activo se resalta).
+- [ ] *Details* despliega el desglose por ejercicio: tiempo real / plan y, si se
+  pasó, el extra en verde. Al pasar el ratón por una fila sale el tooltip con la
+  telemetría (metrónomo, herramientas usadas).
+- [ ] El icono del gráfico del **welcome** y la tecla **h** abren este panel (ya no
+  saltan al Manager).
+- [ ] En **Manager > Sections > Stats**, el ojo muestra u oculta el panel en la tira.
+- [ ] El panel se **refresca al abrirlo**: termina una sesión, cierra el board,
+  vuelve a abrirlo y la sesión nueva está arriba.
 
 ## 5. Asistente plegable
 
@@ -210,7 +230,8 @@ de iconos** arriba y **un board abierto** debajo. Ya no existen el botón
 
 - [ ] **Rutinas**: pestaña Routines del Manager y la pantalla de práctica
   (temporizador, siguiente/omitir, finalizar) funcionan como antes.
-- [ ] **Historial** y **estadísticas**: los gráficos y totales siguen saliendo.
+- [ ] **Estadísticas**: el panel *Stats* sigue pintando sus gráficos y totales
+  (la pestaña *History* del Manager ya no existe: todo vive en el panel).
 - [ ] **Ejercicios** y sus herramientas: los botones que abren metrónomo o caja
   de ritmos llevan al panel Rhythm con el foco en el widget.
 - [ ] **Ajustes**: queda **App color (accent)** con su *Reset*. Los colores de los

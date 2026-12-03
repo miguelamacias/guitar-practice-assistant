@@ -21,7 +21,7 @@ body {
 .mgr-header h1 { font-size: var(--fs-title); margin: 0; }
 .mgr-header a { color: var(--accent-blue); text-decoration: none; font-size: var(--fs-body); }
 .layout { display: grid; grid-template-columns: 400px 1fr; gap: 14px; align-items: start; }
-@media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+@media (max-width: 980px) { .layout { grid-template-columns: 1fr; }}
 /* View header icon (accent colored) */
 .view-title { display: flex; align-items: center; gap: 10px; }
 .view-icon { width: 20px; height: 20px; color: var(--accent); flex: 0 0 auto; }
@@ -81,8 +81,7 @@ body {
 }
 @keyframes mgrDirtyPulse {
     0%, 100% { box-shadow: 0 0 0 1px rgba(255, 179, 0, 0.24), 0 0 6px rgba(255, 179, 0, 0.14); }
-    50% { box-shadow: 0 0 0 2px rgba(255, 179, 0, 0.48), 0 0 10px rgba(255, 179, 0, 0.26); }
-}
+    50% { box-shadow: 0 0 0 2px rgba(255, 179, 0, 0.48), 0 0 10px rgba(255, 179, 0, 0.26); }}
 .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
 .field label { font-size: var(--fs-body); color: var(--muted); }
 /* Inline row inside a field (e.g. "On routine finish": select + BPM) */
@@ -148,7 +147,7 @@ select {
 .section-item > .drag-handle { margin-right: -2px; }
 .exercise { background: var(--surface-sunk); border: 1px solid var(--line-soft); border-radius: var(--r-row); padding: 10px; margin-bottom: 8px; }
 .exercise .ex-fields { display: grid; grid-template-columns: minmax(0, 1fr) 90px auto; gap: 8px; align-items: center; }
-@media (max-width: 720px) { .exercise .ex-fields { grid-template-columns: 1fr; } }
+@media (max-width: 720px) { .exercise .ex-fields { grid-template-columns: 1fr; }}
 .ex-actions { display: flex; gap: 4px; }
 .empty { color: var(--muted); font-size: var(--fs-body); padding: 10px; }
 .add-ex { border-style: dashed; }
@@ -227,7 +226,7 @@ select {
 .add-main > input[type=text] { flex: 1 1 auto; min-width: 0; }
 .add-main > #newWidgetKey { flex: 0 1 260px; }
 .add-main .mini { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 760px) { .add-head, .add-head--compact { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .add-head, .add-head--compact { grid-template-columns: 1fr; }}
 /* Form fields that live next to text inputs: same control as the inputs.
    #sGroup belongs to the section editor, next to the title and subtitle fields.
    #catArea is the Area select of the exercise editor. */
@@ -248,7 +247,7 @@ select {
 .item-head--divider { grid-template-columns: 108px 1fr auto; }
 .item-foot { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
 .item-foot > input, .item-foot > .item-url { flex: 1; min-width: 0; }
-@media (max-width: 760px) { .item-head { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .item-head { grid-template-columns: 1fr; }}
 .item-kind { font-size: var(--fs-micro); text-transform: uppercase; color: var(--muted); letter-spacing: 0.5px; }
 .item-url { font-size: var(--fs-label); color: var(--muted); word-break: break-all; }
 .item-actions { display: flex; gap: 4px; flex-shrink: 0; margin-left: auto; }
@@ -439,248 +438,6 @@ label.sub-check input { margin: 0; flex: 0 0 auto; }
 .topbar-actions .btn { background: transparent; }
 .topbar-actions .btn:hover { background: color-mix(in srgb, var(--accent-red) 12%, transparent); }
 .topbar-actions { display: flex; align-items: center; gap: 12px; }
-
-/* ---------------------------- Practice History ---------------------------- */
-.hist-range { display: flex; gap: 6px; }
-.hist-range-btn.active { background: var(--accent); border-color: var(--accent); color: var(--text-strong); }
-.hist-body { padding-bottom: 30px; }
-
-.hist-kpis {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 10px;
-    margin-bottom: 16px;
-}
-.hist-kpi {
-    background: var(--wash);
-    border: 1px solid var(--line);
-    border-radius: var(--r-board);
-    padding: 12px 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;              /* a grid item must be able to shrink */
-    overflow: hidden;
-}
-.hist-kpi-value { font-size: var(--fs-display); font-weight: bold; color: var(--text-strong); overflow-wrap: anywhere; }
-/* Word values (area names) are long: smaller type, and they may wrap. */
-.hist-kpi.is-text .hist-kpi-value { font-size: var(--fs-title); line-height: 1.25; }
-.hist-kpi-label { font-size: var(--fs-label); text-transform: uppercase; letter-spacing: 0.6px; color: var(--accent); }
-.hist-kpi-note { font-size: var(--fs-micro); color: var(--muted); }
-.hist-kpi-frag { white-space: nowrap; }
-
-.hist-charts {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-    margin-bottom: 16px;
-}
-.hist-chart {
-    background: var(--wash);
-    border: 1px solid var(--line);
-    border-radius: var(--r-board);
-    padding: 12px 14px;
-    min-width: 0;
-}
-.hist-chart-wide { grid-column: span 2; }
-.hist-chart h3 { margin: 0 0 10px; font-size: var(--fs-body); text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
-
-.hist-bars { display: flex; align-items: flex-end; gap: 2px; height: 120px; }
-.hist-bar-col { flex: 1 1 0; display: flex; align-items: flex-end; height: 100%; min-width: 0; }
-.hist-bar { display: block; width: 100%; background: var(--accent); border-radius: 2px 2px 0 0; }
-.hist-bar-col:hover .hist-bar { background: var(--text-strong); }
-.hist-axis { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; font-size: var(--fs-micro); color: var(--muted); }
-
-.hist-donut-wrap { display: flex; align-items: center; gap: 26px; flex-wrap: wrap; }
-.hist-donut { width: 130px; height: 130px; flex: 0 0 auto; }
-.hist-donut-big { fill: var(--text-strong); font-size: var(--fs-title); font-weight: bold; }
-.hist-donut-small { fill: var(--muted); font-size: var(--fs-nano); }
-.hist-legend { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: var(--fs-body); color: var(--text-soft); }
-.hist-legend-item { display: flex; align-items: center; gap: 7px; }
-.hist-legend-item i { width: 11px; height: 11px; border-radius: 3px; flex: 0 0 auto; }
-
-.hist-heat { display: flex; flex-direction: column; gap: 3px; }
-.hist-heat-row { display: flex; align-items: center; gap: 3px; }
-.hist-heat-label { width: 32px; font-size: var(--fs-micro); color: var(--muted); flex: 0 0 auto; }
-.hist-heat-cell { flex: 1 1 0; height: 13px; border-radius: 2px; background: var(--accent); min-width: 0; }
-.hist-heat-hours { margin-top: 3px; }
-.hist-heat-hour {
-    flex: 1 1 0; min-width: 0; text-align: center; font-size: var(--fs-nano);
-    color: var(--muted); letter-spacing: -0.2px;
-}
-
-/* Activity calendar. Two shapes share one look: a strip of day chips for short
-   ranges and a week grid for a full year. Cell size comes from the card width
-   (--cols / --n) with a ceiling, so a wide card is not half empty and a narrow
-   one scrolls instead of shrinking to nothing. */
-.hist-act-scroll { overflow-x: auto; padding-bottom: 2px; }
-.hist-act { --act-gap: 4px; display: inline-block; min-width: 100%; }
-.hist-act-row { display: flex; align-items: center; gap: var(--act-gap); }
-.hist-act-row + .hist-act-row { margin-top: var(--act-gap); }
-.hist-act-label { width: 32px; flex: 0 0 32px; font-size: var(--fs-micro); color: var(--muted); }
-
-.hist-act-cell, .hist-act-slot, .hist-act-swatch {
-    display: block; border-radius: 2px; background: var(--line-soft);
-}
-.hist-act-cell.is-out { background: transparent; }
-.hist-act-cell.is-today, .hist-act-slot.is-today { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55); }
-
-/* Year grid: 36px is the weekday label (32) plus the gap after it. */
-.hist-act-cell, .hist-act-month {
-    flex: 0 0 auto;
-    width: clamp(12px, calc((100% - 36px - (var(--cols) - 1) * var(--act-gap)) / var(--cols)), 26px);
-    aspect-ratio: 1 / 1;
-}
-.hist-act-month {
-    aspect-ratio: auto; height: 14px; line-height: 12px;
-    font-size: var(--fs-nano); color: var(--muted); white-space: nowrap; overflow: visible;
-}
-
-/* Short ranges: one chip per day, a wider gap every Monday. */
-.hist-act-strip-wrap { --act-gap: 3px; --act-week: clamp(6px, 1vw, 16px); }
-.hist-act-strip { display: flex; gap: var(--act-gap); }
-.hist-act-slot {
-    flex: 0 0 auto;
-    width: clamp(9px, calc((100% - (var(--n) - 1) * var(--act-gap)
-        - (var(--w) - 1) * var(--act-week)) / var(--n)), 64px);
-    aspect-ratio: 1 / 1;
-    min-height: 22px;               /* a 90 day ribbon still needs some body */
-}
-.hist-act-slot.is-week { margin-left: var(--act-week); }
-.hist-act-slot.is-numbered { display: flex; align-items: center; justify-content: center; }
-.hist-act-slot.is-numbered span { font-size: clamp(0.62rem, 0.95vw, 0.95rem); line-height: 1; color: rgba(255, 255, 255, 0.82); }
-.hist-act-months .hist-act-slot {
-    aspect-ratio: auto; height: 14px; min-height: 0; line-height: 12px;
-    font-size: var(--fs-nano); color: var(--muted); text-align: center;
-    white-space: nowrap; overflow: visible; background: transparent;
-}
-.hist-act-swatch { width: 12px; flex: 0 0 12px; aspect-ratio: 1 / 1; }
-
-/* 90 days: 3 rows of square cells using the full card width. */
-.hist-act-wrap {
-    display: grid;
-    grid-template-columns: repeat(var(--act-cols), minmax(0, 1fr));
-    gap: var(--act-gap, 4px);
-}
-.hist-act-wrap .hist-act-cell {
-    width: auto; height: auto; min-width: 0; flex: none;
-}
-
-.hist-act-foot {
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    flex-wrap: wrap; margin-top: 8px; font-size: var(--fs-micro); color: var(--muted);
-}
-.hist-act-legend { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
-.hist-act-swatches { display: flex; align-items: center; gap: 3px; margin: 0 5px; }
-
-.hist-table-wrap { overflow-x: auto; }
-.hist-table { width: 100%; border-collapse: collapse; font-size: var(--fs-body); }
-.hist-table th {
-    text-align: left; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.6px;
-    color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line-strong);
-}
-.hist-table td { padding: 6px 8px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
-/* Only session rows react to the pointer: the detail row spans the table and
-   would otherwise light up the whole block at once. */
-.hist-table tbody tr.hist-row:hover { background: var(--wash); }
-/* The whole row toggles its details, so it has to look clickable. */
-.hist-table tbody tr.hist-row { cursor: pointer; }
-.hist-table tbody tr.hist-row.is-open { background: var(--line-soft); }
-.hist-nowrap { white-space: nowrap; }
-.hist-wall-txt { color: var(--muted); font-size: var(--fs-body); }
-.hist-th-sub { color: var(--muted); font-weight: normal; }
-/* Inside the cell: the flex box must not be the <td> itself, or the cell stops
-   being a table-cell and its bottom border no longer lines up with the row. */
-.hist-plan { display: inline-flex; align-items: center; gap: 8px; }
-.hist-plan-bar { width: 64px; height: 6px; border-radius: 3px; background: var(--line-strong); overflow: hidden; }
-.hist-plan-bar i { display: block; height: 100%; background: var(--accent-green); }
-.hist-plan-txt { font-size: var(--fs-label); color: var(--muted); }
-
-.hist-chip { display: inline-block; min-width: 20px; text-align: center; border-radius: var(--r-row); padding: 1px 6px; font-size: var(--fs-label); margin-right: 4px; }
-.hist-chip.is-done { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text-strong); }
-.hist-chip.is-partial { background: rgba(240, 180, 41, 0.18); color: #f0c674; }
-.hist-chip.is-skipped { background: var(--line); color: var(--text-soft); }
-.hist-tag {
-    font-size: var(--fs-nano); text-transform: uppercase; letter-spacing: 0.5px; color: #f0b429;
-    border: 1px solid rgba(240, 180, 41, 0.45); border-radius: var(--r-card); padding: 0 5px; margin-left: 4px;
-}
-.hist-extra { color: var(--accent-green); }
-
-.hist-status { font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.5px; }
-.hist-status.is-finished { color: var(--accent-green); }
-.hist-status.is-abandoned { color: #e08a8a; }
-.hist-status.is-open { color: #f0b429; }
-
-.hist-detail-row td { background: rgba(0, 0, 0, 0.25); }
-.hist-detail-list { margin: 0; padding: 4px 0; list-style: none; display: grid; gap: 3px; }
-/* Zebra: the exercise name and its time sit at opposite ends of a wide row, so
-   alternating bands are what lets you follow one line across. */
-.hist-detail-item {
-    display: flex; align-items: center; gap: 10px; font-size: var(--fs-label);
-    padding: 3px 6px; border-radius: var(--r-row);
-}
-.hist-detail-item[data-tip] { cursor: help; }
-.hist-detail-item[data-tip]:focus-visible {
-    outline: 1px dotted rgba(255, 255, 255, 0.35); outline-offset: 2px;
-}
-.hist-detail-item:nth-child(odd) { background: var(--line-soft); }
-/* Following one line across beats lighting the whole block: only this item. */
-.hist-detail-item:hover { background: var(--line-strong); }
-.hist-detail-state { width: 108px; flex: 0 0 auto; text-transform: uppercase; font-size: var(--fs-micro); letter-spacing: 0.4px; color: var(--muted); }
-.hist-detail-extra { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-label); color: #8fb8d8; }
-.hist-detail-item.is-timed .hist-detail-state { color: var(--accent); }
-.hist-detail-item.is-untimed .hist-detail-state { color: var(--accent-green); }
-.hist-detail-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hist-detail-time { color: var(--muted); font-size: var(--fs-label); white-space: nowrap; }
-/* Hover/focus panel, same dark look as the assistant's `.ex-tip`. */
-.hist-tip {
-    position: fixed; z-index: 1200; min-width: 220px; max-width: 420px;
-    padding: 8px 10px; background: var(--surface-field); color: var(--text-color);
-    border: 1px solid var(--line-strong); border-radius: var(--r-card);
-    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
-    font-size: var(--fs-label); line-height: 1.4; pointer-events: none;
-}
-.hist-tip-line { white-space: pre-line; }
-.hist-tip-line + .hist-tip-line { margin-top: 2px; }
-.hist-tech {
-    font-size: var(--fs-micro); color: var(--muted); background: var(--line-soft);
-    border: 1px solid var(--line-soft); border-radius: 999px;
-    padding: 1px 7px; white-space: nowrap;
-}
-.hist-detail-meta { display: flex; flex-wrap: wrap; gap: 5px; padding: 2px 6px 6px; }
-@media (max-width: 720px) {
-    .hist-tech { white-space: normal; min-width: 0; overflow-wrap: anywhere; }
-}
-
-.hist-rank { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-body); }
-.hist-rank li { display: flex; justify-content: space-between; gap: 10px; }
-.hist-rank-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hist-rank-val { color: var(--muted); white-space: nowrap; }
-.hist-empty-row { color: var(--muted); font-size: var(--fs-body); }
-
-.hist-pager { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin: 12px 0 26px; }
-.hist-page-info { font-size: var(--fs-label); color: var(--muted); }
-.hist-page-sub { color: var(--muted-dim); margin-left: 4px; }
-.hist-page-btn:disabled { opacity: 0.4; cursor: default; }
-
-.hist-h3 { margin: 18px 0 8px; font-size: var(--fs-body); text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
-/* Section heading with an action on the right (e.g. the rankings selector) */
-.hist-section-head { display: flex; align-items: center; gap: 12px; margin: 18px 0 8px; }
-.hist-section-head .hist-h3 { margin: 0; }
-.hist-section-head .hist-select { margin-left: auto; }
-.hist-empty {
-    padding: 40px 20px; text-align: center; color: var(--text-soft);
-    background: var(--wash); border: 1px dashed var(--line-strong);
-    border-radius: var(--r-board); line-height: 1.7;
-}
-.hist-empty span { color: var(--muted); font-size: var(--fs-body); }
-
-@media (max-width: 900px) {
-    .hist-charts { grid-template-columns: 1fr; }
-    .hist-chart-wide { grid-column: auto; }
-    /* 24 labels do not fit: keep every other hour (hover still has the exact one) */
-    .hist-heat-hour.is-odd { visibility: hidden; }
-}
 
 /* `hidden` must beat any layout rule: the UA style is only `display: none` and
    a class with `display: flex` would otherwise keep the box on screen. */
@@ -888,32 +645,13 @@ body.catalog-view .catalog-editor-panel {
 .area-list { display: grid; gap: 6px; margin-bottom: 10px; }
 .area-row { display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px; align-items: center; }
 .area-label { padding: 5px 8px; font-family: inherit; font-size: var(--fs-body); }
-
-/* --------------------- History: filters + breakdown -------------------- */
-.hist-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 /* Small select: History filters and the catalog controls share the same look */
-.hist-select, #catSort, #catFilter, #catGroup {
+#catSort,
+#catFilter,
+#catGroup {
     padding: 5px 24px 5px 8px; border-radius: var(--r-row); font-family: inherit; font-size: var(--fs-label);
     background-color: var(--surface-field); color: var(--text-color); border: 1px solid var(--line-strong);
 }
-.hist-pivot-wrap { overflow-x: auto; margin-bottom: 6px; }
-.hist-pivot { width: 100%; border-collapse: collapse; font-size: var(--fs-body); }
-.hist-pivot th {
-    text-align: left; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.6px;
-    color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line-strong);
-}
-.hist-pivot td {
-    padding: 5px 8px; border-bottom: 1px solid var(--line-soft);
-    vertical-align: middle;
-}
-.hist-pivot tbody tr:nth-child(odd) td { background: var(--wash); }
-.hist-pivot-name { position: relative; min-width: 180px; }
-.hist-pivot-fill {
-    position: absolute; left: 0; top: 3px; bottom: 3px; border-radius: 3px;
-    background: var(--line-soft); pointer-events: none;
-}
-.hist-pivot-label { position: relative; }
-.hist-pivot-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ---- Guitars tab + shared change dialog ---- */
 .gc-header-note { color: var(--muted); font-size: var(--fs-body); }

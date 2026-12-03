@@ -270,7 +270,7 @@
         });
     }
 
-    // Same steps as the Manager calendar (js/managerHistory.js): the two grids
+    // Same steps as the panel calendar (js/practiceHistory.js): the two grids
     // must read the same way.
     function actLevel(seconds, max) {
         if (!seconds) return 0;
