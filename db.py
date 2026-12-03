@@ -2952,7 +2952,7 @@ def add_practice_event(conn, data):
 # Everything is stored in UTC as 'YYYY-MM-DD HH:MM:SS'; the browser sends and
 # receives ISO strings, so both conversions live here.
 
-SESSION_STATES = ('pending', 'timed', 'untimed', 'skipped')
+SESSION_STATES = ('pending', 'timed', 'untimed', 'skipped', 'extra')
 
 
 def _iso_to_db(value):
@@ -3303,7 +3303,11 @@ def _session_totals(conn, sid, finished_at, wall_override=None):
     between start and finish is not the time spent on it any more.
     """
     c = conn.execute(
-        "SELECT COUNT(*) n, COALESCE(SUM(state='timed'),0) t, COALESCE(SUM(state='untimed'),0) u,"
+        # `extra` are the items practised after the routine: they add real time
+        # (played/real below) but they are not routine exercises, so the item
+        # counters ignore them.
+        "SELECT COALESCE(SUM(state<>'extra'),0) n, COALESCE(SUM(state='timed'),0) t,"
+        " COALESCE(SUM(state='untimed'),0) u,"
         " COALESCE(SUM(state='skipped'),0) s, COALESCE(SUM(played_seconds),0) played,"
         " COALESCE(SUM(elapsed_seconds),0) real,"
         " COALESCE(SUM(CASE WHEN state='skipped' AND elapsed_seconds>0 THEN 1 ELSE 0 END),0) part"

@@ -10,6 +10,8 @@
         prev: '<path d="M6.4 5v14"/><path d="M18.4 5.4v13.2L9.1 12z" fill="currentColor" stroke="none"/>',
         next: '<path d="M17.6 5v14"/><path d="M5.6 5.4v13.2L14.9 12z" fill="currentColor" stroke="none"/>',
         check: '<path d="M5 12.6l4.2 4.2L19 7"/>',
+        /* Add: the plus used by "Add exercise" in extra practice. */
+        plus: '<path d="M12 5.2v13.6"/><path d="M5.2 12h13.6"/>',
         /* Visibility: eye / eye-off for hide-without-delete controls. */
         eye: '<path d="M2.6 12S6.3 5.8 12 5.8 21.4 12 21.4 12 17.7 18.2 12 18.2 2.6 12 2.6 12z"/><circle cx="12" cy="12" r="2.8"/>',
         'eye-off': '<path d="M3.2 3.2l17.6 17.6"/><path d="M9.8 6.2A8.9 8.9 0 0 1 12 6c5.7 0 9.4 6 9.4 6a16.2 16.2 0 0 1-3.5 3.9"/><path d="M6.1 7.1A16.4 16.4 0 0 0 2.6 12s3.7 6 9.4 6c1.4 0 2.7-.4 3.8-.9"/><path d="M10.3 10.3a2.5 2.5 0 0 0 3.4 3.4"/>',

@@ -483,6 +483,128 @@
     let assistantWired = false;
     let freeWired = false;
 
+    // ---- Extra practice (the routine is over, the player keeps going) --------
+    // Each material picked from the catalog becomes one more item of the same
+    // session, with its own stopwatch, so the tail is attributed to what was
+    // really played instead of piling up on the last exercise. The list lives
+    // outside `rActiva()`: the routine is never mutated, and a refresh that
+    // re-reads it from the server cannot wipe the extras.
+    const EXTRA_KEY = 'gphExtraItems';
+    let extraMode = false;
+    let extraItems = [];
+
+    function routineLength() { return (rActiva().ejercicios || []).length; }
+
+    function extraItemAt(idx) {
+        return (extraMode && idx >= routineLength())
+            ? (extraItems[idx - routineLength()] || null) : null;
+    }
+
+    function isExtraIndex(idx) { return !!extraItemAt(idx); }
+
+    // One place to ask for "the item in this slot", routine or extra.
+    function itemAt(idx) { return extraItemAt(idx) || (rActiva().ejercicios || [])[idx] || null; }
+
+    function allItems() {
+        return (rActiva().ejercicios || []).concat(extraMode ? extraItems : []);
+    }
+
+    function saveExtraItems() {
+        try { localStorage.setItem(EXTRA_KEY, JSON.stringify(extraItems)); } catch (e) { /* noop */ }
+    }
+
+    function loadExtraItems() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(EXTRA_KEY) || '[]');
+            extraItems = Array.isArray(raw) ? raw : [];
+        } catch (e) { extraItems = []; }
+        extraMode = extraItems.length > 0;
+    }
+
+    function clearExtraItems() {
+        extraItems = [];
+        extraMode = false;
+        try { localStorage.removeItem(EXTRA_KEY); } catch (e) { /* noop */ }
+    }
+
+    // The routine is complete: the card stops closing the session on its own and
+    // offers to keep going. Nothing is frozen here — whatever is on screen keeps
+    // counting until another material is picked.
+    function enterExtraMode() {
+        if (freeMode || extraMode) return;
+        extraMode = true;
+        saveExtraItems();
+        applyExtraUi();
+        // The card and the list switch to the free-practice layout: the sidebar
+        // becomes the session list (what was played, with its times) and the
+        // "+ Add material" row appears under it. No note box here.
+        applyFreeUi();
+        renderExerciseSidebar();
+        setIndexLabel();
+        updateNextButtonState();
+    }
+
+    // The buttons that only exist in one of the modes: Finish closes the session
+    // (always), and "Keep practising" is the door to extra practice — it shows up
+    // when the routine is over and the session is still the routine's.
+    function routineComplete() {
+        if (freeMode) return false;
+        const exs = rActiva().ejercicios || [];
+        if (!exs.length) return false;
+        for (let i = 0; i < exs.length; i++) {
+            if (!exerciseStates[i]) return false;
+        }
+        return true;
+    }
+
+    function applyExtraUi() {
+        const finishBtn = document.getElementById('exFinishFreeBtn');
+        if (finishBtn) finishBtn.hidden = !(freeMode || extraMode);
+        const keepBtn = document.getElementById('exExtraBtn');
+        if (keepBtn) keepBtn.hidden = freeMode || extraMode || !routineComplete();
+        updateChangeLock();
+    }
+
+    // A material picked in extra mode joins the open session as one more item,
+    // with the same row shape free practice uses.
+    function addExtraMaterial(id) {
+        if (freeMode || !extraMode) return;
+        fetchCatalogExercise(id).then(function (cat) {
+            if (!cat) return;
+            // Leaving an extra material closes it, so its row keeps its window.
+            if (isExtraIndex(currentExerciseIndex) &&
+                    !DONE_STATES[exerciseStates[currentExerciseIndex]]) {
+                markCurrentCompleted('manual');
+            }
+            // Freeze the material being left behind: its time stays in the list.
+            if (clockRunSince !== null) clockStop();
+            persistCurrentBpm();
+            sessionSyncItem(currentExerciseIndex);
+            const item = freeItemFromCatalog(cat);
+            extraItems.push(item);
+            saveExtraItems();
+            currentExerciseIndex = routineLength() + extraItems.length - 1;
+            localStorage.setItem('currentExerciseIndex', String(currentExerciseIndex));
+            if (sessionId) {
+                const idx = currentExerciseIndex;
+                sessionPost('POST', '/api/sessions/' + sessionId + '/items', {
+                    name: item.nombre,
+                    planned_seconds: 0,
+                    catalog_exercise_id: item.catalog_exercise_id,
+                    catalog_name: (item.catalog_exercise || {}).name || item.nombre,
+                    area_id: item.area_id
+                }, function () {
+                    // Only once the row exists can its clock and state be written:
+                    // an early PUT would be dropped (there is no position yet).
+                    sessionSyncItem(idx);
+                });
+            }
+            saveStates();
+            displayCurrentExercise();
+            applyExtraUi();
+        });
+    }
+
     function freeElapsedSeconds(idx) {
         const running = (idx === currentExerciseIndex && clockRunSince !== null)
             ? (Date.now() - clockRunSince) / 1000 : 0;
@@ -504,6 +626,25 @@
         let total = 0;
         (rActiva().ejercicios || []).forEach(function (ex, i) { total += freeElapsedSeconds(i); });
         return total;
+    }
+
+    // Everything practised in the open session: the routine's items plus the ones
+    // added in extra practice. It is what the sidebar shows as "this session".
+    function sessionSeconds() {
+        let total = 0;
+        allItems().forEach(function (ex, i) {
+            total += isExtraIndex(i) ? freeElapsedSeconds(i) : elapsedFor(i, ex);
+        });
+        return total;
+    }
+
+    // The figure a sidebar row shows: the planned time while the routine runs, the
+    // stopwatch for the materials played in this session (free or extra), and the
+    // real time of the routine's own items once the card is in extra mode.
+    function rowDurationText(idx, ex) {
+        if (freeMode || isExtraIndex(idx)) return fmtStopwatch(freeElapsedSeconds(idx));
+        if (extraMode) return fmtStopwatch(elapsedFor(idx, ex));
+        return formatDuration(ex.tiempo);
     }
 
     function freeItemFromCatalog(cat) {
@@ -588,7 +729,7 @@
     // The bits of the card that only exist in one of the two modes.
     function applyFreeUi() {
         const card = document.getElementById('exerciseCard');
-        if (card) card.classList.toggle('is-free', freeMode);
+        if (card) card.classList.toggle('is-free', freeMode || extraMode);
         const areaSpan = document.getElementById('exAreaInline');
         if (areaSpan) areaSpan.hidden = freeMode;
         renderAreaPick();
@@ -600,10 +741,12 @@
         const finishBtn = document.getElementById('exFinishFreeBtn');
         const nextBtn = document.getElementById('exNextBtn');
         const skipBtn = document.getElementById('exSkipBtn');
-        if (addBtn) addBtn.hidden = !freeMode;
-        if (finishBtn) finishBtn.hidden = !freeMode;
-        if (nextBtn) nextBtn.hidden = freeMode;
-        if (skipBtn) skipBtn.hidden = freeMode;
+        if (addBtn) addBtn.hidden = !(freeMode || extraMode);
+        if (finishBtn) finishBtn.hidden = !(freeMode || extraMode);
+        const keepBtn = document.getElementById('exExtraBtn');
+        if (keepBtn) keepBtn.hidden = true;      // applyExtraUi decides when it shows
+        if (nextBtn) nextBtn.hidden = freeMode || extraMode;
+        if (skipBtn) skipBtn.hidden = freeMode || extraMode;
     }
 
     // The free-practice controls: welcome button, "+ Add material", "Finish
@@ -620,7 +763,21 @@
         // The "+ Add material" row is created with the list, so it carries its
         // own handler (see renderExerciseSidebar).
         const finishBtn = document.getElementById('exFinishFreeBtn');
-        if (finishBtn) finishBtn.addEventListener('click', finishFreeSession);
+        if (finishBtn) finishBtn.addEventListener('click', function () {
+            // Free practice closes its own session; in extra practice the session
+            // is the routine's, so this is the plain finish.
+            if (freeMode) finishFreeSession(); else finishRoutine();
+        });
+        const keepBtn = document.getElementById('exExtraBtn');
+        if (keepBtn) {
+            keepBtn.innerHTML = GPH.icons.get('next') + ' Keep practising';
+            keepBtn.addEventListener('click', function () {
+                // The routine is over: the session stays open and the picker offers
+                // what to practise next.
+                enterExtraMode();
+                openCatalogMenu('add');
+            });
+        }
         const noteEl = document.getElementById('freeNote');
         if (noteEl) {
             noteEl.addEventListener('input', function () {
@@ -1128,6 +1285,7 @@
         pruneRigAcks();
         updateStartBtnTip();
         loadStates();
+        loadExtraItems();
         loadSessionId();
         flushSessionQueue();
         loadWelcomeStats();
@@ -1147,10 +1305,10 @@
         if (!assistantWired) {
             assistantWired = true;
             const changeBtn = document.getElementById('exChangeBtn');
-            if (changeBtn) changeBtn.addEventListener('click', function () { openCatalogMenu(freeMode ? 'add' : null); });
+            if (changeBtn) changeBtn.addEventListener('click', function () { openCatalogMenu(freeMode || extraMode ? 'add' : null); });
             // The name is the thing you aim at: same action as the caret next to it.
             const mainName = document.getElementById('exMain');
-            if (mainName) mainName.addEventListener('click', function () { openCatalogMenu(freeMode ? 'add' : null); });
+            if (mainName) mainName.addEventListener('click', function () { openCatalogMenu(freeMode || extraMode ? 'add' : null); });
             const catalogMenu = document.getElementById('exCatalogMenu');
             if (catalogMenu) catalogMenu.addEventListener('keydown', catalogMenuKeys);
             // A click outside (menu or caret) closes it, like the Manager pickers.
@@ -1252,6 +1410,7 @@
         localStorage.removeItem('routineSessionPaused');
         wallClear();
         clearFreeSnapshot();
+        clearExtraItems();
         freeMode = false;
         freeSession = null;
         freeNote = '';
@@ -1356,10 +1515,17 @@
                 : 'Free practice';
             return;
         }
+        if (isExtraIndex(currentExerciseIndex)) {
+            el.textContent = 'Extra ' + (currentExerciseIndex - total + 1);
+            return;
+        }
         const state = exerciseStates[currentExerciseIndex];
         let suffix = '';
         if (DONE_STATES[state]) suffix = ' \u00b7 done';
         else if (state === 'skipped') suffix = ' \u00b7 skipped';
+        // The routine is complete and the card is still open: say so, or the
+        // counter looks stuck on the last exercise.
+        if (extraMode) suffix += ' \u00b7 extra practice';
         el.textContent = 'Exercise ' + (currentExerciseIndex + 1) + ' of ' +
             (rActiva().ejercicios || []).length + suffix;
     }
@@ -1419,10 +1585,11 @@
     function updateChangeLock() {
         const btn = document.getElementById('exChangeBtn');
         if (!btn) return;
-        const ex = rActiva().ejercicios[currentExerciseIndex];
+        const ex = itemAt(currentExerciseIndex);
         // Free practice is a stopwatch: switching material mid-work is the point,
-        // so the picker never locks there.
-        const live = !freeMode && attemptLive(currentExerciseIndex);
+        // so the picker never locks there. An extra item works the same way.
+        const live = !freeMode && !isExtraIndex(currentExerciseIndex) &&
+            attemptLive(currentExerciseIndex);
         btn.disabled = live;
         // The name is the same trigger, so it stops promising a click too.
         const main = document.getElementById('exMain');
@@ -1433,7 +1600,7 @@
     }
 
     function renderSlotHeader(mode) {
-        const ex = rActiva().ejercicios[currentExerciseIndex];
+        const ex = itemAt(currentExerciseIndex);
         if (!ex) return;
         if (mode !== 'keep') closeCatalogMenu();
         const title = document.getElementById('exTitle');
@@ -1574,6 +1741,9 @@
         else if (menuMode === 'add') main = document.querySelector('#exerciseListSidebar .ex-add-row');
         else if (menuMode === 'area') main = document.getElementById('exAreaPick');
         if (!main) main = document.getElementById('exMain');
+        // A hidden anchor (the free "+ Add material" row does not exist in extra
+        // practice) would put the menu in the corner: fall back to the name.
+        if (main && !main.getClientRects().length) main = document.getElementById('exMain');
         if (!main) return;
         const mr = main.getBoundingClientRect();
         const width = Math.max(220, Math.min(460, Math.ceil(mr.width) + 60));
@@ -1768,7 +1938,12 @@
         closeCatalogMenu();
         if (mode === 'area') { setFreeArea(item.id == null ? '' : String(item.id)); return; }
         if (mode === 'start') { startFreeSession(item.id); return; }
-        if (mode === 'add') { addFreeMaterial(item.id); return; }
+        if (mode === 'add') {
+            // Free practice adds material to its own throwaway list; extra
+            // practice adds items to the routine session that is already open.
+            if (freeMode) addFreeMaterial(item.id); else addExtraMaterial(item.id);
+            return;
+        }
         changeSlotExercise(item.id == null ? '' : String(item.id));
     }
 
@@ -1876,8 +2051,15 @@
     // Stores how much of the current exercise has really been played, so switching
     // away and back keeps the true elapsed time.
     function persistCurrentPlayed() {
-        const ex = rActiva().ejercicios[currentExerciseIndex];
+        const ex = itemAt(currentExerciseIndex);
         if (!ex) return;
+        if (freeMode || isExtraIndex(currentExerciseIndex)) {
+            // A stopwatch with no plan: its seconds live in the clock set.
+            const seconds = Math.round(freeElapsedSeconds(currentExerciseIndex));
+            if (!seconds) return;
+            playedSet[currentExerciseIndex] = Math.max(playedSet[currentExerciseIndex] || 0, seconds);
+            return;
+        }
         const played = Math.round(Math.max(0, exerciseTimeTotal - exerciseTimeLeft));
         if (!played) return;
         playedSet[currentExerciseIndex] = Math.max(playedSet[currentExerciseIndex] || 0, played);
@@ -1960,7 +2142,7 @@
             if (GPH.metronome && GPH.metronome.stop) GPH.metronome.stop();
             if (GPH.drumMachine && GPH.drumMachine.stop) GPH.drumMachine.stop();
         }
-        const ejercicio = rActiva().ejercicios[currentExerciseIndex];
+        const ejercicio = itemAt(currentExerciseIndex) || {};
 
         // Playback started from this card is attributed to this session item.
         if (GPH.players && GPH.players.setContext) {
@@ -1974,9 +2156,10 @@
         setIndexLabel();
         renderSlotHeader();
 
-        if (freeMode) {
+        if (freeMode || isExtraIndex(currentExerciseIndex)) {
             // No plan: the card shows the stopwatch of this material and there is
-            // never an "ended" state.
+            // never an "ended" state. Extra practice works the same way: it is
+            // something played after the routine, with no target time.
             exerciseTimeTotal = 0;
             exerciseTimeLeft = 0;
             isExerciseFinished = false;
@@ -1997,7 +2180,7 @@
         if (playBtn) {
             playBtn.classList.remove('is-playing');
             playBtn.innerHTML = GPH.icons.get('play') + ' Play';
-            if (isExerciseFinished && !freeMode) {
+            if (isExerciseFinished && !freeMode && !isExtraIndex(currentExerciseIndex)) {
                 playBtn.disabled = true;
                 playBtn.classList.add('is-ended');
             } else {
@@ -2142,7 +2325,8 @@
         titleIcon.className = 'ex-sidebar-icon';
         titleIcon.innerHTML = GPH.icons.get('clipboard');
         const titleName = document.createElement('span');
-        titleName.textContent = freeMode ? 'Free practice' : rActiva().nombre;
+        titleName.textContent = freeMode ? 'Free practice'
+            : (extraMode ? 'Extra practice' : rActiva().nombre);
         title.appendChild(titleIcon);
         title.appendChild(titleName);
 
@@ -2161,7 +2345,9 @@
         title.appendChild(back);
         sidebar.appendChild(title);
 
-        rActiva().ejercicios.forEach(function (ex, idx) {
+        // The list is the routine plus whatever was added in extra practice, so
+        // the sidebar reads like the free-practice one: one row per material.
+        allItems().forEach(function (ex, idx) {
             const isCurrent = idx === currentExerciseIndex;
             const state = exerciseStates[idx];
             const isCompleted = !!DONE_STATES[state];
@@ -2202,19 +2388,15 @@
 
             const dur = document.createElement('span');
             dur.className = 'ex-duration';
-            // Free practice: the time this material has taken so far, so what was
-            // already done stays visible when a new one starts at zero.
-            dur.textContent = freeMode
-                ? fmtStopwatch(freeElapsedSeconds(idx))
-                : formatDuration(ex.tiempo);
+            dur.textContent = rowDurationText(idx, ex);
             row.appendChild(dur);
 
             sidebar.appendChild(row);
         });
 
-        // Free practice: the next material is added right under the ones already
-        // worked on, where the list is read.
-        if (freeMode) {
+        // Free and extra practice: the next material is added right under the
+        // ones already worked on, where the list is read.
+        if (freeMode || extraMode) {
             const add = document.createElement('button');
             add.type = 'button';
             add.className = 'ex-add-row';
@@ -2225,8 +2407,8 @@
 
         const total = document.createElement('div');
         total.className = 'ex-sidebar-total';
-        total.innerHTML = freeMode
-            ? GPH.icons.get('clock') + ' ' + fmtStopwatch(freeTotalSeconds()) + ' this session'
+        total.innerHTML = (freeMode || extraMode)
+            ? GPH.icons.get('clock') + ' ' + fmtStopwatch(sessionSeconds()) + ' this session'
             : GPH.icons.get('clock') + ' ' + getRoutineTotalMinutes() + ' mins';
         sidebar.appendChild(total);
 
@@ -2241,7 +2423,7 @@
     function refreshFreeSidebarTimes() {
         const sidebar = document.getElementById('exerciseListSidebar');
         if (!sidebar) return;
-        const exs = rActiva().ejercicios || [];
+        const exs = allItems();
         const rows = sidebar.querySelectorAll('.ex-row');
         const total = sidebar.querySelector('.ex-sidebar-total');
         if (rows.length !== exs.length || !total || !sidebar.querySelector('.ex-add-row')) {
@@ -2250,9 +2432,9 @@
         }
         exs.forEach(function (ex, i) {
             const dur = rows[i].querySelector('.ex-duration');
-            if (dur) dur.textContent = fmtStopwatch(freeElapsedSeconds(i));
+            if (dur) dur.textContent = rowDurationText(i, ex);
         });
-        total.innerHTML = GPH.icons.get('clock') + ' ' + fmtStopwatch(freeTotalSeconds()) +
+        total.innerHTML = GPH.icons.get('clock') + ' ' + fmtStopwatch(sessionSeconds()) +
             ' this session';
     }
 
@@ -2295,7 +2477,7 @@
     }
 
     function updateTimerDisplay() {
-        if (freeMode) {
+        if (freeMode || isExtraIndex(currentExerciseIndex)) {
             // Stopwatch: how much this material has taken so far.
             const text = fmtStopwatch(freeElapsedSeconds(currentExerciseIndex));
             document.getElementById('exTimer').textContent = text;
@@ -2367,12 +2549,15 @@
     function updateNextButtonState() {
         const nextBtn = document.getElementById('exNextBtn');
         if (!nextBtn) return;
-        if (freeMode) {
-            // No plan, no done/skip: the row only holds Play + Add + Finish.
+        if (freeMode || extraMode) {
+            // No plan to advance (free) and no routine button in extra practice:
+            // the row holds Play + Finish session only, as in free practice.
             const controls = nextBtn.parentElement;
             if (controls) controls.classList.remove('is-done');
             renderExerciseSidebar();
             updateResetButton();
+            updateSkipButton();
+            applyExtraUi();
             return;
         }
         const currentDone = !!DONE_STATES[exerciseStates[currentExerciseIndex]];
@@ -2397,6 +2582,7 @@
         renderExerciseSidebar();
         updateResetButton();
         updateSkipButton();
+        applyExtraUi();          // "Keep practising" appears as soon as the routine is over
     }
 
     // "Skip" makes no sense once the exercise is done (timer ended or marked
@@ -2881,11 +3067,13 @@
     }
 
     function startExerciseTimer() {
-        if (!freeMode && exerciseTimeLeft <= 0) return;
+        // A routine exercise with no time left does not run again; free practice
+        // and extra practice are stopwatches and always can.
+        if (!freeMode && !isExtraIndex(currentExerciseIndex) && exerciseTimeLeft <= 0) return;
         isExerciseRunning = true;
         clockStart();
         if (!resourceApplied) {
-            applyExerciseResource(rActiva().ejercicios[currentExerciseIndex]);
+            applyExerciseResource(itemAt(currentExerciseIndex));
             resourceApplied = true;
         }
         captureBpmStart(currentExerciseIndex);
@@ -2900,15 +3088,15 @@
         btn.classList.remove('is-ended');
         updateChangeLock();   // the attempt is live: the picker locks now
 
-        if (freeMode) {
-            // Free practice has no countdown: the tick only repaints the
-            // stopwatch and the per-material times in the list. The snapshot is
-            // refreshed every 10 s so a reload loses at most that much.
+        if (freeMode || isExtraIndex(currentExerciseIndex)) {
+            // No countdown: the tick only repaints the stopwatch. Free practice
+            // also refreshes the per-material times and its snapshot; an extra
+            // item is a plain stopwatch with no end, so nothing else happens.
             let ticks = 0;
             exerciseTimerInterval = setInterval(function () {
                 updateTimerDisplay();
-                refreshFreeSidebarTimes();
-                if (++ticks % 10 === 0) saveFreeSnapshot();
+                refreshFreeSidebarTimes();       // the row and the session total tick
+                if (freeMode && ++ticks % 10 === 0) saveFreeSnapshot();
             }, 1000);
             return;
         }
@@ -2949,7 +3137,8 @@
         btn.classList.remove('is-playing');
         btn.innerHTML = GPH.icons.get('play') + ' Play';
 
-        if (!freeMode && (isExerciseFinished || exerciseTimeLeft <= 0)) {
+        if (!freeMode && !isExtraIndex(currentExerciseIndex) &&
+                (isExerciseFinished || exerciseTimeLeft <= 0)) {
             btn.classList.add('is-ended');
             btn.disabled = true;
         } else {
@@ -3085,7 +3274,10 @@
             }
             const cb = sessionDone.get(entry.id);
             sessionDone.delete(entry.id);
-            sessionQueueSet(q.slice(1));
+            // Drop the entry that was just sent, wherever it is now: a write
+            // appended while this one was in flight must not be thrown away with
+            // the snapshot taken before it existed.
+            sessionQueueSet(sessionQueue().filter(function (e) { return e.id !== entry.id; }));
             if (cb && r.ok) r.json().then(cb).catch(function () { /* noop */ });
             flushSessionQueue();
         }).catch(function () {
@@ -3301,16 +3493,20 @@
 
     function sessionSyncItem(idx) {
         if (!sessionId) return;
-        const ex = rActiva().ejercicios[idx];
+        const ex = itemAt(idx);
         if (!ex) return;
-        const state = exerciseStates[idx] || 'pending';
+        const local = exerciseStates[idx] || 'pending';
+        // An extra item keeps its own state: it is practice after the routine, so
+        // it must not count as a routine exercise in the session counters.
+        const extra = isExtraIndex(idx);
+        const closed = extra ? !!DONE_STATES[local] : local !== 'pending';
         const body = {
             position: idx,
-            state: state,
+            state: extra ? 'extra' : local,
             played_seconds: playedFor(idx, ex),
             elapsed_seconds: elapsedFor(idx, ex),
             started_at: clockStartedSet[idx] || null,
-            finished_at: state === 'pending' ? null : new Date().toISOString()
+            finished_at: closed ? new Date().toISOString() : null
         };
         Object.assign(body, telemetryFor(idx, ex));
         sessionPost('PUT', '/api/sessions/' + sessionId + '/item', body);
@@ -3321,11 +3517,11 @@
     // so a periodic write cannot move the "done" time of an exercise.
     function sessionSyncClock(idx) {
         if (!sessionId) return;
-        const ex = rActiva().ejercicios[idx];
+        const ex = itemAt(idx);
         if (!ex) return;
         sessionPost('PUT', '/api/sessions/' + sessionId + '/item', {
             position: idx,
-            state: exerciseStates[idx] || 'pending',
+            state: isExtraIndex(idx) ? 'extra' : (exerciseStates[idx] || 'pending'),
             played_seconds: playedFor(idx, ex),
             elapsed_seconds: elapsedFor(idx, ex),
             started_at: clockStartedSet[idx] || null
@@ -3335,11 +3531,13 @@
     function sessionFinish() {
         if (!sessionId) return;
         const sid = sessionId;
-        const items = (rActiva().ejercicios || []).map(function (ex, i) {
-            const state = exerciseStates[i] || 'pending';
+        const items = allItems().map(function (ex, i) {
+            const local = exerciseStates[i] || 'pending';
             const item = {
                 position: i,
-                state: state,
+                // Extra practice carries its own state so the counters can tell it
+                // apart from the routine's exercises.
+                state: isExtraIndex(i) ? 'extra' : local,
                 played_seconds: playedFor(i, ex),
                 elapsed_seconds: elapsedFor(i, ex),
                 started_at: clockStartedSet[i] || null,
@@ -3353,6 +3551,11 @@
                 catalog_path_id: ex.catalog_path_id == null ? null : ex.catalog_path_id,
             };
             Object.assign(item, telemetryFor(i, ex));
+            // An extra item never goes through "Close this one" any more (the
+            // card is the free-practice one): it is closed here, on finish.
+            if (isExtraIndex(i) && clockStartedSet[i]) {
+                item.finished_at = new Date().toISOString();
+            }
             return item;
         });
         if (GPH.stats) {
@@ -3506,7 +3709,8 @@
             const savedIndex = localStorage.getItem('currentExerciseIndex');
             if (savedIndex !== null) {
                 const idx = parseInt(savedIndex, 10);
-                if (idx >= 0 && idx < rActiva().ejercicios.length) {
+                // allItems(): an extra-practice index lives past the routine.
+                if (idx >= 0 && idx < allItems().length) {
                     currentExerciseIndex = idx;
                     document.getElementById('welcomeCard').classList.add('is-hidden');
                     document.getElementById('exerciseCard').classList.remove('is-hidden');
@@ -3601,7 +3805,7 @@
     // Marks the current exercise as done (50 % rule decides timed vs untimed).
     function markCurrentCompleted(cause) {
         persistCurrentPlayed();
-        const ex = rActiva().ejercicios[currentExerciseIndex];
+        const ex = itemAt(currentExerciseIndex);
         if (!completedBySet[currentExerciseIndex]) {
             completedBySet[currentExerciseIndex] = cause === 'timer' ? 'timer' : 'manual';
         }
@@ -3613,8 +3817,7 @@
         updateChangeLock();   // timer finished: the next session can use another one
     }
     function goToExercise(idx) {
-        const exs = rActiva().ejercicios;
-        if (!exs || idx < 0 || idx >= exs.length) return;
+        if (idx < 0 || idx >= allItems().length) return;
         if (idx === currentExerciseIndex) return;
         persistCurrentBpm();
         clockStop();
@@ -3637,13 +3840,22 @@
 
     // "Mark done": accepts the current exercise as done (50 % rule) and moves on.
     function handleNextOrFinish() {
+        // In free and extra practice this button is not on screen: the card is
+        // driven by the list, the picker and Finish session.
+        if (freeMode || extraMode) return;
         const exs = rActiva().ejercicios || [];
         if (!exs.length) { showWelcomeScreen(); return; }
 
-        if (!DONE_STATES[exerciseStates[currentExerciseIndex]]) markCurrentCompleted('manual');
+        const wasDone = !!DONE_STATES[exerciseStates[currentExerciseIndex]];
 
-        if (nextPendingIndex(currentExerciseIndex) < 0) { finishRoutine(); return; }
-        nextExercise();
+        if (!wasDone) markCurrentCompleted('manual');
+        if (nextPendingIndex(currentExerciseIndex) >= 0) { nextExercise(); return; }
+
+        // The routine is complete. The button that said "Mark done" now says
+        // "Finish routine", so it only finishes on a second, deliberate press:
+        // that is what leaves room for "Keep practising" next to it.
+        if (wasDone) { finishRoutine(); return; }
+        updateNextButtonState();
     }
 
     // "Skip": the exercise was NOT practiced. It is resolved (not pending) but it
@@ -3657,7 +3869,8 @@
         setExerciseState(currentExerciseIndex, 'skipped');
         setIndexLabel();
 
-        if (nextPendingIndex(currentExerciseIndex) < 0) { finishRoutine(); return; }
+        if (isExtraIndex(currentExerciseIndex)) { applyExtraUi(); return; }
+        if (nextPendingIndex(currentExerciseIndex) < 0) { enterExtraMode(); return; }
         nextExercise();
     }
 
@@ -3689,8 +3902,8 @@
     function softRefreshMidSession() {
         if (!rActiva().ejercicios.length) { showWelcomeScreen(); return; }
         loadAudioClosePref();          // the Manager may have flipped the switch
-        if (currentExerciseIndex >= rActiva().ejercicios.length) {
-            currentExerciseIndex = rActiva().ejercicios.length - 1;
+        if (currentExerciseIndex >= allItems().length) {
+            currentExerciseIndex = allItems().length - 1;
             localStorage.setItem('currentExerciseIndex', currentExerciseIndex);
             displayCurrentExercise();
             return;

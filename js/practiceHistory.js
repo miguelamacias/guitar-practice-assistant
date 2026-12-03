@@ -691,7 +691,9 @@
         timed: 'done · timer',
         untimed: 'done · no timer',
         skipped: 'skipped',
-        pending: 'not reached'
+        pending: 'not reached',
+        // Practised after the routine: real time, but not one of its exercises.
+        extra: 'extra practice'
     };
 
     function bpmText(start, end) {

@@ -49,14 +49,22 @@
     function loadUi() {
         try {
             const raw = JSON.parse(localStorage.getItem(UI_KEY) || '{}');
+            // openByGroup remembers the subsection that was open in each group:
+            // the board is a menu, not something to click again on every visit.
+            const byGroup = {};
+            Object.keys(raw.openByGroup || {}).forEach(function (k) {
+                const id = parseInt(raw.openByGroup[k], 10);
+                if (id) byGroup[String(parseInt(k, 10))] = id;
+            });
             return {
                 board: typeof raw.board === 'string' ? raw.board : '',
                 open: typeof raw.open === 'number' ? raw.open : null,
                 tool: typeof raw.tool === 'string' ? raw.tool : '',
-                toolTools: typeof raw.toolTools === 'string' ? raw.toolTools : ''
+                toolTools: typeof raw.toolTools === 'string' ? raw.toolTools : '',
+                openByGroup: byGroup
             };
         } catch (e) {
-            return { board: '', open: null, tool: '', toolTools: '' };
+            return { board: '', open: null, tool: '', toolTools: '', openByGroup: {} };
         }
     }
 
@@ -90,6 +98,15 @@
 
     function groupById(id) {
         return groups.filter(function (g) { return g.id === id; })[0] || null;
+    }
+
+    // The subsection a group should reopen: the one on screen if it belongs to
+    // this group, otherwise the one it had open last time.
+    function openSectionOf(group) {
+        const current = sectionById(ui.open);
+        if (current && current.group_id === group.id) return current;
+        const remembered = sectionById(ui.openByGroup[String(group.id)]);
+        return (remembered && remembered.group_id === group.id) ? remembered : null;
     }
 
     function groupSections(gid) {
@@ -164,8 +181,17 @@
         button.appendChild(el('span', 'bd-btn-name', title));
         if (badge) button.appendChild(el('span', 'bd-count', String(badge)));
         button.addEventListener('click', function () {
-            ui.board = ui.board === board ? '' : board;
-            ui.open = null;
+            const same = ui.board === board;
+            ui.board = same ? '' : board;
+            // Opening a group reopens the subsection it had open last time; it
+            // used to be dropped on every click, so coming back meant clicking
+            // through the cards again.
+            if (!same) {
+                const grp = board.indexOf('group:') === 0
+                    ? groupById(parseInt(board.slice(6), 10)) : null;
+                const remembered = grp ? openSectionOf(grp) : null;
+                ui.open = remembered ? remembered.id : null;
+            }
             saveUi();
             repaintBoard();
         });
@@ -496,7 +522,10 @@
         const n = count(sec);
         card.appendChild(el('span', 'bd-card-count', n ? String(n) : ''));
         card.addEventListener('click', function () {
-            ui.open = ui.open === sec.id ? null : sec.id;
+            const opening = ui.open !== sec.id;
+            ui.open = opening ? sec.id : null;
+            // Remember it for this group, so reopening the group comes back here.
+            if (opening && sec.group_id != null) ui.openByGroup[String(sec.group_id)] = sec.id;
             saveUi();
             repaintBoard();
         });
@@ -509,14 +538,16 @@
         // No heading: the strip icon already names the group, and the cards say how
         // many subsections there are.
         const list = groupSections(group.id);
+        // The subsection that was open last time in this group comes back open.
+        const remembered = openSectionOf(group);
+        ui.open = remembered ? remembered.id : null;
         const grid = el('div', 'bd-grid');
         list.forEach(function (sec) { grid.appendChild(cardButton(sec)); });
         board.appendChild(grid);
-        const open = sectionById(ui.open);
-        if (open && open.group_id === group.id) {
+        if (remembered) {
             const body = el('div', 'bd-body');
             // No caption: the active card right above already says which one it is.
-            sectionBody(open, body, {});
+            sectionBody(remembered, body, {});
             board.appendChild(body);
         }
         content.appendChild(board);

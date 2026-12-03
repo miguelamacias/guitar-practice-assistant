@@ -1208,6 +1208,14 @@
 #exPlayBtn { grid-column: 2; grid-row: 1; }
 #exNextBtn { grid-column: 1; grid-row: 1; justify-self: end; }
 #exSkipBtn { grid-column: 3; grid-row: 1; justify-self: start; }
+/* "Keep practising" takes the right cell (where Skip sits, already gone once the
+   routine is complete). Without a cell it fell into an implicit grid row and the
+   row looked off-centre. It pairs with the bigger "Finish routine" button, so it
+   borrows its metrics: two different heights in the same row looked crooked. */
+#exExtraBtn {
+    grid-column: 3; grid-row: 1; justify-self: start;
+    padding: 8px 16px; font-size: var(--fs-lead); font-weight: bold;
+}
 /* Exercise already done (timed out or marked): the only meaningful action is
    going forward, so Play and Skip disappear and "Next exercise" takes the
    centre. Clearer than a dead Play button next to it. */
@@ -3662,6 +3670,8 @@ body.manager-open { overflow: hidden; }
 .hist-detail-item.is-timed .hist-detail-state { color: var(--accent); }
 
 .hist-detail-item.is-untimed .hist-detail-state { color: var(--accent-green); }
+/* Extra practice: real time, but not one of the routine's exercises. */
+.hist-detail-item.is-extra .hist-detail-state { color: var(--accent-blue, #64b5f6); }
 
 .hist-detail-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

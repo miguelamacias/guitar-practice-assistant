@@ -41,6 +41,9 @@ de iconos** arriba y **un board abierto** debajo. Ya no existen el botón
 - [ ] Con un board abierto, **Escape** lo cierra (salvo que haya un modal de
   YouTube o el editor de ID3 abiertos, que se cierran primero).
 - [ ] Recarga (F5): se recuerda el último board abierto y la subsección abierta.
+- [ ] Cada **grupo recuerda su subsección**: abre *Backing Tracks*, abre una
+  tarjeta, vete a otro board y vuelve (y también cierra y reabre el grupo, o
+  recarga): la misma tarjeta sigue abierta.
 
 ## 2. Grupo *Backing Tracks*
 
@@ -154,6 +157,18 @@ ya no existe; aquí también está el log de sesiones).
 - [ ] En **Manager > Sections > Stats**, el ojo muestra u oculta el panel en la tira.
 - [ ] El panel se **refresca al abrirlo**: termina una sesión, cierra el board,
   vuelve a abrirlo y la sesión nueva está arriba.
+
+## 4b. Extra practice (seguir después de la rutina)
+
+- [ ] **Sin crear otra sesión**: al marcar el último ejercicio, la sesión **no se
+  cierra**; el contador añade `· extra practice` y los botones pasan a *Add
+  exercise* + *Finish session*.
+- [ ] **Add exercise** abre el catálogo: lo que elijas entra como ítem de la misma
+  sesión con su propio cronómetro (el contador dice `Extra 1`, `Extra 2`…).
+- [ ] *Close this one* cierra el ítem actual; *Finish session* cierra la sesión.
+  En el detalle del historial esos ítems salen con la etiqueta **extra practice**,
+  con su tiempo, y **no** suman a "Done exercises".
+- [ ] Si recargas a media cola, la sesión y los ítems extra siguen ahí.
 
 ## 5. Asistente plegable
 
