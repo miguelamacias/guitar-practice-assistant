@@ -638,13 +638,58 @@
         return total;
     }
 
-    // The figure a sidebar row shows: the planned time while the routine runs, the
-    // stopwatch for the materials played in this session (free or extra), and the
-    // real time of the routine's own items once the card is in extra mode.
+    // The figure a sidebar row shows: the planned time while the routine runs (with
+    // the extra time being recorded on top, once the plan is over), the stopwatch
+    // for the materials played in this session (free or extra), and the real time
+    // of the routine's own items once the card is in extra mode.
     function rowDurationText(idx, ex) {
         if (freeMode || isExtraIndex(idx)) return fmtStopwatch(freeElapsedSeconds(idx));
-        if (extraMode) return fmtStopwatch(elapsedFor(idx, ex));
-        return formatDuration(ex.tiempo);
+        const plan = (ex && ex.tiempo) || 0;
+        const real = Math.round(elapsedFor(idx, ex));
+        if (extraMode) return fmtStopwatch(real);
+        // "2 (+2) min": the extra time is already being recorded, so it shows here
+        // as it happens instead of only in the history afterwards. One unit for the
+        // whole figure — "2 min (+2 min)" repeated the word for nothing.
+        if (plan > 0 && real > plan) {
+            const extra = real - plan;
+            if (plan >= 60) {
+                return Math.round(plan / 60) + ' (+' +
+                    Math.max(1, Math.floor(extra / 60)) + ') min';
+            }
+            const extraText = extra >= 60 ? Math.round(extra / 60) + ' min' : extra + 's';
+            return formatDuration(plan) + ' (+' + extraText + ')';
+        }
+        return formatDuration(plan);
+    }
+
+    // One row only: the running exercise repaints its duration every tick so the
+    // extra time appears while it is being recorded, not after finishing.
+    function refreshRowDuration(idx) {
+        const sidebar = document.getElementById('exerciseListSidebar');
+        const ex = itemAt(idx);
+        if (!sidebar || !ex) return;
+        const row = sidebar.querySelectorAll('.ex-row')[idx];
+        if (!row) return;
+        const dur = row.querySelector('.ex-duration');
+        if (dur) dur.textContent = rowDurationText(idx, ex);
+    }
+
+    // When the countdown reaches 0 the exercise closes but the clock keeps running:
+    // that is the extra time. The countdown tick has stopped by then, so a light
+    // ticker repaints the row while there is a running clock (it clears itself).
+    let extraRowTicker = null;
+
+    function startExtraRowTicker() {
+        refreshRowDuration(currentExerciseIndex);
+        if (extraRowTicker) return;
+        extraRowTicker = setInterval(function () {
+            if (clockRunSince === null) {
+                clearInterval(extraRowTicker);
+                extraRowTicker = null;
+                return;
+            }
+            refreshRowDuration(currentExerciseIndex);
+        }, 1000);
     }
 
     function freeItemFromCatalog(cat) {
@@ -3112,6 +3157,8 @@
                 persistCurrentPlayed();
                 updateTimerDisplay();
                 updateProgressBar();
+                // The row shows "5 min (+2 min)" while the extra time is running.
+                refreshRowDuration(currentExerciseIndex);
             }
 
             if (exerciseTimeLeft === 0) {
@@ -3123,6 +3170,9 @@
                 GPH.audio.playAlarm();
                 flashExerciseCard();
                 notifyFretboardEnd();
+                // The clock is still running (that is the extra time): keep the row
+                // showing "5 min (+2 min)" as it grows.
+                startExtraRowTicker();
             }
         }, 1000);
     }
