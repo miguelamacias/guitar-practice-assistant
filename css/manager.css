@@ -768,19 +768,54 @@ body.catalog-view .catalog-editor-panel {
     border-radius: var(--r-row); padding: 1px 6px; flex: 0 0 auto;
 }
 
-/* Media table: kind, role, label, url, primary, delete. */
+/* Media row: two zones split by a divider — on the left what the track is (kind,
+   role, name, the file "Choose…" sets), on the right what to do with it (offset,
+   primary, delete). A flex row instead of a grid: the url field only exists for the
+   kinds that are typed by hand, and a hidden grid cell would leave a hole. The row
+   does not stretch to the full width of a big screen. */
 .sb-media-row {
-    display: grid;
-    grid-template-columns: 100px 110px minmax(0, 1fr) minmax(0, 1.4fr) auto auto auto;
-    gap: 6px; align-items: center; margin-bottom: 6px;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    margin-bottom: 6px; max-width: 1180px;
 }
 .sb-media-row input[type=text] { min-width: 0; }
+.sb-media-label { flex: 1 1 240px; max-width: 520px; }
+/* The local path is written by "Choose…", never by hand. */
+.sb-media-url { flex: 1 1 260px; max-width: 520px; }
+/* Actions zone: choosing the file belongs to the track above, but where the music
+   starts, marking it primary and deleting it are separate jobs, so they live past
+   the divider and keep room between them. */
+.sb-media-actions {
+    display: flex; align-items: center; gap: 12px;
+    margin-left: auto; padding-left: 12px;
+    border-left: 1px solid var(--line-soft);
+}
+/* Offset: label, number and unit in one box, so the "s" belongs to something:
+   it reads as a single control, "Offset 3.65 s". The ids are needed to beat the
+   generic input rule (full width, its own border). */
+#viewSongbook .sb-media-offset-wrap {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 30px; padding: 0 8px; box-sizing: border-box;
+    border: 1px solid var(--line-strong); border-radius: var(--r-row);
+    background: var(--surface-sunk);
+    font-size: var(--fs-label); color: var(--muted); white-space: nowrap; cursor: help;
+}
+#viewSongbook .sb-media-offset-wrap[hidden] { display: none; }
+#viewSongbook .sb-media-offset-wrap:focus-within { border-color: var(--accent); }
+#viewSongbook .sb-media-offset-wrap input[type=number] {
+    width: 58px; height: 22px; padding: 0; border: 0; background: transparent;
+    text-align: right; font-variant-numeric: tabular-nums;
+}
+#viewSongbook .sb-media-offset-wrap input[type=number]:focus { outline: none; }
+.sb-media-offset-unit { color: var(--muted-dim); }
 .sb-media-primary {
     display: inline-flex; align-items: center; gap: 5px;
     font-size: var(--fs-label); color: var(--muted); cursor: pointer; white-space: nowrap;
 }
 .sb-media-primary input { accent-color: var(--accent); margin: 0; }
 .sb-media-primary input:disabled + span { opacity: 0.45; }
+/* A hidden row control must really disappear: the rules above set a display, which
+   would win over the `hidden` attribute on its own. */
+.sb-media-primary[hidden] { display: none; }
 
 /* Section rows: name, kind, range, colour, notes, actions. */
 .sb-section-row {

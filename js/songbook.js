@@ -6,6 +6,10 @@
     'use strict';
 
     const UI_KEY = 'gphSongbookUi';
+    // How long the "Opening…" state of a resource chip stays on screen, at least. The
+    // server answers in milliseconds, so without this the chip would blink and the
+    // click would look ignored while the other app takes its time to show a window.
+    const OPENING_MIN_MS = 2000;
     const STATUS_LABELS = {
         preview: 'Preview', learning: 'Learning', polishing: 'Polishing',
         performance_ready: 'Ready'
@@ -278,6 +282,14 @@
         return list[0] || null;
     }
 
+    // Where the music starts in this track. The sections are laid on the song (the
+    // original), and a backing track that opens with a count-in runs a few seconds
+    // late: every seek/loop adds this offset, so the sections stay valid for both.
+    function mediaOffset(media) {
+        const off = Number(media && media.offset_seconds);
+        return (isFinite(off) && off > 0) ? off : 0;
+    }
+
     function mediaTitle(media) {
         if (!media) return '';
         return media.label || (media.kind === 'youtube' ? 'YouTube reference' : 'Backing track');
@@ -319,10 +331,13 @@
     // there instead of blinking off for a tick. Overlaps resolve to the section
     // that started last as well.
     function currentSectionAt(time) {
+        // The sections carry the song's times; the track may start a few seconds
+        // later (a backing track with a count-in), so the playhead is shifted back.
+        const songTime = time - mediaOffset(activeMedia());
         let found = null;
         (song.sections || []).forEach(function (section) {
             if (section.start_seconds == null || section.end_seconds == null) return;
-            if (section.start_seconds > time) return;
+            if (section.start_seconds > songTime) return;
             if (!found || section.start_seconds >= found.start_seconds) found = section;
         });
         return found;
@@ -387,12 +402,65 @@
         }
     }
 
+    // A local resource (PDF, Guitar Pro, tab) is opened by the server with the app the
+    // system has for it. In the browser it could only be saved as a copy, and Firefox
+    // asks every time about a type it does not know: `.gp` declares no MIME type on
+    // Windows, so there is no "always open with" to remember.
+    // The answer comes at once but the app takes its time to show its window, so the
+    // chip and the message say what is happening instead of leaving the click looking
+    // ignored.
+    function openResource(media, chip) {
+        if (!media || !media.url) return;
+        const restore = chip ? chip.textContent : '';
+        // The chips are not anchored: a longer word would move the whole row, so the
+        // width is frozen before the text changes ("border-box" keeps the padding
+        // inside that width instead of adding it on top).
+        if (chip) {
+            chip.style.boxSizing = 'border-box';
+            chip.style.width = chip.getBoundingClientRect().width + 'px';
+            chip.classList.add('is-opening');
+            chip.textContent = 'Opening\u2026';
+            chip.disabled = true;
+        }
+        const shownAt = Date.now();
+        function restoreChip() {
+            if (!chip) return;
+            chip.classList.remove('is-opening', 'is-failed');
+            chip.textContent = restore;
+            chip.disabled = false;
+            chip.style.width = '';
+            chip.style.boxSizing = '';
+        }
+        function done(failed) {
+            if (!chip) return;
+            const wait = Math.max(0, OPENING_MIN_MS - (Date.now() - shownAt));
+            setTimeout(function () {
+                if (!failed) {
+                    restoreChip();
+                    return;
+                }
+                chip.classList.remove('is-opening');
+                chip.classList.add('is-failed');
+                chip.textContent = 'Failed';
+                chip.disabled = false;
+                setTimeout(restoreChip, 1600);
+            }, wait);
+        }
+        apiSend('POST', '/api/open', { path: media.url })
+            .then(function () { done(false); })
+            .catch(function () { done(true); });
+    }
+
     // Makes `media` the active one (without touching the stored primary).
-    function selectMedia(media) {
-        if (!media) return;
+    function selectMedia(media, chip) {
+        if (!media || !media.url) return;      // nothing to open or play
         const api = playerApi();
-        if (media.kind === 'file' || media.kind === 'external') {
-            if (media.url) window.open(media.url, '_blank', 'noopener');
+        if (media.kind === 'file') {
+            openResource(media, chip);
+            return;
+        }
+        if (media.kind === 'external') {
+            window.open(media.url, '_blank', 'noopener');
             return;
         }
         if (media.kind === 'youtube') {
@@ -488,17 +556,19 @@
         const api = playerApi();
         if (!api) return;
         ensureLoaded();
+        const off = mediaOffset(media);
         if (loopSectionId != null && canLoop(section)) {
-            api.setLoopRange(section.start_seconds, section.end_seconds);
+            api.setLoopRange(section.start_seconds + off, section.end_seconds + off);
             loopSectionId = section.id;
             paintLoopState();
         }
-        api.seek(section.start_seconds, true);
+        api.seek(section.start_seconds + off, true);
     }
 
     function toggleSectionLoop(section) {
         const api = playerApi();
         if (!api || !canLoop(section)) return;
+        const off = mediaOffset(activeMedia());
         if (loopSectionId === section.id) {
             loopSectionId = null;
             api.clearLoopRange();
@@ -506,12 +576,12 @@
             return;
         }
         ensureLoaded();
-        if (!api.setLoopRange(section.start_seconds, section.end_seconds)) {
+        if (!api.setLoopRange(section.start_seconds + off, section.end_seconds + off)) {
             say('That section cannot loop: mark its start and end first.');
             return;
         }
         loopSectionId = section.id;
-        api.seek(section.start_seconds, true);
+        api.seek(section.start_seconds + off, true);
         paintLoopState();
     }
 
@@ -632,7 +702,7 @@
             chip.type = 'button';
             chip.title = item.kind === 'file' ? 'Open this file'
                 : (item.kind === 'youtube' ? 'Preview on YouTube' : 'Play this backing');
-            chip.addEventListener('click', function () { selectMedia(item); });
+            chip.addEventListener('click', function () { selectMedia(item, chip); });
             chips.appendChild(chip);
         });
         return chips;

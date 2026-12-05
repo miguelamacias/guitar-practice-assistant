@@ -411,6 +411,9 @@ CREATE TABLE IF NOT EXISTS songbook_media (
     url TEXT NOT NULL DEFAULT '',
     label TEXT NOT NULL DEFAULT '',
     duration_seconds INTEGER NOT NULL DEFAULT 0,
+    -- Where the music actually starts in this file: a backing track with a
+    -- count-in is a few seconds behind the original the sections were laid on.
+    offset_seconds REAL NOT NULL DEFAULT 0,
     is_primary INTEGER NOT NULL DEFAULT 0 CHECK (is_primary IN (0, 1)),
     position INTEGER NOT NULL DEFAULT 0,
     meta_json TEXT NOT NULL DEFAULT ''
@@ -854,6 +857,9 @@ def _migrate(conn):
     # still carries them ends up clean.
     _migrate_drop_section_columns(conn)
     add_cols('section_items', [('hidden', 'INTEGER NOT NULL DEFAULT 0')])
+    # Songbook media: the alignment of each track against the song (a backing
+    # track with a count-in starts later than the original).
+    add_cols('songbook_media', [('offset_seconds', 'REAL NOT NULL DEFAULT 0')])
     add_cols('routine_session_items', [('elapsed_seconds', 'INTEGER NOT NULL DEFAULT 0'),
                                        ('started_at', 'TEXT')])
     add_cols('routine_sessions', [('real_seconds', 'INTEGER NOT NULL DEFAULT 0'),
@@ -4164,13 +4170,23 @@ def _sb_media_items(data):
                                        SONGBOOK_MAX_SECONDS)
         if not ok:
             return None, 'invalid_media_duration'
+        # Where the music starts in this file: a backing track with a count-in is a
+        # few seconds behind the original, and the sections are laid on the song.
+        try:
+            offset = float(it.get('offset_seconds') or 0)
+        except (TypeError, ValueError):
+            return None, 'invalid_media_offset'
+        if not (0 <= offset <= SONGBOOK_MAX_SECONDS):
+            return None, 'invalid_media_offset'
+        offset = round(offset, 2)
         primary = 1 if it.get('is_primary') else 0
         if primary and role != 'backing':
             return None, 'invalid_primary_role'
         if primary and not url:
             return None, 'primary_requires_url'
         items.append({'kind': kind, 'role': role, 'url': url, 'label': label,
-                      'duration_seconds': duration, 'is_primary': primary,
+                      'duration_seconds': duration, 'offset_seconds': offset,
+                      'is_primary': primary,
                       'meta_json': _sb_widget_cfg(it.get('meta'))})
     backings = [i for i in items if i['role'] == 'backing']
     if sum(1 for i in backings if i['is_primary']) > 1:
@@ -4277,6 +4293,7 @@ def _sb_media_dict(row):
         'kind': row['kind'] or 'audio', 'role': row['role'] or 'backing',
         'url': row['url'] or '', 'label': row['label'] or '',
         'duration_seconds': row['duration_seconds'] or 0,
+        'offset_seconds': float(row['offset_seconds'] or 0),
         'is_primary': bool(row['is_primary']),
         'position': row['position'] or 0,
         'meta': _json_dict(row['meta_json']),
@@ -4464,12 +4481,19 @@ def songbook_song_detail(conn, sid):
 def _sb_replace_media(conn, sid, items):
     conn.execute('DELETE FROM songbook_media WHERE song_id=?', (sid,))
     for pos, it in enumerate(items or []):
+        try:
+            offset = float(it.get('offset_seconds') or 0)
+        except (TypeError, ValueError):
+            offset = 0.0
+        # A track cannot start before the file: the offset is how much later the
+        # music starts, so it only has a meaning from 0 up.
+        offset = min(3600.0, max(0.0, round(offset, 2)))
         conn.execute(
             'INSERT INTO songbook_media(song_id, kind, role, url, label,'
-            ' duration_seconds, is_primary, position, meta_json)'
-            ' VALUES(?,?,?,?,?,?,?,?,?)',
+            ' duration_seconds, offset_seconds, is_primary, position, meta_json)'
+            ' VALUES(?,?,?,?,?,?,?,?,?,?)',
             (sid, it['kind'], it['role'], it['url'], it['label'],
-             it['duration_seconds'], it['is_primary'], pos, it['meta_json']))
+             it['duration_seconds'], offset, it['is_primary'], pos, it['meta_json']))
 
 
 def _sb_sync_sections(conn, sid, items):

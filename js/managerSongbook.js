@@ -608,6 +608,31 @@
             });
         });
 
+        // Where the music starts in this file. A backing track with a count-in runs
+        // a few seconds late, and the sections are laid on the song: this offset is
+        // what keeps them lined up without moving a single section time.
+        const offset = makeInput(
+            media.offset_seconds ? String(media.offset_seconds) : '',
+            'Offset', '0', 'sb-media-offset');
+        offset.type = 'number';
+        offset.min = '0';
+        offset.step = '0.1';
+        offset.title = 'Seconds the music starts later in this file '
+            + '(a backing track with a count-in). 0 for the original.';
+        offset.setAttribute('aria-label', 'Offset in seconds');
+        offset.addEventListener('input', function () { setDirty(true); });
+        // A bare number says nothing, and a loose "s" says even less: label, number
+        // and unit share one box and read as a single control, "Offset 3.65 s".
+        const offsetWrap = document.createElement('label');
+        offsetWrap.className = 'sb-media-offset-wrap';
+        offsetWrap.title = offset.title;
+        offsetWrap.appendChild(document.createTextNode('Offset'));
+        offsetWrap.appendChild(offset);
+        const offsetUnit = document.createElement('span');
+        offsetUnit.className = 'sb-media-offset-unit';
+        offsetUnit.textContent = 's';
+        offsetWrap.appendChild(offsetUnit);
+
         const primaryWrap = document.createElement('label');
         primaryWrap.className = 'sb-media-primary';
         const radio = document.createElement('input');
@@ -627,17 +652,39 @@
             setDirty(true);
         });
 
-        role.addEventListener('change', function () { syncPrimary(row); setDirty(true); });
-        kind.addEventListener('change', function () { syncPrimary(row); setDirty(true); });
+        role.addEventListener('change', function () { syncRowControls(); syncPrimary(row); setDirty(true); });
+        kind.addEventListener('change', function () { syncRowControls(); syncPrimary(row); setDirty(true); });
         url.addEventListener('input', function () { syncPrimary(row); });
+
+        // What a row offers depends on what it is: the path field only exists for the
+        // kinds that are typed by hand, the offset is a playback correction on a local
+        // audio file (a count-in), and only a backing can be the primary. Whatever does
+        // not apply is hidden instead of sitting there greyed out. Hiding does not drop
+        // the value: a hidden input still travels on save.
+        function syncRowControls() {
+            const typed = kind.value === 'youtube' || kind.value === 'external';
+            url.hidden = !typed;
+            browse.hidden = typed;
+            offsetWrap.hidden = kind.value !== 'audio';
+            primaryWrap.hidden = role.value !== 'backing';
+        }
+        syncRowControls();
+
+        // Two zones, split by the divider in the CSS: on the left, what this track is
+        // (kind, role, name and the file that "Choose…" sets); on the right, what to
+        // do with it (where the music starts, mark it as the primary, remove it).
+        const actions = document.createElement('div');
+        actions.className = 'sb-media-actions';
+        actions.appendChild(offsetWrap);
+        actions.appendChild(primaryWrap);
+        actions.appendChild(del);
 
         row.appendChild(kind);
         row.appendChild(role);
         row.appendChild(label);
         row.appendChild(url);
         row.appendChild(browse);
-        row.appendChild(primaryWrap);
-        row.appendChild(del);
+        row.appendChild(actions);
         syncPrimary(row);
         return row;
     }
@@ -663,8 +710,12 @@
         refreshMediaEmpty();
         setDirty(true);
         const last = $('sbMediaList').lastElementChild;
+        // The url is hidden for a local file (it is set by "Choose…"): focus what
+        // the user is going to write instead.
         const url = last && last.querySelector('.sb-media-url');
-        if (url && !media.url) url.focus();
+        const labelEl = last && last.querySelector('.sb-media-label');
+        const target = (url && !url.hidden) ? url : labelEl;
+        if (target && !media.url) target.focus();
     }
 
     async function pickFile() {
@@ -686,6 +737,7 @@
                     url: url,
                     label: label,
                     duration_seconds: Number(row.dataset.duration) || 0,
+                    offset_seconds: Number((row.querySelector('.sb-media-offset') || {}).value) || 0,
                     is_primary: row.querySelector('.sb-media-primary input').checked,
                     meta: row._meta || {}
                 });

@@ -533,6 +533,13 @@ def media_path(value):
             qs = parse_qs(parsed.query)
             return unquote((qs.get('path') or [''])[0])
         return ''
+    # `file:///D:/x.pdf`: the same real file, no server in between.
+    if value.startswith('file://'):
+        parsed = urlparse(value)
+        path = unquote(parsed.path or '')
+        if len(path) >= 3 and path[0] == '/' and path[2] == ':':
+            path = path[1:]                      # /D:/x -> D:/x
+        return path
     # Windows drive paths (urlparse would treat "D:" as a scheme).
     if len(value) >= 3 and value[1] == ':' and value[2] in ('\\', '/'):
         return value

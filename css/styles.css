@@ -2705,7 +2705,15 @@ body.manager-open { overflow: hidden; }
 .sb-empty { color: var(--muted, var(--muted)); font-size: var(--fs-body); padding: 8px 2px; }
 
 /* Workspace */
-.sb-ws-head { display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
+/* The masthead: the title is the subject of the card, so it is the biggest thing in
+   it. It gets no box of its own -- everything below already has one, and a box inside
+   a box inside a box is a Christmas tree -- just a hairline to sit on and separate it
+   from the stat chips. */
+.sb-ws-head {
+    display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap;
+    padding-bottom: 10px; margin-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+}
 /* Song actions at the end of the title row: edit in the Manager, back to the
    list. The Edit button is the same family as the other Songbook buttons, one
    step down so it does not compete with the title. */
@@ -2716,8 +2724,13 @@ body.manager-open { overflow: hidden; }
 .sb-ws-titlebox { flex: 1 1 auto; min-width: 0; }
 /* Title and artist share one line (artist alone used to cost a whole row). */
 .sb-ws-titleline { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.sb-ws-title { margin: 0; font-size: var(--fs-title); color: var(--text-strong); }
-.sb-ws-artist { color: var(--muted); font-size: var(--fs-body); }
+.sb-ws-title { margin: 0; font-size: var(--fs-display); line-height: 1.15; color: var(--text-strong); }
+/* The artist used to sit at --muted, one whisper above the background: a step up in
+   tone and size, plus extra air on the left, and it reads as its own thing without a
+   dot or a box to separate it. */
+.sb-ws-artist {
+    color: var(--text-soft); font-size: var(--fs-lead); margin-left: 10px;
+}
 
 /* The chips share the row: an equal basis and equal growth keep them the same
    width and on one line even when the song fills every field (the 120 px basis
@@ -2811,6 +2824,13 @@ body.manager-open { overflow: hidden; }
 .sb-media-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .sb-chip.is-media { cursor: pointer; background: transparent; font-family: inherit; }
 .sb-chip.is-media:hover { border-color: var(--accent); color: var(--text-strong); }
+/* The server answers at once but the app it opens takes a few seconds to show its
+   window: the chip says so instead of looking like the click did nothing. Its width
+   is frozen in JavaScript, so the rest of the row does not move. */
+.sb-chip.is-media.is-opening { opacity: 0.55; cursor: progress; border-color: var(--accent); }
+.sb-chip.is-media.is-failed { border-color: #ff8888; color: #ff8888; cursor: default; }
+.sb-chip.is-media.is-opening,
+.sb-chip.is-media.is-failed { overflow: hidden; text-overflow: ellipsis; }
 
 /* Row under the chart: evaluation (and later the practice tools) share
    it, so a half-width card still holds the log form comfortably. */

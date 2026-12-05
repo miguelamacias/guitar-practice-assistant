@@ -8,7 +8,7 @@ Uso:  python server.py [puerto]
 import os, sys, re, functools, mimetypes, subprocess, threading, json, unicodedata
 import base64, hashlib, shutil, traceback
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse, unquote, parse_qs, urlencode
+from urllib.parse import urlparse, unquote, parse_qs, urlencode, quote
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from datetime import datetime, timedelta
@@ -46,6 +46,7 @@ from db import (
 )
 import db as dbmod
 import lastfm
+import winflash
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAIN_DB = os.path.join(HERE, 'practice.db')
@@ -55,6 +56,11 @@ ID3_BACKUP_DIR = os.path.join(HERE, 'backups', 'id3')
 # ID3 edits are reversible for the same day only: a corrupt file is noticed
 # immediately, so old full-MP3 copies are deleted at the next daily sweep.
 ID3_BACKUP_RE = re.compile(r'-(\d{8}-\d{6}-\d{6})\.bak$', re.I)
+# Extensions `/api/open` may hand to the OS. Opening a file runs whatever the system
+# associates with it, so anything executable or scripted stays out of the list: a
+# stray local page could otherwise ask the server to launch anything it liked.
+OPEN_EXTS = ('.pdf', '.gp', '.gpx', '.gp3', '.gp4', '.gp5', '.musicxml', '.mxl',
+             '.txt', '.png', '.jpg', '.jpeg', '.webp', '.gif')
 
 
 def _sandbox_mode():
@@ -929,6 +935,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._send_json({'path': pick_dialog('folder')})
             if path == '/api/dialog/file' and method == 'POST':
                 return self._send_json(_dialog_file_payload(pick_dialog('file')))
+            if path == '/api/open' and method == 'POST':
+                return self._open_path(conn, data)
 
             m = re.fullmatch(r'/api/routines/(\d+)/duplicate', path)
             if m and method == 'POST':
@@ -1104,6 +1112,21 @@ class Handler(SimpleHTTPRequestHandler):
         if not os.path.isfile(target):
             return self._send_json({'error': 'not_found'}, 404)
         ctype = mimetypes.guess_type(target)[0] or 'application/octet-stream'
+        # Audio is streamed; anything else (PDF, Guitar Pro, tab, spreadsheet) is a
+        # resource that the browser or its own app has to open. Without a filename the
+        # URL ends in "?path=...", so the browser called it "media" with no extension:
+        # the PDF asked to save a copy and the .gp arrived as an unknown file. Naming
+        # the file gives the PDF viewer something to open and gives the .gp back its
+        # type, so Windows hands it to Guitar Pro. `inline` (not `attachment`) is what
+        # lets Chrome render what it can instead of always downloading.
+        filename = os.path.basename(target)
+        inline_name = ''
+        if not ctype.startswith('audio/') and not ctype.startswith('video/'):
+            safe_name = unicodedata.normalize('NFKD', filename)
+            safe_name = safe_name.encode('ascii', 'ignore').decode('ascii')
+            safe_name = safe_name.replace('"', '').replace('\\', '') or 'file'
+            inline_name = 'inline; filename="%s"; filename*=UTF-8\'\'%s' % (
+                safe_name, quote(filename, safe=''))
         size = os.path.getsize(target)
         start, end, status = 0, size - 1, 200
         rng = self.headers.get('Range')
@@ -1127,6 +1150,8 @@ class Handler(SimpleHTTPRequestHandler):
         length = end - start + 1
         self.send_response(status)
         self.send_header('Content-Type', ctype)
+        if inline_name:
+            self.send_header('Content-Disposition', inline_name)
         self.send_header('Accept-Ranges', 'bytes')
         self.send_header('Content-Length', str(length))
         if status == 206:
@@ -1144,6 +1169,31 @@ class Handler(SimpleHTTPRequestHandler):
                     remaining -= len(chunk)
         except Exception:  # noqa: BLE001
             pass
+
+    def _open_path(self, conn, data):
+        """Open a stored resource with the app the system associates with it.
+
+        The songbook opens a chart or a tab this way: through the browser the file can
+        only be saved as a copy, and Firefox asks every time about a type it does not
+        know (`.gp` carries no MIME type on Windows, so it cannot be remembered).
+        """
+        target = lastfm.media_path(data.get('path') or data.get('url') or '')
+        if not target or os.path.splitext(target)[1].lower() not in OPEN_EXTS:
+            return self._send_json({'error': 'not_openable'}, 415)
+        if not _is_media_allowed(conn, target):
+            return self._send_json({'error': 'forbidden'}, 403)
+        if not os.path.isfile(target):
+            return self._send_json({'error': 'not_found'}, 404)
+        # Windows opens the app behind the browser (a background process cannot take
+        # the foreground): the taskbar button is flashed so the user knows where the
+        # file went without losing the window they are in.
+        before = winflash.top_windows()
+        try:
+            os.startfile(target)          # Windows: the associated app takes over
+        except OSError as exc:
+            return self._send_json({'error': 'open_failed', 'detail': str(exc)}, 500)
+        winflash.flash_new_window(before)
+        return self._send_json({'ok': True, 'path': target})
 
     def _serve_cover(self):
         """Serve the embedded ID3 cover for an allowed local MP3."""
