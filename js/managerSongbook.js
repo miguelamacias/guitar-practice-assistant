@@ -1006,6 +1006,9 @@
         });
         $('sbChartMode').value = mode;
         chartModeShown = mode;
+        // Nothing of the previous song is pending: without this, the section box still
+        // held the last song's text under a key that no longer belongs to anything.
+        chartKey = null;
         applyChartMode();
         refreshChartSections();
         updatePreview();
@@ -1022,6 +1025,11 @@
         $('sbChartText').placeholder = mode === 'free'
             ? 'Tabs, notes, links\u2026'
             : 'D           Bm';
+        // The section box belongs to the mode on screen too. Without this it kept the
+        // text of the mode that was there before, and the next flush stored it under
+        // the new one: switching to "Only chords" copied the lyrics of the open
+        // section into its chords (and switching back erased them).
+        if (mode !== 'free') loadChartSection(chartKey);
         updateChartVisibility();
     }
 
