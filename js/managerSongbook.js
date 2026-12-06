@@ -31,6 +31,10 @@
     let songs = [];
     let selectedId = null;
     let current = null;        // detail payload of the selected song
+    // Log history: one page at a time, reset when another song is opened.
+    const LOGS_PER_PAGE = 10;
+    let logsPage = 0;
+    let logsPageSong = null;
     let loaded = false;
     let dirty = false;
     let activePanel = 'details';
@@ -154,6 +158,16 @@
         } catch (e) { return iso; }
     }
 
+    // Time practised in a routine, in the unit that reads best at a glance (same as
+    // the app's card). Empty under a minute on purpose.
+    function practisedLabel(seconds) {
+        const total = Math.round(Number(seconds) || 0);
+        if (total < 60) return '';
+        const minutes = Math.round(total / 60);
+        if (minutes < 60) return minutes + ' min practised';
+        return Math.floor(minutes / 60) + ' h ' + ('0' + (minutes % 60)).slice(-2) + ' practised';
+    }
+
     function stars(score) {
         const n = Math.max(0, Math.min(5, Number(score) || 0));
         if (!n) return '\u2014';
@@ -261,9 +275,16 @@
         const sub = document.createElement('span');
         sub.className = 'sb-item-sub';
         const count = song.practice_count || 0;
-        sub.textContent = count
-            ? count + (count === 1 ? ' log' : ' logs') + ' \u00b7 last ' + fmtDate(song.last_practiced_on)
-            : 'Never practised';
+        // Practised (automatic, from the routine items) and logged (manual) are two
+        // different facts and they read as two.
+        const subBits = [];
+        subBits.push(song.last_practiced_on
+            ? 'Last practised ' + fmtDate(song.last_practiced_on)
+            : 'Never practised');
+        const spent = practisedLabel(song.practised_seconds);
+        if (spent) subBits.push(spent);
+        if (count) subBits.push(count + (count === 1 ? ' log' : ' logs'));
+        sub.textContent = subBits.join(' \u00b7 ');
         text.appendChild(name);
         text.appendChild(meta);
         text.appendChild(sub);
@@ -1220,8 +1241,42 @@
         const history = $('sbLogHistory');
         history.innerHTML = '';
         const logs = current.logs || [];
-        logs.forEach(function (log) { history.appendChild(logRow(log, '')); });
+        if (current.song.id !== logsPageSong) {
+            logsPageSong = current.song.id;
+            logsPage = 0;
+        }
+        const pages = Math.max(1, Math.ceil(logs.length / LOGS_PER_PAGE));
+        if (logsPage > pages - 1) logsPage = pages - 1;
+        if (logsPage < 0) logsPage = 0;
+        logs.slice(logsPage * LOGS_PER_PAGE, (logsPage + 1) * LOGS_PER_PAGE)
+            .forEach(function (log) { history.appendChild(logRow(log, '')); });
+        if (pages > 1) history.appendChild(logsPager(pages));
         if (!logs.length) history.appendChild(emptyBox('The log keeps one entry per day.'));
+    }
+
+    // Newer logs first (the API sorts them), so "Newer" walks to a lower page number.
+    function logsPager(pages) {
+        const bar = document.createElement('div');
+        bar.className = 'sb-log-pager';
+        const prev = document.createElement('button');
+        prev.type = 'button';
+        prev.className = 'btn small';
+        prev.textContent = '\u2039 Newer';
+        prev.disabled = logsPage <= 0;
+        prev.addEventListener('click', function () { logsPage -= 1; renderLogs(); });
+        bar.appendChild(prev);
+        const label = document.createElement('span');
+        label.className = 'sb-log-page-label';
+        label.textContent = 'Page ' + (logsPage + 1) + ' of ' + pages;
+        bar.appendChild(label);
+        const next = document.createElement('button');
+        next.type = 'button';
+        next.className = 'btn small';
+        next.textContent = 'Older \u203a';
+        next.disabled = logsPage >= pages - 1;
+        next.addEventListener('click', function () { logsPage += 1; renderLogs(); });
+        bar.appendChild(next);
+        return bar;
     }
 
     function renderLogSectionChecks(selected) {

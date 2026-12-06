@@ -17,7 +17,7 @@
         } catch (e) { /* private mode: the CSS default is the shipped one */ }
     </script>
     <link rel="stylesheet" href="css/tokens.css?v=2">
-    <link rel="stylesheet" href="css/styles.css?v=273">
+    <link rel="stylesheet" href="css/styles.css?v=276">
 
     <!-- App modules (classic scripts, in dependency order) -->
     <!-- Debug dry-run + sandbox badge (?debug=1). Must load before the other modules
@@ -33,7 +33,7 @@
     <script defer src="js/rhythm.js?v=3"></script>
     <script defer src="js/metronome.js?v=13"></script>
     <script defer src="js/drumMachine.js?v=19"></script>
-    <script defer src="js/practiceAssistant.js?v=124"></script>
+    <script defer src="js/practiceAssistant.js?v=128"></script>
     <script defer src="js/api.js?v=3"></script>
     <script defer src="js/settings.js?v=9"></script>
     <script defer src="js/prefs.js?v=1"></script>
@@ -49,7 +49,7 @@
     <script defer src="js/boards.js?v=38"></script>
     <script defer src="js/practiceHistory.js?v=8"></script>
     <script defer src="js/chordLines.js?v=3"></script>
-    <script defer src="js/songbook.js?v=51"></script>
+    <script defer src="js/songbook.js?v=56"></script>
     <script defer src="js/main.js?v=43"></script>
 </head>
 <body>
@@ -177,6 +177,14 @@
                                     <div id="exResource" class="ex-resource-tag"></div>
                                 </div>
                                 <div id="exTimer" class="ex-timer">00:00</div>
+                                <!-- A slot that was a songbook song: the log is
+                                     suggested here, before moving on. Manual only. -->
+                                <div id="exSongLog" class="ex-song-log" hidden>
+                                    <span id="exSongLogText" class="ex-song-log-text"></span>
+                                    <button id="exSongLogBtn" class="ex-song-log-btn" type="button">Log it</button>
+                                    <button id="exSongLogX" class="ex-song-log-x" type="button"
+                                            title="Not now" aria-label="Not now">&#10005;</button>
+                                </div>
                                 <div class="ex-progress">
                                     <div id="exProgressBar" class="ex-progress-bar"></div>
                                 </div>

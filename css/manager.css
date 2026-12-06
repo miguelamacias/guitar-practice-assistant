@@ -863,6 +863,9 @@ body.catalog-view .catalog-editor-panel {
 .sb-log-head b { font-size: var(--fs-body); }
 .sb-log-meta { color: var(--muted); font-size: var(--fs-label); }
 .sb-log-notes { color: var(--text-soft); font-size: var(--fs-body); margin-top: 3px; white-space: pre-wrap; }
+/* Pager of the log history: same idea as the app's, ten logs at a time. */
+.sb-log-pager { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.sb-log-page-label { font-size: var(--fs-label); color: var(--muted); }
 .sb-overlap-note { color: #ffb74d; margin: -4px 0 8px; }
 
 /* FreqBlog: one button next to Title / Artist; its matches open under it. */

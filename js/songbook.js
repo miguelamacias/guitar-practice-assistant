@@ -6,6 +6,10 @@
     'use strict';
 
     const UI_KEY = 'gphSongbookUi';
+    // The log history is read one page at a time: a song logged every day would push
+    // the rest of the card out of sight.
+    const LOGS_PER_PAGE = 10;
+    let logPage = 0;
     // How long the "Opening…" state of a resource chip stays on screen, at least. The
     // server answers in milliseconds, so without this the chip would blink and the
     // click would look ignored while the other app takes its time to show a window.
@@ -183,6 +187,16 @@
             return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]))
                 .toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
         } catch (e) { return iso; }
+    }
+
+    // Time practised in a routine, in the unit that reads best at a glance. Empty
+    // under a minute: a card that says "0 min" is noise.
+    function practisedLabel(seconds) {
+        const total = Math.round(Number(seconds) || 0);
+        if (total < 60) return '';
+        const minutes = Math.round(total / 60);
+        if (minutes < 60) return minutes + ' min practised';
+        return Math.floor(minutes / 60) + ' h ' + ('0' + (minutes % 60)).slice(-2) + ' practised';
     }
 
     function todayISO() {
@@ -757,9 +771,18 @@
 
         const foot = el('span', 'sb-card-foot');
         const logs = item.practice_count || 0;
-        foot.appendChild(el('span', 'sb-card-log', logs
-            ? logs + (logs === 1 ? ' log' : ' logs') + ' \u00b7 last ' + fmtDate(item.last_practiced_on)
-            : 'Never practised'));
+        // Two different facts: how many logs it has (manual) and when/how long it was
+        // practised in a routine (automatic).
+        const parts = [];
+        if (item.last_practiced_on) {
+            parts.push('Last practised ' + fmtDate(item.last_practiced_on));
+        } else {
+            parts.push('Never practised');
+        }
+        const spent = practisedLabel(item.practised_seconds);
+        if (spent) parts.push(spent);
+        if (logs) parts.push(logs + (logs === 1 ? ' log' : ' logs'));
+        foot.appendChild(el('span', 'sb-card-log', parts.join(' \u00b7 ')));
         const go = el('span', 'sb-card-go', '\u203a');
         go.setAttribute('aria-hidden', 'true');
         foot.appendChild(go);
@@ -1460,7 +1483,9 @@
     }
 
     function renderForm(box) {
-        draft = draft || newDraft(todayLog() || song.latest_log || null);
+        // A log starts clean: today's log is edited in place, but the previous day's is
+        // not copied (feel, sections and notes are about this session, not the last one).
+        draft = draft || newDraft(todayLog());
         const form = el('div', 'sb-eval-form');
 
         const row = el('div', 'sb-eval-row');
@@ -1575,7 +1600,7 @@
             add.type = 'button';
             add.addEventListener('click', function () {
                 formOpen = true;
-                draft = newDraft(today || song.latest_log || null);
+                draft = newDraft(today);
                 render();
             });
             actions.appendChild(add);
@@ -1586,12 +1611,36 @@
         if (logs.length) {
             const history = el('div', 'sb-eval-history');
             history.appendChild(el('h4', null, 'Recent'));
-            logs.slice(0, 6).forEach(function (log) {
+            const pages = Math.max(1, Math.ceil(logs.length / LOGS_PER_PAGE));
+            if (logPage > pages - 1) logPage = pages - 1;
+            if (logPage < 0) logPage = 0;
+            logs.slice(logPage * LOGS_PER_PAGE, (logPage + 1) * LOGS_PER_PAGE)
+                .forEach(function (log) {
                 const row = el('div', 'sb-eval-history-row');
-                row.appendChild(logSummary(log));
-                if (log.sections && log.sections.length) {
-                    row.appendChild(el('span', 'sb-eval-history-sections',
-                        log.sections.map(function (s) { return s.name || 'Untitled'; }).join(', ')));
+                // Every day's notes are stored; only the latest one used to show them.
+                // A native <details> opens them without a line of JavaScript and keeps
+                // the list short.
+                const head = function (parent) {
+                    parent.appendChild(logSummary(log));
+                    if (log.sections && log.sections.length) {
+                        parent.appendChild(el('span', 'sb-eval-history-sections',
+                            log.sections.map(function (s) { return s.name || 'Untitled'; })
+                                .join(', ')));
+                    }
+                };
+                if (log.notes) {
+                    const details = document.createElement('details');
+                    details.className = 'sb-eval-log-note';
+                    const summary = document.createElement('summary');
+                    summary.className = 'sb-eval-log-summary';
+                    head(summary);
+                    details.appendChild(summary);
+                    details.appendChild(el('p', 'sb-eval-history-notes', log.notes));
+                    row.appendChild(details);
+                } else {
+                    const line = el('span', 'sb-eval-log-note');
+                    head(line);
+                    row.appendChild(line);
                 }
                 const del = el('button', 'sb-eval-log-del', '\u2715');
                 del.type = 'button';
@@ -1601,9 +1650,28 @@
                 row.appendChild(del);
                 history.appendChild(row);
             });
+            if (pages > 1) history.appendChild(logsPager(pages));
             box.appendChild(history);
         }
         return box;
+    }
+
+    // Newer logs first (the API sorts them), so "Newer" walks to a lower page number.
+    function logsPager(pages) {
+        const bar = el('div', 'sb-eval-pager');
+        const prev = el('button', 'sb-eval-page', '\u2039 Newer');
+        prev.type = 'button';
+        prev.disabled = logPage <= 0;
+        prev.addEventListener('click', function () { logPage -= 1; render(); });
+        bar.appendChild(prev);
+        bar.appendChild(el('span', 'sb-eval-page-label',
+            'Page ' + (logPage + 1) + ' of ' + pages));
+        const next = el('button', 'sb-eval-page', 'Older \u203a');
+        next.type = 'button';
+        next.disabled = logPage >= pages - 1;
+        next.addEventListener('click', function () { logPage += 1; render(); });
+        bar.appendChild(next);
+        return bar;
     }
 
     async function deleteLog(log) {
@@ -1740,6 +1808,7 @@
                 if (api) api.clearLoopRange();   // a new song never inherits A-B
                 formOpen = false;
                 draft = null;
+                logPage = 0;                     // nor the log page of the previous one
             }
             const today = (detail.logs || []).filter(function (log) {
                 return log.practiced_on === todayISO();
@@ -1761,6 +1830,43 @@
             say('Could not open the song');
             return false;
         }
+    }
+
+    // Opens a song with its log ready to fill and on screen. The assistant uses it when
+    // a routine slot that practised the song closes: the form is there, empty, and the
+    // page is already at it.
+    function openLog(id) {
+        return open(id, false).then(function (ok) {
+            if (!ok) return false;
+            formOpen = true;
+            draft = newDraft(todayLog());
+            render();
+            // The board panel is the scroller and it settles after the render.
+            requestAnimationFrame(function () { setTimeout(scrollToEvaluation, 60); });
+            return true;
+        });
+    }
+
+    // Scrolls the log into view: the form itself, not the block (centering the block
+    // left the form at the bottom edge, barely visible), and inside whatever scrolls
+    // the page -- the panel when it is a scroller, the window otherwise.
+    function scrollToEvaluation() {
+        const target = document.querySelector('.sb-eval-form')
+            || document.querySelector('.sb-eval');
+        if (!target) return;
+        let node = target.parentElement;
+        while (node && node !== document.body) {
+            const style = window.getComputedStyle(node);
+            if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) {
+                const offset = target.getBoundingClientRect().top
+                    - node.getBoundingClientRect().top + node.scrollTop - 12;
+                node.scrollTo({ top: Math.max(0, offset), behavior: 'smooth' });
+                return;
+            }
+            node = node.parentElement;
+        }
+        const top = target.getBoundingClientRect().top + window.pageYOffset - 16;
+        window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
     }
 
     function close() {
@@ -1834,6 +1940,7 @@
         load: load,
         refresh: refresh,
         open: open,
+        openLog: openLog,
         close: close,
         // Inline message of the section, used by the assistant for resources
         // that cannot be opened (hidden song, no backing track...).

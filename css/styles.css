@@ -2704,6 +2704,29 @@ body.manager-open { overflow: hidden; }
 .sb-btn:disabled { opacity: 0.55; cursor: default; }
 .sb-empty { color: var(--muted, var(--muted)); font-size: var(--fs-body); padding: 8px 2px; }
 
+/* Songbook song suggestion: a slot that was a song offers its manual log here, at the
+   boundary with the next exercise. It is a nudge, not a step: it never blocks. */
+.ex-song-log {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    margin: 8px 0 0; padding: 6px 10px;
+    background: var(--wash); border: 1px solid var(--line);
+    border-radius: var(--r-card);
+    font-size: var(--fs-label); color: var(--text-soft);
+}
+.ex-song-log[hidden] { display: none; }
+.ex-song-log-text { flex: 1 1 auto; min-width: 0; }
+.ex-song-log-btn {
+    padding: 3px 10px; border-radius: var(--r-row); cursor: pointer;
+    background: transparent; border: 1px solid var(--accent);
+    color: var(--accent); font: inherit; font-size: var(--fs-label);
+}
+.ex-song-log-btn:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.ex-song-log-x {
+    background: none; border: 0; cursor: pointer; padding: 2px 4px;
+    color: var(--muted); font: inherit; line-height: 1;
+}
+.ex-song-log-x:hover { color: var(--text-strong); }
+
 /* Workspace */
 /* The masthead: the title is the subject of the card, so it is the biggest thing in
    it. It gets no box of its own -- everything below already has one, and a box inside
@@ -2903,6 +2926,34 @@ body.manager-open { overflow: hidden; }
 .sb-eval-latest-bpm { font-size: var(--fs-body); color: var(--text-color); }
 .sb-eval-latest-sections, .sb-eval-latest-notes,
 .sb-eval-history-sections { color: var(--muted, var(--muted)); font-size: var(--fs-label); }
+/* A past log with notes is a native disclosure: the line stays short and the text
+   opens under it. The marker is replaced by a small caret so it reads as openable. */
+.sb-eval-log-note { min-width: 0; }
+.sb-eval-log-summary {
+    display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+    cursor: pointer; list-style: none;
+}
+.sb-eval-log-summary::-webkit-details-marker { display: none; }
+.sb-eval-log-summary::before {
+    content: '\25B8'; color: var(--muted, var(--muted)); font-size: var(--fs-micro);
+}
+.sb-eval-log-note[open] > .sb-eval-log-summary::before { content: '\25BE'; }
+.sb-eval-history-notes {
+    margin: 4px 0 2px 14px; color: var(--text-soft);
+    font-size: var(--fs-label); white-space: pre-wrap;
+}
+/* Pager of the log history: two buttons and the page it is on. */
+.sb-eval-pager {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin-top: 8px; font-size: var(--fs-label); color: var(--muted);
+}
+.sb-eval-page {
+    padding: 3px 10px; border-radius: var(--r-row); cursor: pointer;
+    background: transparent; border: 1px solid var(--line-strong);
+    color: var(--text-soft); font: inherit; font-size: var(--fs-label);
+}
+.sb-eval-page:hover:not(:disabled) { border-color: var(--accent); color: var(--text-strong); }
+.sb-eval-page:disabled { opacity: 0.45; cursor: default; }
 .sb-eval-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .sb-eval-form { display: flex; flex-direction: column; gap: 10px; }
 .sb-eval-row {

@@ -344,6 +344,7 @@ CREATE TABLE IF NOT EXISTS routine_session_items (
                     REFERENCES catalog_exercises(id) ON DELETE SET NULL,
     catalog_name    TEXT NOT NULL DEFAULT '',         -- snapshot of the exercise name
     catalog_path_id INTEGER REFERENCES catalog_paths(id) ON DELETE SET NULL,
+    songbook_song_id INTEGER,                         -- song this item practises
     -- Tempo and tools used in this item (transparent capture; see
     -- docs/implemented-STATS_INSTRUMENTATION.md).
     metro_bpm_start INTEGER NOT NULL DEFAULT 0,
@@ -907,6 +908,10 @@ def _migrate(conn):
         ('reset_count', 'INTEGER NOT NULL DEFAULT 0'),
         ('repeat_count', 'INTEGER NOT NULL DEFAULT 0'),
         ('completed_by', "TEXT NOT NULL DEFAULT ''"),
+        # The Songbook song this slot practises, when its resource is one. It is what
+        # makes a song count as practised (date and time) without touching the manual
+        # log; only routine items carry it, so practice outside a routine never adds up.
+        ('songbook_song_id', 'INTEGER'),
     ])
     add_cols('routine_sessions', [
         ('tz_offset_min', 'INTEGER NOT NULL DEFAULT 0'),
@@ -3075,7 +3080,7 @@ def _clean_tool_cfg(value):
 ITEM_COLUMNS = (
     'exercise_id', 'name', 'state', 'planned_seconds', 'played_seconds',
     'elapsed_seconds', 'started_at', 'finished_at', 'area_id', 'area_label',
-    'catalog_exercise_id', 'catalog_name', 'catalog_path_id',
+    'catalog_exercise_id', 'catalog_name', 'catalog_path_id', 'songbook_song_id',
     'metro_bpm_start', 'metro_bpm_end', 'drums_bpm_start', 'drums_bpm_end',
     'bpm_target', 'tool_cfg', 'used_metronome', 'used_drums', 'used_audio',
     'used_youtube', 'used_fretboard', 'play_count', 'pause_count',
@@ -3105,6 +3110,7 @@ def _clean_item_payload(conn, it):
         'catalog_exercise_id': _as_id(it.get('catalog_exercise_id')),
         'catalog_name': str(it.get('catalog_name') or '').strip()[:300],
         'catalog_path_id': _clean_path_id(conn, it.get('catalog_path_id')),
+        'songbook_song_id': _as_id(it.get('songbook_song_id')),
         'metro_bpm_start': _as_int(it.get('metro_bpm_start'), 0, 0, 400),
         'metro_bpm_end': _as_int(it.get('metro_bpm_end'), 0, 0, 400),
         'drums_bpm_start': _as_int(it.get('drums_bpm_start'), 0, 0, 400),
@@ -3163,7 +3169,8 @@ def _session_items(conn, sid):
     rows = conn.execute(
         'SELECT position, exercise_id, name, state, planned_seconds, played_seconds,'
         ' elapsed_seconds, started_at, finished_at, area_id, area_label,'
-        ' catalog_exercise_id, catalog_name, catalog_path_id, metro_bpm_start,'
+        ' catalog_exercise_id, catalog_name, catalog_path_id, songbook_song_id,'
+        ' metro_bpm_start,'
         ' metro_bpm_end, drums_bpm_start, drums_bpm_end, bpm_target, tool_cfg,'
         ' used_metronome, used_drums, used_audio, used_youtube, used_fretboard,'
         ' play_count, pause_count, reset_count, repeat_count, completed_by'
@@ -3185,6 +3192,8 @@ def _session_items(conn, sid):
         'catalog_name': (r['catalog_name'] if 'catalog_name' in r.keys() else '') or '',
         'catalog_path_id': r['catalog_path_id']
                           if 'catalog_path_id' in r.keys() else None,
+        'songbook_song_id': r['songbook_song_id']
+                            if 'songbook_song_id' in r.keys() else None,
         'metro_bpm_start': r['metro_bpm_start'] if 'metro_bpm_start' in r.keys() else 0,
         'metro_bpm_end': r['metro_bpm_end'] if 'metro_bpm_end' in r.keys() else 0,
         'drums_bpm_start': r['drums_bpm_start'] if 'drums_bpm_start' in r.keys() else 0,
@@ -3289,7 +3298,7 @@ def _apply_item(conn, sid, item):
         'metro_bpm_start', 'metro_bpm_end', 'drums_bpm_start', 'drums_bpm_end',
         'bpm_target', 'tool_cfg', 'used_metronome', 'used_drums', 'used_audio',
         'used_youtube', 'used_fretboard', 'play_count', 'pause_count',
-        'reset_count', 'repeat_count', 'completed_by')
+        'reset_count', 'repeat_count', 'completed_by', 'songbook_song_id')
     present = [k for k in optional_keys if k in item]
     if present:
         clean = _clean_item_payload(conn, item)
@@ -4364,8 +4373,24 @@ def _sb_backings_count_map(conn):
     return out
 
 
+# Practice data of a song comes from two places and they are kept apart on purpose:
+# the logs are manual (how many times it was logged) and the routine items are
+# automatic (when it was practised and how long). Both subqueries expect the song
+# table aliased as `s`.
+_SB_PRACTICE_SQL = (
+    ' (SELECT MAX(d) FROM ('
+    '   SELECT MAX(l.practiced_on) AS d FROM songbook_practice_logs l'
+    '    WHERE l.song_id = s.id'
+    '   UNION ALL'
+    "   SELECT MAX(date(i.started_at, 'localtime')) AS d FROM routine_session_items i"
+    '    WHERE i.songbook_song_id = s.id)) AS last_practiced_on,'
+    ' (SELECT COALESCE(SUM(i.played_seconds), 0) FROM routine_session_items i'
+    '   WHERE i.songbook_song_id = s.id) AS practised_seconds'
+)
+
+
 def list_songbook_songs(conn, include_hidden=False, status='', q=''):
-    """Cards of the songbook; practice data is derived from the logs."""
+    """Cards of the songbook: logs and routine practice, kept apart."""
     query = (q or '').strip()
     like = '%' + query + '%'
     if status not in SONGBOOK_STATUSES:
@@ -4374,8 +4399,7 @@ def list_songbook_songs(conn, include_hidden=False, status='', q=''):
         'SELECT s.*,'
         ' (SELECT COUNT(*) FROM songbook_practice_logs l WHERE l.song_id = s.id)'
         '   AS practice_count,'
-        ' (SELECT MAX(l.practiced_on) FROM songbook_practice_logs l'
-        '   WHERE l.song_id = s.id) AS last_practiced_on'
+        + _SB_PRACTICE_SQL +
         ' FROM songbook_songs s'
         ' WHERE (? = 1 OR s.hidden = 0)'
         "   AND (? = '' OR s.status = ?)"
@@ -4406,6 +4430,8 @@ def _sb_card_dict(row, primary, backings_count):
         'backings_count': backings_count,
         'last_practiced_on': row['last_practiced_on'],
         'practice_count': row['practice_count'] or 0,
+        'practised_seconds': (row['practised_seconds']
+                              if 'practised_seconds' in row.keys() else 0) or 0,
     }
 
 
@@ -4414,13 +4440,23 @@ def _sb_card(conn, sid):
     row = conn.execute(
         'SELECT s.*, (SELECT COUNT(*) FROM songbook_practice_logs l'
         '   WHERE l.song_id = s.id) AS practice_count,'
-        ' (SELECT MAX(l.practiced_on) FROM songbook_practice_logs l'
-        '   WHERE l.song_id = s.id) AS last_practiced_on'
+        + _SB_PRACTICE_SQL +
         ' FROM songbook_songs s WHERE s.id=?', (sid,)).fetchone()
     if row is None:
         return None
     return _sb_card_dict(row, _sb_primary_media_map(conn).get(sid),
                          _sb_backings_count_map(conn).get(sid, 0))
+
+
+def _sb_last_practiced(conn, sid):
+    """The later of the last manual log and the last routine practice of a song."""
+    row = conn.execute(
+        'SELECT MAX(d) AS d FROM ('
+        ' SELECT MAX(practiced_on) AS d FROM songbook_practice_logs WHERE song_id=?'
+        ' UNION ALL'
+        " SELECT MAX(date(started_at, 'localtime')) AS d FROM routine_session_items"
+        '  WHERE songbook_song_id=?)', (sid, sid)).fetchone()
+    return (row['d'] if row is not None else None) or None
 
 
 def songbook_song_logs(conn, sid, limit=50):
@@ -4460,8 +4496,10 @@ def songbook_song_detail(conn, sid):
     song['practice_count'] = conn.execute(
         'SELECT COUNT(*) c FROM songbook_practice_logs WHERE song_id=?',
         (sid,)).fetchone()['c']
-    logs = songbook_song_logs(conn, sid)
-    song['last_practiced_on'] = logs[0]['practiced_on'] if logs else None
+    # The later of the two: a practice in a routine counts even before it is logged.
+    song['last_practiced_on'] = _sb_last_practiced(conn, sid)
+    # Up to the maximum the log list allows: the clients page it ten at a time.
+    logs = songbook_song_logs(conn, sid, 200)
     media = [_sb_media_dict(r) for r in conn.execute(
         'SELECT * FROM songbook_media WHERE song_id=?'
         ' ORDER BY position, id', (sid,)).fetchall()]

@@ -1441,6 +1441,7 @@
     }
 
     function showWelcomeScreen() {
+        hideSongLogPrompt();
         const wasRunning = localStorage.getItem('routineSessionActive') === 'true';
         pauseExerciseTimer();
         persistCurrentPlayed();
@@ -2745,6 +2746,17 @@
         return id == null ? null : Number(id);
     }
 
+    // The song a slot practises, when one of its resources is a Songbook song. The id
+    // travels with the session item: that is what makes the song count as practised
+    // (date and time) without touching the manual log, and only inside a routine.
+    function songbookSongOfItem(ex) {
+        if (!ex) return null;
+        const song = resourcesOf(ex).filter(function (res) {
+            return res && res.kind === 'song';
+        })[0];
+        return song ? songResourceId(song) : null;
+    }
+
     function songBackingMedia(detail, mediaId) {
         const list = ((detail && detail.media) || []).filter(function (m) { return !!m.url; });
         if (mediaId != null) {
@@ -3559,6 +3571,8 @@
             finished_at: closed ? new Date().toISOString() : null
         };
         Object.assign(body, telemetryFor(idx, ex));
+        const song = songbookSongOfItem(ex);
+        if (song) body.songbook_song_id = song;
         sessionPost('PUT', '/api/sessions/' + sessionId + '/item', body);
     }
 
@@ -3599,6 +3613,7 @@
                 area_id: ex.area_id || '',
                 area_label: ex.area || '',
                 catalog_path_id: ex.catalog_path_id == null ? null : ex.catalog_path_id,
+                songbook_song_id: songbookSongOfItem(ex),
             };
             Object.assign(item, telemetryFor(i, ex));
             // An extra item never goes through "Close this one" any more (the
@@ -3865,6 +3880,61 @@
         });
         setIndexLabel();
         updateChangeLock();   // timer finished: the next session can use another one
+        suggestSongLog();     // a song slot offers its log here, before moving on
+    }
+
+    // ---- Songbook song: suggest its log when the slot closes ------------------
+    // The practice itself is already recorded by the session item (date and time).
+    // What is suggested here is the manual part: how it felt, which sections, notes.
+    // Nothing is written until the user saves it in the songbook.
+    function hideSongLogPrompt() {
+        const box = document.getElementById('exSongLog');
+        if (box) box.hidden = true;
+    }
+
+    function showSongLogPrompt(songId, title) {
+        const box = document.getElementById('exSongLog');
+        const text = document.getElementById('exSongLogText');
+        const btn = document.getElementById('exSongLogBtn');
+        const no = document.getElementById('exSongLogX');
+        if (!box || !text || !btn) return;
+        text.textContent = 'Practised ' + title + ' \u2014 log how it went?';
+        btn.onclick = function () {
+            hideSongLogPrompt();
+            if (!(GPH.songbook && GPH.songbook.openLog)) return;
+            const sec = document.getElementById('songbookSection');
+            if (sec && GPH.boards && GPH.boards.openPanel) GPH.boards.openPanel('songbook');
+            // No revealInPage here: it scrolls to the section head and left the form at
+            // the bottom edge. openLog already scrolls to the form itself.
+            GPH.songbook.openLog(songId);
+        };
+        if (no && !no.onclick) no.onclick = hideSongLogPrompt;
+        box.hidden = false;
+    }
+
+    // Asked only when the slot was a song and today has no log yet: a suggestion,
+    // never a second log or a form on top of the one the user already filled.
+    function suggestSongLog() {
+        const songId = songbookSongOfItem(itemAt(currentExerciseIndex));
+        if (!songId) {
+            hideSongLogPrompt();
+            return;
+        }
+        fetch('/api/songbook/songs/' + songId, { cache: 'no-store' })
+            .then(function (res) { return res.ok ? res.json() : null; })
+            .then(function (detail) {
+                if (!detail || !detail.song) return;
+                const today = rigDateKey(new Date());
+                const logged = (detail.logs || []).some(function (log) {
+                    return log.practiced_on === today;
+                });
+                if (logged) {
+                    hideSongLogPrompt();
+                    return;
+                }
+                showSongLogPrompt(songId, detail.song.title || 'this song');
+            })
+            .catch(function () { /* a suggestion may fail silently */ });
     }
     function goToExercise(idx) {
         if (idx < 0 || idx >= allItems().length) return;
