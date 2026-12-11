@@ -17,7 +17,7 @@
         } catch (e) { /* private mode: the CSS default is the shipped one */ }
     </script>
     <link rel="stylesheet" href="css/tokens.css?v=2">
-    <link rel="stylesheet" href="css/styles.css?v=276">
+    <link rel="stylesheet" href="css/styles.css?v=277">
 
     <!-- App modules (classic scripts, in dependency order) -->
     <!-- Debug dry-run + sandbox badge (?debug=1). Must load before the other modules
@@ -33,9 +33,9 @@
     <script defer src="js/rhythm.js?v=3"></script>
     <script defer src="js/metronome.js?v=13"></script>
     <script defer src="js/drumMachine.js?v=19"></script>
-    <script defer src="js/practiceAssistant.js?v=128"></script>
+    <script defer src="js/practiceAssistant.js?v=129"></script>
     <script defer src="js/api.js?v=3"></script>
-    <script defer src="js/settings.js?v=9"></script>
+    <script defer src="js/settings.js?v=10"></script>
     <script defer src="js/prefs.js?v=1"></script>
     <script defer src="js/chords.js?v=6"></script>
     <script defer src="js/chordDiagrams.js?v=9"></script>
@@ -477,14 +477,17 @@
     </form>
 </div>
 
-<div id="rigReminderModal" class="gc-modal-backdrop rig-modal-backdrop" hidden>
-    <div class="gc-modal rig-modal" role="alertdialog" aria-modal="true"
-         aria-labelledby="rigReminderTitle" aria-describedby="rigReminderText">
-        <div class="rig-modal-body">
-            <div id="rigReminderBadge" class="rig-modal-badge">LOCAL DAY</div>
-            <h3 id="rigReminderTitle">Pedalboard check</h3>
-            <p id="rigReminderText">Switch the pedalboard to LINE-IN before packing up.</p>
-            <button id="rigReminderOk" class="rig-modal-btn" type="button">I switched it</button>
+<!-- Notifications: this modal is filled from the reminder it shows, so nothing
+     here is a fixed text: the title, the message and the button come from the row.
+     Blocking on purpose (alertdialog, focus trapped, Escape does not close it). -->
+<div id="reminderModal" class="gc-modal-backdrop reminder-backdrop" hidden>
+    <div class="gc-modal reminder-modal" role="alertdialog" aria-modal="true"
+         aria-labelledby="reminderTitle" aria-describedby="reminderText">
+        <div class="reminder-body">
+            <div id="reminderBadge" class="reminder-badge"></div>
+            <h3 id="reminderTitle"></h3>
+            <p id="reminderText"></p>
+            <button id="reminderOk" class="reminder-btn" type="button">Got it</button>
         </div>
     </div>
 </div>

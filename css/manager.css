@@ -230,7 +230,7 @@ select {
 /* Form fields that live next to text inputs: same control as the inputs.
    #sGroup belongs to the section editor, next to the title and subtitle fields.
    #catArea is the Area select of the exercise editor. */
-#newItemKind, #sColor, #newWidgetKey, #finishResource, #sGroup, #catArea, #guitarType, #rigReminderDay {
+#newItemKind, #sColor, #newWidgetKey, #finishResource, #sGroup, #catArea, #guitarType {
     /* `background-color`, not the shorthand: the shorthand would wipe the chevron
        that the global `select` rule paints. */
     background-color: var(--surface-sunk); color: var(--text-color); border: 1px solid var(--line-strong); border-radius: var(--r-row);
@@ -816,6 +816,36 @@ body.catalog-view .catalog-editor-panel {
 /* A hidden row control must really disappear: the rules above set a display, which
    would win over the `hidden` attribute on its own. */
 .sb-media-primary[hidden] { display: none; }
+
+/* Notifications: the list of reminders and their form. */
+.reminder-list { display: flex; flex-direction: column; gap: 6px; }
+.reminder-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px; border: 1px solid var(--line-soft);
+    border-radius: var(--r-row); background: var(--surface-sunk);
+}
+.reminder-row.is-off { opacity: 0.6; }
+.reminder-row-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.reminder-row-text b { font-size: var(--fs-body); }
+.reminder-row-meta { color: var(--muted); font-size: var(--fs-label); }
+/* Seven day checkboxes, one per weekday, in the form. */
+.reminder-days { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.reminder-day {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: var(--fs-label); color: var(--text-soft); cursor: pointer;
+}
+.reminder-day input { accent-color: var(--accent); margin: 0; }
+.reminder-dates { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.reminder-date {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 2px 4px 2px 8px; border: 1px solid var(--line-strong);
+    border-radius: 999px; font-size: var(--fs-label); color: var(--text-soft);
+}
+.reminder-date button {
+    background: none; border: 0; padding: 0 2px; cursor: pointer;
+    color: var(--muted); font: inherit; line-height: 1;
+}
+.reminder-date button:hover { color: #ff8888; }
 
 /* Section rows: name, kind, range, colour, notes, actions. */
 .sb-section-row {

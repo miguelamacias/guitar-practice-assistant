@@ -1643,49 +1643,297 @@
         });
     }
 
-    function setRigReminderOptions() {
-        const cb = $('rigReminderEnabled');
-        const box = $('rigReminderOptions');
-        if (box) box.hidden = !(cb && cb.checked);
+    // ---- Notifications ------------------------------------------------------
+    // The reminders module. This runs inside the Manager's iframe, so "Test" asks the
+    // parent to show the real modal; after saving, `notify()` refreshes the app, which
+    // fetches the list again. Every text the notice prints is a field here.
+    const REMINDER_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const REMINDER_MOMENTS = {
+        app_open: 'app opens', session_start: 'session starts', session_end: 'session ends'
+    };
+    let reminders = [];
+    let reminderEditId = null;        // null while creating
+    let reminderDates = [];           // the specific dates being edited
+
+    function reminderSummary(r) {
+        let when;
+        if (r.schedule === 'daily') {
+            when = 'Every day';
+        } else if (r.schedule === 'weekly') {
+            const days = (r.weekdays || []).map(function (d) { return REMINDER_DAYS[d]; });
+            when = days.length ? days.join(', ') : 'No days chosen';
+        } else {
+            const n = (r.dates || []).length;
+            when = n + ' date' + (n === 1 ? '' : 's');
+        }
+        const moments = (r.triggers || []).map(function (m) {
+            return REMINDER_MOMENTS[m] || m;
+        });
+        let out = when + ' \u00b7 ' + (moments.join(' + ') || 'no moment');
+        if (r.round_trip) out += ' \u2192 ' + (REMINDER_MOMENTS[r.return_trigger] || '');
+        if (r.next_practice) out += ' \u00b7 follows the next session';
+        return out;
     }
 
-    function loadRigReminderSettings() {
-        Promise.all([
-            GPH.settings.getOr('rig_reminder_enabled'),
-            GPH.settings.getOr('rig_reminder_day'),
-            GPH.settings.getOr('rig_reminder_end_text'),
-            GPH.settings.getOr('rig_reminder_start_text')
-        ]).then(function (v) {
-            const cb = $('rigReminderEnabled');
-            const day = $('rigReminderDay');
-            const end = $('rigReminderEndText');
-            const start = $('rigReminderStartText');
-            if (cb) cb.checked = GPH.settings.isOn(v[0]);
-            if (day) day.value = v[1] || '';
-            if (end) end.value = v[2] || '';
-            if (start) start.value = v[3] || '';
-            setRigReminderOptions();
-        }).catch(function () {});
+    function renderReminderList() {
+        const box = $('reminderList');
+        if (!box) return;
+        box.innerHTML = '';
+        if (!reminders.length) {
+            const empty = document.createElement('p');
+            empty.className = 'about-note';
+            empty.textContent = 'No notifications yet.';
+            box.appendChild(empty);
+            return;
+        }
+        reminders.forEach(function (r) {
+            const row = document.createElement('div');
+            row.className = 'reminder-row' + (r.enabled ? '' : ' is-off');
+            const text = document.createElement('div');
+            text.className = 'reminder-row-text';
+            const name = document.createElement('b');
+            name.textContent = r.label || r.title || ('Notification ' + r.id);
+            text.appendChild(name);
+            const meta = document.createElement('span');
+            meta.className = 'reminder-row-meta';
+            meta.textContent = reminderSummary(r) + (r.enabled ? '' : ' \u00b7 disabled');
+            text.appendChild(meta);
+            row.appendChild(text);
+            const edit = document.createElement('button');
+            edit.type = 'button';
+            edit.className = 'btn small';
+            edit.textContent = 'Edit';
+            edit.addEventListener('click', function () { openReminderForm(r); });
+            row.appendChild(edit);
+            box.appendChild(row);
+        });
     }
 
-    function bindRigReminderSettings() {
-        const cb = $('rigReminderEnabled');
-        const day = $('rigReminderDay');
-        const end = $('rigReminderEndText');
-        const start = $('rigReminderStartText');
-        if (cb) cb.addEventListener('change', function () {
-            putSetting('rig_reminder_enabled', this.checked ? '1' : '0');
-            setRigReminderOptions();
+    function loadReminderList() {
+        return api('GET', '/api/reminders').then(function (res) {
+            reminders = (res && res.reminders) || [];
+            renderReminderList();
+        }).catch(function () { reminders = []; renderReminderList(); });
+    }
+
+    function setReminderError(text) {
+        const box = $('reminderError');
+        if (!box) return;
+        box.textContent = text || '';
+        box.hidden = !text;
+    }
+
+    function syncReminderForm() {
+        const schedule = $('reminderSchedule').value;
+        $('reminderWeekdaysBox').hidden = schedule !== 'weekly';
+        $('reminderDatesBox').hidden = schedule !== 'dates';
+        $('reminderReturnBox').hidden = !$('reminderRoundTrip').checked;
+        $('reminderDeleteBtn').hidden = reminderEditId == null;
+    }
+
+    // ISO in the data, the format the system uses on screen: a chip has to read like
+    // a date, not like a database key.
+    function reminderDateLabel(iso) {
+        const parts = String(iso || '').split('-');
+        if (parts.length !== 3) return iso;
+        const date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        if (isNaN(date.getTime())) return iso;
+        return date.toLocaleDateString();
+    }
+
+    function renderReminderDates() {
+        const box = $('reminderDateChips');
+        if (!box) return;
+        box.innerHTML = '';
+        reminderDates.slice().sort().forEach(function (day) {
+            const chip = document.createElement('span');
+            chip.className = 'reminder-date';
+            chip.textContent = reminderDateLabel(day);
+            chip.title = day;
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.textContent = '\u2715';
+            del.title = 'Remove ' + reminderDateLabel(day);
+            del.addEventListener('click', function () {
+                reminderDates = reminderDates.filter(function (d) { return d !== day; });
+                renderReminderDates();
+            });
+            chip.appendChild(del);
+            box.appendChild(chip);
         });
-        if (day) day.addEventListener('change', function () {
-            putSetting('rig_reminder_day', this.value);
+    }
+
+    function openReminderForm(r) {
+        reminderEditId = r ? r.id : null;
+        $('reminderForm').hidden = false;
+        setReminderError('');
+        $('reminderDateInput').value = '';
+        $('reminderLabel').value = r ? (r.label || '') : '';
+        $('reminderTitle').value = r ? (r.title || '') : '';
+        $('reminderBody').value = r ? (r.body || '') : '';
+        $('reminderOk').value = r ? (r.ok_text || '') : '';
+        $('reminderSchedule').value = r ? (r.schedule || 'weekly') : 'weekly';
+        const triggers = (r && r.triggers) || [];
+        $('reminderTrigOpen').checked = triggers.indexOf('app_open') >= 0;
+        $('reminderTrigStart').checked = triggers.indexOf('session_start') >= 0;
+        $('reminderTrigEnd').checked = triggers.indexOf('session_end') >= 0;
+        Array.prototype.forEach.call(
+            $('reminderWeekdaysBox').querySelectorAll('input'), function (cb) {
+                cb.checked = !!r && (r.weekdays || []).indexOf(Number(cb.value)) >= 0;
+            });
+        reminderDates = r ? (r.dates || []).slice() : [];
+        renderReminderDates();
+        $('reminderRoundTrip').checked = !!r && r.round_trip;
+        $('reminderReturnTrigger').value = (r && r.return_trigger) || 'session_start';
+        $('reminderReturnTitle').value = r ? (r.return_title || '') : '';
+        $('reminderReturnBody').value = r ? (r.return_body || '') : '';
+        $('reminderReturnOk').value = r ? (r.return_ok_text || '') : '';
+        $('reminderNextPractice').checked = !!r && r.next_practice;
+        $('reminderEnabled').checked = r ? !!r.enabled : true;
+        syncReminderForm();
+        $('reminderLabel').focus();
+    }
+
+    function readReminderForm() {
+        const moments = [];
+        if ($('reminderTrigOpen').checked) moments.push('app_open');
+        if ($('reminderTrigStart').checked) moments.push('session_start');
+        if ($('reminderTrigEnd').checked) moments.push('session_end');
+        const weekdays = [];
+        Array.prototype.forEach.call(
+            $('reminderWeekdaysBox').querySelectorAll('input'), function (cb) {
+                if (cb.checked) weekdays.push(Number(cb.value));
+            });
+        return {
+            label: $('reminderLabel').value.trim(),
+            title: $('reminderTitle').value.trim(),
+            body: $('reminderBody').value.trim(),
+            ok_text: $('reminderOk').value.trim(),
+            schedule: $('reminderSchedule').value,
+            weekdays: weekdays,
+            dates: reminderDates.slice(),
+            triggers: moments,
+            round_trip: $('reminderRoundTrip').checked,
+            return_trigger: $('reminderReturnTrigger').value,
+            return_title: $('reminderReturnTitle').value.trim(),
+            return_body: $('reminderReturnBody').value.trim(),
+            return_ok_text: $('reminderReturnOk').value.trim(),
+            next_practice: $('reminderNextPractice').checked,
+            enabled: $('reminderEnabled').checked
+        };
+    }
+
+    // What the server answers is a code: say what has to be fixed instead.
+    function reminderErrorMessage(code) {
+        const messages = {
+            invalid_dates: 'Add at least one date, or change how it repeats.',
+            invalid_weekdays: 'Pick at least one day of the week.',
+            invalid_triggers: 'Choose when it shows (open, start or end).',
+            invalid_schedule: 'Choose how it repeats.',
+            invalid_return_trigger: 'Choose when the back notice shows.',
+            invalid_payload: 'The notification could not be read.'
+        };
+        return messages[code] || ('Could not save it: ' + code);
+    }
+
+    // Checked here too, so an empty field says so in place instead of a code.
+    function reminderFormProblem(payload) {
+        if (!payload.triggers.length) return 'invalid_triggers';
+        if (payload.schedule === 'weekly' && !payload.weekdays.length) return 'invalid_weekdays';
+        if (payload.schedule === 'dates' && !payload.dates.length) return 'invalid_dates';
+        return '';
+    }
+
+    // A date typed in the box has not to be added by hand: saving takes it. The
+    // "Add another date" button is for keeping more than one.
+    function takePendingDate() {
+        const value = ($('reminderDateInput').value || '').trim();
+        if (value && reminderDates.indexOf(value) < 0) {
+            reminderDates.push(value);
+            renderReminderDates();
+        }
+        return value;
+    }
+
+    function saveReminder() {
+        takePendingDate();
+        const payload = readReminderForm();
+        setReminderError('');
+        const problem = reminderFormProblem(payload);
+        if (problem) {
+            setReminderError(reminderErrorMessage(problem));
+            return;
+        }
+        const call = reminderEditId == null
+            ? api('POST', '/api/reminders', payload)
+            : api('PUT', '/api/reminders/' + reminderEditId, payload);
+        call.then(function (res) {
+            reminders = (res && res.reminders) || reminders;
+            renderReminderList();
+            $('reminderForm').hidden = true;
+            notify();
+            toast('Notification saved');
+        }).catch(function (e) {
+            setReminderError(reminderErrorMessage(e.message));
         });
-        if (end) end.addEventListener('change', function () {
-            putSetting('rig_reminder_end_text', this.value.trim());
+    }
+
+    function deleteReminderRow() {
+        if (reminderEditId == null) return;
+        if (!confirm('Delete this notification?')) return;
+        api('DELETE', '/api/reminders/' + reminderEditId).then(function (res) {
+            reminders = (res && res.reminders) || [];
+            renderReminderList();
+            $('reminderForm').hidden = true;
+            notify();
+            toast('Notification deleted');
+        }).catch(function (e) { setReminderError(e.message || 'Could not delete it'); });
+    }
+
+    // The modal lives in the app, which is this Manager's parent: the real thing is
+    // shown, with the same fields that are on screen (nothing is saved).
+    function testReminderRow() {
+        takePendingDate();
+        const payload = readReminderForm();
+        const host = window.parent;
+        if (!host || !host.GPH || !host.GPH.practiceAssistant
+                || !host.GPH.practiceAssistant.previewReminder) {
+            setReminderError('Open the app to test it.');
+            return;
+        }
+        setReminderError('');
+        host.GPH.practiceAssistant.previewReminder(payload);
+    }
+
+    function wireReminders() {
+        $('reminderAddBtn').addEventListener('click', function () { openReminderForm(null); });
+        $('reminderSchedule').addEventListener('change', syncReminderForm);
+        $('reminderRoundTrip').addEventListener('change', syncReminderForm);
+        $('reminderSaveBtn').addEventListener('click', saveReminder);
+        $('reminderDeleteBtn').addEventListener('click', deleteReminderRow);
+        $('reminderTestBtn').addEventListener('click', testReminderRow);
+        $('reminderCancelBtn').addEventListener('click', function () {
+            $('reminderForm').hidden = true;
+            setReminderError('');
         });
-        if (start) start.addEventListener('change', function () {
-            putSetting('rig_reminder_start_text', this.value.trim());
+        $('reminderDateAdd').addEventListener('click', function () {
+            const value = ($('reminderDateInput').value || '').trim();
+            if (!value) {
+                // The native picker leaves the field empty if what was typed is not a
+                // date it understands: say it instead of doing nothing.
+                setReminderError('Pick a date first (the field shows the format your system uses).');
+                return;
+            }
+            if (reminderDates.indexOf(value) >= 0) {
+                setReminderError('That date is already in the list.');
+                return;
+            }
+            setReminderError('');
+            reminderDates.push(value);
+            $('reminderDateInput').value = '';
+            renderReminderDates();
         });
+        loadReminderList();
     }
 
     // Rebuilds the resource catalog after the songbook changed (songs only: the
@@ -1710,8 +1958,7 @@
         loadTheoryTools();
         bindAssistantSettings();
         loadAssistantSettings();
-        bindRigReminderSettings();
-        loadRigReminderSettings();
+        wireReminders();
         $('newRoutineBtn').addEventListener('click', createRoutine);
         $('saveRoutineBtn').addEventListener('click', saveRoutine);
         $('activateBtn').addEventListener('click', activateRoutine);

@@ -16,7 +16,7 @@
     </script>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22><g transform=%22rotate(18 12 12)%22><path fill=%22%23ff8040%22 d=%22M12 3.4c2.9 0 5.2 2.1 5.2 4.7 0 4.3-3.5 9.1-5.2 9.1S6.8 12.4 6.8 8.1c0-2.6 2.3-4.7 5.2-4.7z%22/></g></svg>">
     <link rel="stylesheet" href="css/tokens.css?v=2">
-    <link rel="stylesheet" href="css/manager.css?v=117">
+    <link rel="stylesheet" href="css/manager.css?v=118">
 </head>
 <body>
 <div class="mgr" id="managerTopbar">
@@ -763,32 +763,109 @@
         <div class="field">
             <label class="sub-check"><input type="checkbox" id="audioCloseOnChange" checked> Close players and stop metronome/drums when moving to the next exercise</label>
         </div>
-        <div class="field">
-            <label class="sub-check"><input type="checkbox" id="rigReminderEnabled"> Pedalboard mode reminder</label>
+        <!-- Notifications live in their own card below: see #notificationsCard. -->
+    </div>
+
+    <!-- Notifications: the list and the form of the reminders module. Every text it
+         shows is defined here; the app only fills its modal with it. -->
+    <div class="about-card" id="notificationsCard">
+        <h2>Notifications</h2>
+        <p class="about-note" style="margin:0 0 10px;">Notices you define: when they are due, at which moment they appear (opening the app, starting or finishing a session) and what they say. They are blocking: the app waits for the button.</p>
+        <div id="reminderList" class="reminder-list"></div>
+        <div class="field-row" style="margin-top:8px;">
+            <button id="reminderAddBtn" class="btn small" type="button">+ Add notification</button>
         </div>
-        <div id="rigReminderOptions" class="sub-block" hidden>
+
+        <div id="reminderForm" class="sub-block" hidden>
             <div class="field">
-                <label for="rigReminderDay">Rehearsal day</label>
-                <select id="rigReminderDay">
-                    <option value="">— Not set —</option>
-                    <option value="1">Monday</option>
-                    <option value="2">Tuesday</option>
-                    <option value="3">Wednesday</option>
-                    <option value="4">Thursday</option>
-                    <option value="5">Friday</option>
-                    <option value="6">Saturday</option>
-                    <option value="0">Sunday</option>
+                <label for="reminderLabel">Name (only in this list)</label>
+                <input id="reminderLabel" type="text" maxlength="80" autocomplete="off">
+            </div>
+            <div class="field">
+                <label for="reminderTitle">Title</label>
+                <input id="reminderTitle" type="text" maxlength="120" autocomplete="off">
+            </div>
+            <div class="field">
+                <label for="reminderBody">Message</label>
+                <textarea id="reminderBody" rows="3" maxlength="2000"></textarea>
+            </div>
+            <div class="field">
+                <label for="reminderOk">Button</label>
+                <input id="reminderOk" type="text" maxlength="60" autocomplete="off" placeholder="Got it">
+            </div>
+            <div class="field">
+                <label for="reminderSchedule">Repeats</label>
+                <select id="reminderSchedule">
+                    <option value="weekly">Weekly, on chosen days</option>
+                    <option value="daily">Every day</option>
+                    <option value="dates">Only on specific dates</option>
                 </select>
             </div>
-            <div class="field">
-                <label for="rigReminderEndText">Before going to the local</label>
-                <input id="rigReminderEndText" type="text" maxlength="240" autocomplete="off">
+            <div class="field" id="reminderWeekdaysBox">
+                <label>Days</label>
+                <div class="reminder-days">
+                    <label class="reminder-day"><input type="checkbox" value="1"> Mon</label>
+                    <label class="reminder-day"><input type="checkbox" value="2"> Tue</label>
+                    <label class="reminder-day"><input type="checkbox" value="3"> Wed</label>
+                    <label class="reminder-day"><input type="checkbox" value="4"> Thu</label>
+                    <label class="reminder-day"><input type="checkbox" value="5"> Fri</label>
+                    <label class="reminder-day"><input type="checkbox" value="6"> Sat</label>
+                    <label class="reminder-day"><input type="checkbox" value="0"> Sun</label>
+                </div>
+            </div>
+            <div class="field" id="reminderDatesBox" hidden>
+                <label for="reminderDateInput">Dates</label>
+                <div class="field-row">
+                    <input id="reminderDateInput" type="date">
+                    <button id="reminderDateAdd" class="btn small" type="button">Add another date</button>
+                </div>
+                <div id="reminderDateChips" class="reminder-dates"></div>
+                <p class="about-note" style="margin:6px 0 0;">The date in the box is saved with the notification. The button is for adding more than one.</p>
             </div>
             <div class="field">
-                <label for="rigReminderStartText">Back home</label>
-                <input id="rigReminderStartText" type="text" maxlength="240" autocomplete="off">
+                <label>Shows when</label>
+                <label class="sub-check"><input type="checkbox" id="reminderTrigOpen"> The app opens</label>
+                <label class="sub-check"><input type="checkbox" id="reminderTrigStart"> A session starts</label>
+                <label class="sub-check"><input type="checkbox" id="reminderTrigEnd"> A session ends</label>
             </div>
-            <p class="about-note">Shown as a blocking reminder when you finish a routine on the selected day, and again when you start the next new routine after that session, even if you skip a day.</p>
+            <div class="field">
+                <label class="sub-check"><input type="checkbox" id="reminderRoundTrip"> Second notice on the way back</label>
+            </div>
+            <div class="sub-block" id="reminderReturnBox" hidden>
+                <div class="field">
+                    <label for="reminderReturnTrigger">Back notice shows when</label>
+                    <select id="reminderReturnTrigger">
+                        <option value="session_start">A session starts</option>
+                        <option value="app_open">The app opens</option>
+                        <option value="session_end">A session ends</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="reminderReturnTitle">Back title (empty = same)</label>
+                    <input id="reminderReturnTitle" type="text" maxlength="120" autocomplete="off">
+                </div>
+                <div class="field">
+                    <label for="reminderReturnBody">Back message</label>
+                    <textarea id="reminderReturnBody" rows="3" maxlength="2000"></textarea>
+                </div>
+                <div class="field">
+                    <label for="reminderReturnOk">Back button</label>
+                    <input id="reminderReturnOk" type="text" maxlength="60" autocomplete="off">
+                </div>
+            </div>
+            <div class="field">
+                <label class="sub-check"><input type="checkbox" id="reminderNextPractice"> If that day has no session, show it at the next one</label>
+            </div>
+            <div class="field">
+                <label class="sub-check"><input type="checkbox" id="reminderEnabled" checked> Enabled</label>
+            </div>
+            <p id="reminderError" class="gc-error" hidden></p>
+            <div class="field-row">
+                <button id="reminderSaveBtn" class="btn primary" type="button">Save</button>
+                <button id="reminderTestBtn" class="btn small" type="button">Test</button>
+                <button id="reminderCancelBtn" class="btn small" type="button">Cancel</button>
+                <button id="reminderDeleteBtn" class="btn small danger" type="button" hidden>Delete</button>
+            </div>
         </div>
     </div>
 
@@ -871,7 +948,7 @@
     </div>
 
     <div class="about-card">
-        <h2>About <span class="about-version">v1.7.5</span></h2>
+        <h2>About <span class="about-version">v1.7.6</span></h2>
         <p>A personal practice companion to organize your daily guitar routine. It combines a step-by-step practice assistant with a countdown timer, a metronome, a drum machine and your backing tracks &amp; resources — all in one place.</p>
         <ul class="about-list">
             <li><b>Practice Assistant</b> — guided routine with a per-exercise timer, progress bar, and an end-of-time chime + flash.</li>
@@ -901,7 +978,7 @@
 
 <div id="toast" class="toast"></div>
 <script src="js/debug.js?v=3"></script>
-<script src="js/settings.js?v=8"></script>
+<script src="js/settings.js?v=9"></script>
 <script src="js/managerLastfm.js?v=2"></script>
 <script src="js/icons.js?v=15"></script>
 <script src="js/theory.js?v=27"></script>
@@ -911,7 +988,7 @@
 <script src="js/guitars.js?v=2"></script>
 <!-- the drum preset catalog comes from the widget itself (single source of truth) -->
 <script src="js/drumMachine.js?v=19"></script>
-<script src="js/manager.js?v=43"></script>
+<script src="js/manager.js?v=47"></script>
 <script src="js/managerExercises.js?v=11"></script>
 <script src="js/managerPaths.js?v=3"></script>
 <script src="js/managerSections.js?v=50"></script>

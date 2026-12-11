@@ -457,6 +457,30 @@ CREATE TABLE IF NOT EXISTS songbook_practice_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_songbook_logs_song_date
     ON songbook_practice_logs(song_id, practiced_on DESC);
+-- Notifications: user-defined notices with their own schedule, moments and texts.
+-- Nothing it shows is fixed here: the columns are what the modal prints and what
+-- decides when it appears. `triggers`, `weekdays` and `dates` are JSON lists.
+CREATE TABLE IF NOT EXISTS reminders (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    label          TEXT NOT NULL DEFAULT '',     -- name in the Manager list
+    title          TEXT NOT NULL DEFAULT '',     -- modal title
+    body           TEXT NOT NULL DEFAULT '',     -- the message
+    ok_text        TEXT NOT NULL DEFAULT '',     -- confirmation button
+    schedule       TEXT NOT NULL DEFAULT 'weekly',  -- daily | weekly | dates
+    weekdays       TEXT NOT NULL DEFAULT '',     -- [0..6] for weekly
+    dates          TEXT NOT NULL DEFAULT '',     -- ['YYYY-MM-DD'] for dates
+    triggers       TEXT NOT NULL DEFAULT '',     -- app_open | session_start | session_end
+    round_trip     INTEGER NOT NULL DEFAULT 0,   -- a second, "back" notice
+    return_trigger TEXT NOT NULL DEFAULT '',     -- moment of that second notice
+    return_title   TEXT NOT NULL DEFAULT '',
+    return_body    TEXT NOT NULL DEFAULT '',
+    return_ok_text TEXT NOT NULL DEFAULT '',
+    next_practice  INTEGER NOT NULL DEFAULT 0,   -- follow the next real practice
+    enabled        INTEGER NOT NULL DEFAULT 1,
+    position       INTEGER NOT NULL DEFAULT 0,
+    created_at     TEXT DEFAULT (datetime('now')),
+    updated_at     TEXT DEFAULT (datetime('now'))
+);
 """
 
 
@@ -974,6 +998,8 @@ def _migrate(conn):
         )
         conn.execute('DROP TABLE fretboard_cell_stats_old')
         conn.commit()
+    # The single pedalboard reminder becomes one row of the notifications module.
+    _migrate_rig_reminder(conn)
 
 
 # ------------------------- API (lectura) -------------------------
@@ -2603,6 +2629,207 @@ def set_setting(conn, key, value):
     conn.execute('INSERT OR REPLACE INTO settings(key, value) VALUES(?, ?)', (key, value))
     conn.commit()
     return {'ok': True}
+
+
+# ----------------------------- Notifications ------------------------------
+# A notification is user-defined: when it is due (daily, weekly or a few dates), at
+# which moment it shows (opening the app, starting or finishing a session) and what it
+# says. Everything it prints is editable; nothing in the text comes from the code
+# except a generic fallback for a field left empty.
+
+REMINDER_SCHEDULES = ('daily', 'weekly', 'dates')
+REMINDER_MOMENTS = ('app_open', 'session_start', 'session_end')
+REMINDER_DEFAULT_TITLE = 'Reminder'
+REMINDER_DEFAULT_OK = 'Got it'
+REMINDER_DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+REMINDER_COLUMNS = ('label', 'title', 'body', 'ok_text', 'schedule', 'weekdays',
+                    'dates', 'triggers', 'round_trip', 'return_trigger',
+                    'return_title', 'return_body', 'return_ok_text',
+                    'next_practice', 'enabled', 'position')
+
+
+def _reminder_json(value, kind='str'):
+    """JSON list out of a row or a payload, as a plain python list."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value or '[]')
+        except (TypeError, ValueError):
+            return []
+    if not isinstance(value, list):
+        return []
+    out = []
+    for item in value:
+        if kind == 'int':
+            try:
+                num = int(item)
+            except (TypeError, ValueError):
+                continue
+            if num not in out:
+                out.append(num)
+        else:
+            text = str(item or '').strip()
+            if text and text not in out:
+                out.append(text)
+    return out
+
+
+def _reminder_dict(row):
+    """One reminder as the clients see it (lists parsed, booleans real)."""
+    return {
+        'id': row['id'],
+        'label': row['label'] or '',
+        'title': row['title'] or '',
+        'body': row['body'] or '',
+        'ok_text': row['ok_text'] or '',
+        'schedule': row['schedule'] or 'weekly',
+        'weekdays': [d for d in _reminder_json(row['weekdays'], 'int') if 0 <= d <= 6],
+        'dates': [d for d in _reminder_json(row['dates']) if REMINDER_DATE_RE.match(d)],
+        'triggers': [m for m in _reminder_json(row['triggers']) if m in REMINDER_MOMENTS],
+        'round_trip': bool(row['round_trip']),
+        'return_trigger': row['return_trigger'] or '',
+        'return_title': row['return_title'] or '',
+        'return_body': row['return_body'] or '',
+        'return_ok_text': row['return_ok_text'] or '',
+        'next_practice': bool(row['next_practice']),
+        'enabled': bool(row['enabled']),
+        'position': row['position'] or 0,
+    }
+
+
+def list_reminders(conn):
+    rows = conn.execute('SELECT * FROM reminders ORDER BY position, id').fetchall()
+    return [_reminder_dict(r) for r in rows]
+
+
+def _reminder_values(data):
+    """Validated columns of a reminder payload -> (values, error).
+
+    The client sends the whole reminder: a missing field takes its default here, so
+    two clients cannot half-write the same row.
+    """
+    if not isinstance(data, dict):
+        return None, 'invalid_payload'
+    schedule = str(data.get('schedule') or 'weekly').strip().lower()
+    if schedule not in REMINDER_SCHEDULES:
+        return None, 'invalid_schedule'
+    weekdays = [d for d in _reminder_json(data.get('weekdays'), 'int') if 0 <= d <= 6]
+    dates = [d for d in _reminder_json(data.get('dates')) if REMINDER_DATE_RE.match(d)]
+    triggers = [m for m in _reminder_json(data.get('triggers')) if m in REMINDER_MOMENTS]
+    if not triggers:
+        return None, 'invalid_triggers'
+    if schedule == 'weekly' and not weekdays:
+        return None, 'invalid_weekdays'
+    if schedule == 'dates' and not dates:
+        return None, 'invalid_dates'
+    for day in dates:
+        try:
+            datetime.strptime(day, '%Y-%m-%d')
+        except ValueError:
+            return None, 'invalid_dates'
+    round_trip = 1 if data.get('round_trip') else 0
+    return_trigger = str(data.get('return_trigger') or '').strip().lower()
+    if round_trip and return_trigger not in REMINDER_MOMENTS:
+        return None, 'invalid_return_trigger'
+    return {
+        'label': str(data.get('label') or '').strip()[:80],
+        'title': (str(data.get('title') or '').strip()[:120] or REMINDER_DEFAULT_TITLE),
+        'body': str(data.get('body') or '').strip()[:2000],
+        'ok_text': (str(data.get('ok_text') or '').strip()[:60] or REMINDER_DEFAULT_OK),
+        'schedule': schedule,
+        'weekdays': json.dumps(sorted(weekdays)) if weekdays else '',
+        'dates': json.dumps(sorted(dates)) if dates else '',
+        'triggers': json.dumps(triggers),
+        'round_trip': round_trip,
+        'return_trigger': return_trigger if round_trip else '',
+        'return_title': str(data.get('return_title') or '').strip()[:120],
+        'return_body': str(data.get('return_body') or '').strip()[:2000],
+        'return_ok_text': str(data.get('return_ok_text') or '').strip()[:60],
+        'next_practice': 1 if data.get('next_practice') else 0,
+        # Absent means on: the Manager always sends it, a bare POST creates a live one.
+        'enabled': 0 if ('enabled' in data and not data.get('enabled')) else 1,
+        'position': _as_int(data.get('position'), 0, 0, 9999),
+    }, None
+
+
+def create_reminder(conn, data):
+    values, err = _reminder_values(data)
+    if err:
+        return {'error': err}
+    conn.execute('INSERT INTO reminders(' + ', '.join(REMINDER_COLUMNS) + ')'
+                 ' VALUES(' + ', '.join('?' for _ in REMINDER_COLUMNS) + ')',
+                 [values[c] for c in REMINDER_COLUMNS])
+    conn.commit()
+    return {'reminders': list_reminders(conn)}
+
+
+def update_reminder(conn, rid, data):
+    if conn.execute('SELECT id FROM reminders WHERE id=?', (rid,)).fetchone() is None:
+        return None
+    values, err = _reminder_values(data)
+    if err:
+        return {'error': err}
+    conn.execute('UPDATE reminders SET '
+                 + ', '.join(c + '=?' for c in REMINDER_COLUMNS)
+                 + ", updated_at=datetime('now') WHERE id=?",
+                 [values[c] for c in REMINDER_COLUMNS] + [rid])
+    conn.commit()
+    return {'reminders': list_reminders(conn)}
+
+
+def delete_reminder(conn, rid):
+    cur = conn.execute('DELETE FROM reminders WHERE id=?', (rid,))
+    conn.commit()
+    if not cur.rowcount:
+        return None
+    return {'reminders': list_reminders(conn)}
+
+
+def _migrate_rig_reminder(conn):
+    """The old single pedalboard reminder becomes a row of this module.
+
+    Reads the four `rig_reminder_*` settings, writes one reminder with the same texts
+    and deletes them, so it runs once: the next start finds nothing to migrate and any
+    later edit of the reminder is never overwritten. Without a weekday the old
+    reminder never fired, so the new one is created disabled but with its texts kept.
+    """
+    try:
+        # `init_db` connects without a row factory: rows are tuples here.
+        rows = {r[0]: r[1] for r in conn.execute(
+            "SELECT key, value FROM settings WHERE key LIKE 'rig_reminder_%'").fetchall()}
+    except sqlite3.Error:
+        return 0
+    if not rows:
+        return 0
+    day = str(rows.get('rig_reminder_day') or '').strip()
+    weekdays = [int(day)] if day.isdigit() and 0 <= int(day) <= 6 else []
+    on = str(rows.get('rig_reminder_enabled') or '').strip() == '1' and bool(weekdays)
+    values = {
+        'label': 'Pedalboard',
+        'title': 'Pedalboard check',
+        'body': (str(rows.get('rig_reminder_end_text') or '').strip()
+                 or 'Switch the pedalboard to LINE-IN before packing up.'),
+        'ok_text': 'I switched it',
+        'schedule': 'weekly',
+        'weekdays': json.dumps(weekdays) if weekdays else '',
+        'dates': '',
+        'triggers': json.dumps(['session_end']),
+        'round_trip': 1,
+        'return_trigger': 'session_start',
+        'return_title': 'Pedalboard check',
+        'return_body': (str(rows.get('rig_reminder_start_text') or '').strip()
+                        or 'Switch the pedalboard to AMP mode.'),
+        'return_ok_text': 'I switched it',
+        # The old "next routine, even the day after" was exactly this.
+        'next_practice': 1,
+        'enabled': 1 if on else 0,
+        'position': 0,
+    }
+    conn.execute('INSERT INTO reminders(' + ', '.join(REMINDER_COLUMNS) + ')'
+                 ' VALUES(' + ', '.join('?' for _ in REMINDER_COLUMNS) + ')',
+                 [values[c] for c in REMINDER_COLUMNS])
+    conn.execute("DELETE FROM settings WHERE key LIKE 'rig_reminder_%'")
+    conn.commit()
+    return 1
 
 
 # ------------------------- Last.fm scrobble queue -------------------------

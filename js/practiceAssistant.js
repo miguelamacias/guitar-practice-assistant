@@ -59,116 +59,220 @@
     // True when the dry-run flag is on (js/debug.js): nothing must be recorded.
     function debugMode() { return !!(GPH.debug && GPH.debug.on); }
 
-    // ---- Weekly pedalboard-mode reminder -----------------------------------
-    // Kept intentionally small: one optional modal, two hooks and localStorage
-    // acknowledgements. No widget, no extra table and no server route.
-    const RIG_ACK_PREFIX = 'gphRigAck:';
-    const RIG_PENDING_KEY = 'gphRigPendingHome';
-    const RIG_ACK_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
-    const RIG_DEFAULT_END = 'Switch the pedalboard to LINE-IN before packing up.';
-    const RIG_DEFAULT_START = 'Switch the pedalboard to AMP mode.';
-    let rigConfig = null;
-    let rigConfigPromise = null;
-    let rigModalDate = '';
-    let rigModalKind = '';
-    let rigModalLastFocus = null;
-    let rigModalKeyHandler = null;
+    // ---- Notifications ------------------------------------------------------
+    // Defined in the Manager, shown here: a modal with its own text, at the moment it
+    // says (opening the app, starting or finishing a session) on the days it says
+    // (daily, weekly or a few dates), and optionally again on the way back. The
+    // acknowledgements live in localStorage: a notice is not data worth a table, and
+    // "already seen" is per browser anyway.
+    const REMINDER_ACK_PREFIX = 'gphReminderAck:';
+    const REMINDER_PENDING_PREFIX = 'gphReminderPending:';
+    const REMINDER_ACK_KEEP_MS = 90 * 24 * 60 * 60 * 1000;
+    const REMINDER_MOMENT_LABELS = {
+        app_open: 'ON OPEN', session_start: 'AT START', session_end: 'AT END'
+    };
+    let reminders = null;
+    let remindersPromise = null;
+    let reminderQueue = [];
+    let reminderDone = null;
+    let reminderCurrent = null;
+    let reminderLastFocus = null;
+    let reminderKeyHandler = null;
 
-    function rigDateKey(date) {
+    function dateKeyOf(date) {
         const d = date || new Date();
         return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' +
             ('0' + d.getDate()).slice(-2);
     }
 
-    function rigAckKey(kind, dateKey) {
-        return RIG_ACK_PREFIX + dateKey + ':' + kind;
+    function loadReminders(force) {
+        if (reminders && !force) return Promise.resolve(reminders);
+        if (remindersPromise && !force) return remindersPromise;
+        remindersPromise = fetch('/api/reminders', { cache: 'no-store' })
+            .then(function (res) { return res.ok ? res.json() : null; })
+            .then(function (data) {
+                reminders = (data && data.reminders) || [];
+                remindersPromise = null;
+                pruneReminderAcks();
+                return reminders;
+            })
+            .catch(function () { remindersPromise = null; return []; });
+        return remindersPromise;
     }
 
-    function pruneRigAcks() {
+    function reminderAckKey(id, moment, dateKey) {
+        return REMINDER_ACK_PREFIX + id + ':' + moment + ':' + dateKey;
+    }
+
+    function reminderAcked(id, moment, dateKey) {
+        try { return !!localStorage.getItem(reminderAckKey(id, moment, dateKey)); }
+        catch (e) { return true; }        // private mode: never nag twice, never crash
+    }
+
+    function pruneReminderAcks() {
         try {
-            const cutoff = Date.now() - RIG_ACK_KEEP_MS;
+            const cutoff = Date.now() - REMINDER_ACK_KEEP_MS;
             Object.keys(localStorage).forEach(function (key) {
-                if (key.indexOf(RIG_ACK_PREFIX) !== 0) return;
-                const dateKey = key.slice(RIG_ACK_PREFIX.length).split(':')[0];
-                const at = Date.parse(dateKey + 'T00:00:00');
+                // Leftovers of the single-reminder module that this one replaces.
+                if (key.indexOf('gphRigAck:') === 0 || key === 'gphRigPendingHome') {
+                    localStorage.removeItem(key);
+                    return;
+                }
+                if (key.indexOf(REMINDER_ACK_PREFIX) !== 0) return;
+                const parts = key.slice(REMINDER_ACK_PREFIX.length).split(':');
+                const at = Date.parse((parts[2] || '') + 'T00:00:00');
                 if (!isNaN(at) && at < cutoff) localStorage.removeItem(key);
             });
         } catch (e) { /* private mode */ }
     }
 
-    function loadRigConfig(force) {
-        if (rigConfig && !force) return Promise.resolve(rigConfig);
-        if (rigConfigPromise && !force) return rigConfigPromise;
-        if (!(GPH.settings && GPH.settings.getOr)) return Promise.resolve(null);
-        rigConfigPromise = Promise.all([
-            GPH.settings.getOr('rig_reminder_enabled'),
-            GPH.settings.getOr('rig_reminder_day'),
-            GPH.settings.getOr('rig_reminder_end_text'),
-            GPH.settings.getOr('rig_reminder_start_text')
-        ]).then(function (values) {
-            const day = parseInt(values[1], 10);
-            rigConfig = {
-                enabled: GPH.settings.isOn(values[0]),
-                day: (day >= 0 && day <= 6) ? day : null,
-                endText: String(values[2] || '').trim() || RIG_DEFAULT_END,
-                startText: String(values[3] || '').trim() || RIG_DEFAULT_START
-            };
-            return rigConfig;
-        }).catch(function () { return null; });
-        return rigConfigPromise;
+    // Is the notification scheduled for that day?
+    function reminderScheduledOn(r, date) {
+        if (r.schedule === 'daily') return true;
+        if (r.schedule === 'weekly') return (r.weekdays || []).indexOf(date.getDay()) >= 0;
+        if (r.schedule === 'dates') return (r.dates || []).indexOf(dateKeyOf(date)) >= 0;
+        return false;
     }
 
-    function closeRigReminder() {
-        const modal = document.getElementById('rigReminderModal');
-        if (rigModalDate && rigModalKind) {
-            try { localStorage.setItem(rigAckKey(rigModalKind, rigModalDate), '1'); }
-            catch (e) { /* private mode */ }
+    // Most recent day it was scheduled at or before `date`. A "next practice" notice is
+    // accounted against that day, so it shows once and not again the same day.
+    function reminderLastScheduled(r, date) {
+        if (r.schedule === 'daily') return dateKeyOf(date);
+        if (r.schedule === 'weekly') {
+            const days = r.weekdays || [];
+            for (let i = 0; i < 7; i++) {
+                const d = new Date(date.getFullYear(), date.getMonth(), date.getDate() - i);
+                if (days.indexOf(d.getDay()) >= 0) return dateKeyOf(d);
+            }
+            return '';
         }
-        if (rigModalKind === 'start') {
-            try { localStorage.removeItem(RIG_PENDING_KEY); }
-            catch (e) { /* private mode */ }
+        if (r.schedule === 'dates') {
+            const today = dateKeyOf(date);
+            const past = (r.dates || []).filter(function (d) { return d <= today; }).sort();
+            return past.length ? past[past.length - 1] : '';
+        }
+        return '';
+    }
+
+    // Everything that should be shown at this moment, in list order.
+    function remindersDue(moment) {
+        const now = new Date();
+        const todayKey = dateKeyOf(now);
+        const out = [];
+        (reminders || []).forEach(function (r) {
+            if (!r.enabled) return;
+            // The way back: it ignores the calendar and only looks at its own pending
+            // mark, and never twice in one day.
+            if (r.round_trip && r.return_trigger === moment) {
+                let pending = '';
+                try { pending = localStorage.getItem(REMINDER_PENDING_PREFIX + r.id) || ''; }
+                catch (e) { pending = ''; }
+                if (pending && pending !== todayKey && !reminderAcked(r.id, 'back', todayKey)) {
+                    out.push({ reminder: r, moment: moment, dateKey: todayKey, back: true });
+                }
+            }
+            if ((r.triggers || []).indexOf(moment) < 0) return;
+            let ackDate = '';
+            if (reminderScheduledOn(r, now)) {
+                ackDate = todayKey;
+            } else if (r.next_practice) {
+                ackDate = reminderLastScheduled(r, now);
+            }
+            if (!ackDate || reminderAcked(r.id, 'out', ackDate)) return;
+            out.push({ reminder: r, moment: moment, dateKey: ackDate, back: false });
+        });
+        return out;
+    }
+
+    // Shows them one after another. The promise resolves when the last one is closed,
+    // so a caller can run something afterwards (the finish automation, for instance).
+    // With nothing due it resolves at once and nothing is awaited.
+    function maybeReminders(moment) {
+        return loadReminders().then(function () {
+            const due = remindersDue(moment);
+            if (!due.length) return undefined;
+            return new Promise(function (resolve) {
+                reminderQueue = due;
+                reminderDone = resolve;
+                showNextReminder();
+            });
+        }).catch(function () { return undefined; });
+    }
+
+    // The Manager's "Test": one reminder, no acknowledgement, no pending mark.
+    function previewReminder(reminder) {
+        if (!reminder) return;
+        reminderQueue = [{ reminder: reminder, moment: reminder.triggers[0] || 'app_open',
+                           dateKey: dateKeyOf(new Date()), back: false, preview: true }];
+        reminderDone = null;
+        showNextReminder();
+    }
+
+    function showNextReminder() {
+        const item = reminderQueue.shift();
+        if (!item) {
+            const done = reminderDone;
+            reminderDone = null;
+            if (done) done();
+            return;
+        }
+        showReminder(item);
+    }
+
+    function closeReminder() {
+        const modal = document.getElementById('reminderModal');
+        const item = reminderCurrent;
+        reminderCurrent = null;
+        if (item && !item.preview) {
+            try {
+                localStorage.setItem(reminderAckKey(item.reminder.id,
+                    item.back ? 'back' : 'out', item.dateKey), '1');
+                if (item.back) {
+                    localStorage.removeItem(REMINDER_PENDING_PREFIX + item.reminder.id);
+                }
+            } catch (e) { /* private mode */ }
         }
         if (modal) modal.hidden = true;
-        document.body.classList.remove('rig-modal-open');
-        if (rigModalKeyHandler) {
-            document.removeEventListener('keydown', rigModalKeyHandler, true);
-            rigModalKeyHandler = null;
+        document.body.classList.remove('reminder-modal-open');
+        if (reminderKeyHandler) {
+            document.removeEventListener('keydown', reminderKeyHandler, true);
+            reminderKeyHandler = null;
         }
-        const previous = rigModalLastFocus;
-        rigModalLastFocus = null;
-        rigModalDate = '';
-        rigModalKind = '';
+        const previous = reminderLastFocus;
+        reminderLastFocus = null;
         if (previous && previous.focus) {
             try { previous.focus(); } catch (e) { /* node gone */ }
         }
+        showNextReminder();
     }
 
-    function showRigReminder(kind, dateKey) {
-        const modal = document.getElementById('rigReminderModal');
-        const badge = document.getElementById('rigReminderBadge');
-        const title = document.getElementById('rigReminderTitle');
-        const text = document.getElementById('rigReminderText');
-        const ok = document.getElementById('rigReminderOk');
+    function showReminder(item) {
+        const modal = document.getElementById('reminderModal');
+        const badge = document.getElementById('reminderBadge');
+        const title = document.getElementById('reminderTitle');
+        const text = document.getElementById('reminderText');
+        const ok = document.getElementById('reminderOk');
         if (!modal || !badge || !title || !text || !ok) return;
-        const end = kind === 'end';
-        rigModalDate = dateKey;
-        rigModalKind = kind;
-        if (end) {
-            // The line-in reminder leaves a marker for the next routine, not
-            // only for tomorrow: the user may skip the next calendar day.
-            try { localStorage.setItem(RIG_PENDING_KEY, dateKey); }
+        const r = item.reminder;
+        const back = !!item.back;
+        reminderCurrent = item;
+        // The way back waits for its own moment, whenever that is: a mark is enough.
+        if (!back && !item.preview && r.round_trip) {
+            try { localStorage.setItem(REMINDER_PENDING_PREFIX + r.id, item.dateKey); }
             catch (e) { /* private mode */ }
         }
-        badge.textContent = end ? 'LOCAL DAY' : 'BACK HOME';
-        title.textContent = 'Pedalboard check';
-        text.textContent = end ? rigConfig.endText : rigConfig.startText;
-        ok.textContent = 'I switched it';
-        rigModalLastFocus = document.activeElement;
+        badge.textContent = (back ? 'BACK ' : '')
+            + (REMINDER_MOMENT_LABELS[item.moment] || '');
+        title.textContent = (back ? (r.return_title || r.title) : r.title) || 'Reminder';
+        text.textContent = (back ? (r.return_body || r.body) : r.body) || '';
+        ok.textContent = ((back ? (r.return_ok_text || r.ok_text) : r.ok_text)
+                          || 'Got it');
+        reminderLastFocus = document.activeElement;
         modal.hidden = false;
-        document.body.classList.add('rig-modal-open');
-        // alertdialog semantics need a real focus trap: Tab must not reach the
-        // practice form behind the overlay, and Escape must not dismiss it.
-        rigModalKeyHandler = function (event) {
+        document.body.classList.add('reminder-modal-open');
+        // alertdialog semantics need a real focus trap: Tab must not reach the practice
+        // form behind the overlay, and Escape must not dismiss it.
+        reminderKeyHandler = function (event) {
             if (event.key === 'Tab') {
                 event.preventDefault();
                 ok.focus();
@@ -176,35 +280,9 @@
                 event.preventDefault();
             }
         };
-        document.addEventListener('keydown', rigModalKeyHandler, true);
-        ok.onclick = closeRigReminder;
+        document.addEventListener('keydown', reminderKeyHandler, true);
+        ok.onclick = closeReminder;
         setTimeout(function () { if (!modal.hidden) ok.focus(); }, 30);
-    }
-
-    function maybeRigReminder(kind) {
-        loadRigConfig().then(function (cfg) {
-            if (!cfg || !cfg.enabled || cfg.day === null) return;
-            const now = new Date();
-            const dateKey = rigDateKey(now);
-            if (kind === 'end') {
-                if (now.getDay() !== cfg.day) return;
-                try {
-                    if (localStorage.getItem(rigAckKey(kind, dateKey))) return;
-                } catch (e) { return; }
-                showRigReminder(kind, dateKey);
-                return;
-            }
-            // Start reminder: pending from the rehearsal-day end reminder. This
-            // is checked on the next new routine, even if it is not tomorrow.
-            let pending = '';
-            try { pending = localStorage.getItem(RIG_PENDING_KEY) || ''; }
-            catch (e) { return; }
-            if (!pending || pending === dateKey) return;
-            try {
-                if (localStorage.getItem(rigAckKey(kind, dateKey))) return;
-            } catch (e) { return; }
-            showRigReminder(kind, dateKey);
-        });
     }
 
     function setWelcomeName(name, totalMins) {
@@ -971,6 +1049,7 @@
             document.getElementById('welcomeCard').classList.add('is-hidden');
             document.getElementById('exerciseCard').classList.remove('is-hidden');
             displayCurrentExercise();
+            maybeReminders('session_start');
         });
     }
 
@@ -1012,6 +1091,7 @@
         persistCurrentBpm();
         saveStates();
         showWelcomeScreen();
+        maybeReminders('session_end');
     }
 
     // "Add "<name>"" inside the free picker: a new obsession is usually not in
@@ -1326,8 +1406,8 @@
     }
 
     function initSimpleAssistant() {
-        loadRigConfig();
-        pruneRigAcks();
+        loadReminders();
+        maybeReminders('app_open');
         updateStartBtnTip();
         loadStates();
         loadExtraItems();
@@ -1547,7 +1627,7 @@
         document.getElementById('welcomeCard').classList.add('is-hidden');
         document.getElementById('exerciseCard').classList.remove('is-hidden');
         displayCurrentExercise();
-        if (!freeMode) maybeRigReminder('start');
+        maybeReminders('session_start');
     }
 
     // "Exercise 2 of 8 · done" / "· skipped" (no suffix while pending).
@@ -3924,7 +4004,7 @@
             .then(function (res) { return res.ok ? res.json() : null; })
             .then(function (detail) {
                 if (!detail || !detail.song) return;
-                const today = rigDateKey(new Date());
+                const today = dateKeyOf(new Date());
                 const logged = (detail.logs || []).some(function (log) {
                     return log.practiced_on === today;
                 });
@@ -3949,13 +4029,14 @@
     }
 
     // Ends the routine: the real finish time is recorded by showWelcomeScreen().
+    // The finish automation (a backing, the metronome, an external file such as the
+    // spreadsheet) runs AFTER the end-of-session notices: it can take the focus away,
+    // and a notice shown after it would be lost.
     function finishRoutine() {
-        const wasFree = freeMode;
         persistCurrentPlayed();
         persistCurrentBpm();
-        applyFinishAction();
-        showWelcomeScreen();
-        if (!wasFree) maybeRigReminder('end');
+        showWelcomeScreen();                 // records the real finish time first
+        maybeReminders('session_end').then(applyFinishAction);
     }
 
     // "Mark done": accepts the current exercise as done (50 % rule) and moves on.
@@ -4042,9 +4123,11 @@
 
     function refresh() {
         // Coming back from the Manager: the catalog and the paths may have changed, so
-        // the pickers must not keep the names they cached.
+        // the pickers must not keep the names they cached. The notifications can change
+        // too, so they are fetched again: a new one applies without reloading the app.
         catalogCache = null;
         pathsCache = null;
+        loadReminders(true);
         if (typeof rActiva() === 'undefined' || !rActiva() || !rActiva().ejercicios) return;
         const exerciseCard = document.getElementById('exerciseCard');
         const exerciseVisible = exerciseCard && !exerciseCard.classList.contains('is-hidden');
@@ -4072,6 +4155,9 @@
         handleNextOrFinish: handleNextOrFinish,
         skipExercise: skipExercise,
         nextExercise: nextExercise,
-        startSeek: startSeek
+        startSeek: startSeek,
+        // Notifications: the Manager previews one and asks for a reload after saving.
+        reloadReminders: function () { return loadReminders(true); },
+        previewReminder: previewReminder
     };
 })(window.GPH = window.GPH || {});

@@ -43,6 +43,7 @@ from db import (
     create_songbook_song, update_songbook_song, delete_songbook_song,
     set_songbook_song_visibility, songbook_song_logs,
     upsert_songbook_song_log, delete_songbook_song_log,
+    list_reminders, create_reminder, update_reminder, delete_reminder,
 )
 import db as dbmod
 import lastfm
@@ -1051,6 +1052,27 @@ class Handler(SimpleHTTPRequestHandler):
                     self.server.shutdown()
                 threading.Thread(target=_shutdown, daemon=True).start()
                 return self._send_json({'ok': True})
+
+            # ---- Notifications ---------------------------------------------
+            if path == '/api/reminders':
+                if method == 'GET':
+                    return self._send_json({'reminders': list_reminders(conn)})
+                if method == 'POST':
+                    r = create_reminder(conn, data)
+                    return self._send_json(r, 200 if 'error' not in r else 422)
+            m = re.fullmatch(r'/api/reminders/(\d+)', path)
+            if m:
+                rid = int(m.group(1))
+                if method in ('PUT', 'POST'):
+                    r = update_reminder(conn, rid, data)
+                    if r is None:
+                        return self._send_json({'error': 'not_found'}, 404)
+                    return self._send_json(r, 200 if 'error' not in r else 422)
+                if method == 'DELETE':
+                    r = delete_reminder(conn, rid)
+                    if r is None:
+                        return self._send_json({'error': 'not_found'}, 404)
+                    return self._send_json(r)
 
             m = re.fullmatch(r'/api/settings/([A-Za-z0-9_\-]+)', path)
             if m:

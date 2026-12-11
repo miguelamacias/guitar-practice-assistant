@@ -1897,26 +1897,32 @@
 .id3-note { color: var(--muted-dim); font-size: var(--fs-micro); margin-top: 8px; }
 .id3-note code { color: var(--muted); }
 
-/* Blocking pedalboard-mode reminder: only the confirmation button can close it. */
-.rig-modal-backdrop { z-index: 10050; }
-body.rig-modal-open { overflow: hidden; }
-.rig-modal { border-left: 4px solid var(--accent); }
-.rig-modal-body { padding: 22px 24px 20px; text-align: center; }
-.rig-modal-badge {
+/* Blocking notification: only the button closes it. Everything it shows is filled
+   from the reminder, so the style here is chrome only. */
+.reminder-backdrop { z-index: 10050; }
+body.reminder-modal-open { overflow: hidden; }
+.reminder-modal { border-left: 4px solid var(--accent); }
+.reminder-body { padding: 22px 24px 20px; text-align: center; }
+.reminder-badge {
     display: inline-block; margin-bottom: 10px; padding: 3px 9px;
     border: 1px solid rgba(255, 128, 64, 0.5); border-radius: 999px;
     color: var(--accent); font-size: var(--fs-micro); font-weight: 700;
     letter-spacing: 0.12em;
 }
-.rig-modal h3 { margin: 0 0 8px; font-size: var(--fs-title); color: var(--text-strong); }
-.rig-modal p { margin: 0 auto 18px; max-width: 360px; color: var(--text-soft); font-size: var(--fs-body); line-height: 1.45; }
-.rig-modal-btn {
+.reminder-badge:empty { display: none; }
+.reminder-modal h3 { margin: 0 0 8px; font-size: var(--fs-title); color: var(--text-strong); }
+/* The message keeps the line breaks the user typed (notes, lists, two lines). */
+.reminder-modal p {
+    margin: 0 auto 18px; max-width: 380px; color: var(--text-soft);
+    font-size: var(--fs-body); line-height: 1.45; white-space: pre-wrap;
+}
+.reminder-btn {
     background: var(--accent); color: var(--surface-sunk); border: 1px solid var(--accent);
     border-radius: var(--r-row); padding: 8px 18px; font: inherit; font-weight: 700;
     cursor: pointer;
 }
-.rig-modal-btn:hover { filter: brightness(1.08); }
-.rig-modal-btn:focus-visible { outline: 2px solid var(--text-strong); outline-offset: 3px; }
+.reminder-btn:hover { filter: brightness(1.08); }
+.reminder-btn:focus-visible { outline: 2px solid var(--text-strong); outline-offset: 3px; }
 
 /* Keep the page end, the floating clock and the video panel clear of the bar. */
 body.has-player { padding-bottom: 84px; }
