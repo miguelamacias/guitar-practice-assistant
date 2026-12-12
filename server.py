@@ -455,8 +455,12 @@ class Handler(SimpleHTTPRequestHandler):
         return None
 
     def end_headers(self):
-        # Evita que el navegador cachee JS/CSS/HTML/API (el audio si puede cachearse)
-        if not getattr(self, '_cache_ok', False):
+        # HTML/JS/CSS/API: never cached. Audio and covers: no header (as before). Icons:
+        # cacheable on purpose, because a site icon received with `no-store` is dropped
+        # by Firefox and its bookmarks then fall back to the default globe.
+        if getattr(self, '_icon_cache', False):
+            self.send_header('Cache-Control', 'public, max-age=604800')
+        elif not getattr(self, '_cache_ok', False):
             self.send_header('Cache-Control', 'no-store')
         super().end_headers()
 
@@ -1192,6 +1196,27 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception:  # noqa: BLE001
             pass
 
+    def _serve_favicon(self):
+        """The site icon at the conventional path.
+
+        Browsers ask for `/favicon.ico` when a page has no usable icon link, and some
+        of them (bookmarks, caches) go straight for it even when the page has one. The
+        app's own favicon is served here so that path never answers 404.
+        """
+        target = os.path.join(HERE, 'favicon.ico')
+        if not os.path.isfile(target):
+            return self.send_error(404)
+        # Cacheable on purpose: Firefox drops a site icon it receives with `no-store`,
+        # and then the bookmark has nothing to show.
+        self._icon_cache = True
+        with open(target, 'rb') as handle:
+            body = handle.read()
+        self.send_response(200)
+        self.send_header('Content-Type', 'image/x-icon')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def _open_path(self, conn, data):
         """Open a stored resource with the app the system associates with it.
 
@@ -1256,6 +1281,13 @@ class Handler(SimpleHTTPRequestHandler):
             return self._serve_cover()
         if path == '/api/media':
             return self._serve_media()
+        if path == '/favicon.ico':
+            return self._serve_favicon()
+        # Icons must be cacheable: Firefox will not keep a site icon it receives with
+        # `no-store`, and the bookmark then falls back to the default globe. The `?v=`
+        # in the page decides when a new one is fetched.
+        if re.search(r'/favicon[^/]*\.(svg|ico|png)$', path, re.I):
+            self._icon_cache = True
         if path.startswith('/api/'):
             return self._route_api('GET')
         if self._is_blocked(path):

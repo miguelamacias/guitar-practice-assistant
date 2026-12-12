@@ -14,7 +14,12 @@
             }
         } catch (e) { /* private mode: the CSS default is the shipped one */ }
     </script>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22><g transform=%22rotate(18 12 12)%22><path fill=%22%23ff8040%22 d=%22M12 3.4c2.9 0 5.2 2.1 5.2 4.7 0 4.3-3.5 9.1-5.2 9.1S6.8 12.4 6.8 8.1c0-2.6 2.3-4.7 5.2-4.7z%22/></g></svg>">
+    <!-- Icons: the SVG for the tab (crisp), raster PNGs for the paths that do not use
+         SVG (Firefox bookmark and site icons) and the .ico served at /favicon.ico. -->
+    <link rel="icon" type="image/svg+xml" href="favicon.svg?v=5">
+    <link rel="icon" type="image/png" sizes="96x96" href="favicon-96x96.png?v=1">
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png?v=1">
+    <link rel="apple-touch-icon" sizes="180x180" href="favicon-180x180.png?v=1">
     <link rel="stylesheet" href="css/tokens.css?v=2">
     <link rel="stylesheet" href="css/manager.css?v=118">
 </head>
@@ -948,7 +953,7 @@
     </div>
 
     <div class="about-card">
-        <h2>About <span class="about-version">v1.7.6</span></h2>
+        <h2>About <span class="about-version">v1.7.7</span></h2>
         <p>A personal practice companion to organize your daily guitar routine. It combines a step-by-step practice assistant with a countdown timer, a metronome, a drum machine and your backing tracks &amp; resources — all in one place.</p>
         <ul class="about-list">
             <li><b>Practice Assistant</b> — guided routine with a per-exercise timer, progress bar, and an end-of-time chime + flash.</li>

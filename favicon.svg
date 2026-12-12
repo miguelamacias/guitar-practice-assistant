@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- A tab icon has to read at 16 px: a full tile of accent colour and a bold mark.
+       The mark is the app's own logo pick (index.html, `ico-logo`), same path and the
+       same 18 degree rotation, without its strings: scaled about its centre and moved
+       to the middle of the 32 grid, it fills the tile. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0" stop-color="#ffa768"/>
+      <stop offset="1" stop-color="#ef6a1e"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="7" fill="url(#tile)"/>
+  <g transform="translate(16 16) scale(1.7) translate(-12 -12)">
+    <path fill="#191919" transform="rotate(18 12 12)"
+          d="M12 5.1c2.9 0 5.2 2.1 5.2 4.7 0 4.3-3.5 9.1-5.2 9.1s-5.2-4.8-5.2-9.1c0-2.6 2.3-4.7 5.2-4.7z"/>
+  </g>
+</svg>
