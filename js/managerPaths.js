@@ -65,7 +65,9 @@
         items.forEach(function (p) {
             const row = document.createElement('div');
             row.className = 'cat-item path-item' + (p.id === selectedId ? ' selected' : '');
-            row.appendChild(span('cat-name', p.name || ''));
+            const untitled = GPH.mgr.isUntitled(p.name);
+            row.appendChild(span('cat-name' + (untitled ? ' is-untitled' : ''),
+                untitled ? 'Untitled path' : (p.name || '')));
             const nSteps = (p.steps || []).length;
             const bits = [nSteps ? nSteps + ' step' + (nSteps === 1 ? '' : 's') : 'empty'];
             bits.push(p.slots ? 'in ' + p.slots + ' slot' + (p.slots === 1 ? '' : 's')
@@ -113,7 +115,10 @@
         });
         if ($('pathEmpty')) $('pathEmpty').hidden = true;
         if ($('pathEditor')) $('pathEditor').hidden = false;
-        if ($('pathName')) $('pathName').value = current.name || '';
+        if ($('pathName')) {
+            $('pathName').value = GPH.mgr.isUntitled(current.name) ? '' : (current.name || '');
+            $('pathName').placeholder = 'Untitled path';
+        }
         if ($('pathDesc')) $('pathDesc').value = current.description || '';
         if ($('pathUsage')) {
             $('pathUsage').textContent = current.slots
@@ -239,13 +244,18 @@
         if (!current) return Promise.resolve();
         const nameInp = $('pathName');
         const descInp = $('pathDesc');
-        const name = ((nameInp && nameInp.value) || '').trim();
-        if (!name) {
+        const raw = ((nameInp && nameInp.value) || '').trim();
+        const storedUntitled = GPH.mgr.isUntitled(current.name);
+        if (!raw && !storedUntitled) {
             toast('The name cannot be empty', true);
             if (nameInp) nameInp.value = current.name || '';
             return Promise.resolve();
         }
+        // An unnamed path keeps its placeholder name (the PUT needs one): only the
+        // description travels then, and the list goes on saying "Untitled path".
+        const name = raw || (current.name || '');
         const description = (descInp && descInp.value) || '';
+        if (raw === '' && description === (current.description || '')) return Promise.resolve();
         if (name === (current.name || '') && description === (current.description || '')) {
             return Promise.resolve();
         }

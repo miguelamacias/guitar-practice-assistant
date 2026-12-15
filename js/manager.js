@@ -63,9 +63,10 @@
             const item = document.createElement('div');
             item.className = 'routine-item' + (r.id === selectedId ? ' selected' : '');
 
+            const untitled = GPH.mgr.isUntitled(r.name);
             const name = document.createElement('span');
-            name.className = 'rname';
-            name.textContent = r.name;
+            name.className = 'rname' + (untitled ? ' is-untitled' : '');
+            name.textContent = untitled ? 'Untitled routine' : r.name;
             item.appendChild(name);
 
             const tot = document.createElement('span');
@@ -98,8 +99,18 @@
     // their exercise row.
     function saveHeader(patch) {
         if (!current) return Promise.resolve();
+        const id = current.id;
         return autosave(function () {
-            return api('PUT', '/api/routines/' + current.id, patch);
+            return api('PUT', '/api/routines/' + id, patch).then(function (res) {
+                // Keep the local copy and the list in sync without re-reading the editor.
+                Object.keys(patch).forEach(function (k) { current[k] = patch[k]; });
+                if ('name' in patch) {
+                    const it = routines.filter(function (r) { return r.id === id; })[0];
+                    if (it) it.name = patch.name;
+                    renderList();
+                }
+                return res;
+            });
         });
     }
 
@@ -288,7 +299,11 @@
         if (!current) { clearEditor(); return; }
         $('editorEmpty').hidden = true;
         $('editor').hidden = false;
-        $('rName').value = current.name || '';
+        // A routine that still has the server's placeholder name is shown as empty
+        // with "Untitled routine" (the list does the same in grey).
+        const untitled = GPH.mgr.isUntitled(current.name);
+        $('rName').value = untitled ? '' : (current.name || '');
+        $('rName').placeholder = 'Untitled routine';
         $('rDesc').value = current.description || '';
         const fSel = $('finishResource'); const fBpm = $('finishBpm');
         if (fSel && fBpm) {
@@ -1365,6 +1380,9 @@
             notify();
             toast('Routine created');
             await loadRoutines(r.id);
+            // Same gesture as every other create: the name is ready to be typed over.
+            const nm = $('rName');
+            if (nm) { nm.focus(); nm.select(); }
         } catch (e) { toast('Error: ' + e.message, true); }
     }
 
@@ -1465,6 +1483,14 @@
             notify();
             toast('Slot added');
             await loadRoutines(current.id);
+            // Land on the new slot: its name is ready to be edited.
+            const names = document.querySelectorAll('#exerciseList .exercise[data-eid] .ex-name');
+            const last = names[names.length - 1];
+            if (last) {
+                last.focus();
+                const rowEl = last.closest('.exercise');
+                if (rowEl && rowEl.scrollIntoView) rowEl.scrollIntoView({ block: 'nearest' });
+            }
         } catch (e) { toast('Error: ' + e.message, true); }
     }
 
@@ -1938,8 +1964,31 @@
         $('dupRoutineBtn').addEventListener('click', duplicateRoutine);
         $('deleteRoutineBtn').addEventListener('click', deleteRoutine);
         $('addExBtn').addEventListener('click', addExercise);
+        // Enter in either field of the add form adds the slot, same as the button.
+        const addExBox = document.querySelector('.add-ex');
+        if (addExBox) addExBox.addEventListener('keydown', function (ev) {
+            if (ev.key !== 'Enter' || ev.shiftKey) return;
+            const t = ev.target;
+            if (!t || t.tagName !== 'INPUT') return;
+            ev.preventDefault();
+            addExercise();
+        });
         // The header fields save on their own `change`: no Save button in this view.
-        $('rName').addEventListener('change', function () { saveHeader({ name: $('rName').value }); });
+        $('rName').addEventListener('change', function () {
+            const inp = $('rName');
+            const val = inp.value.trim();
+            if (!val) {
+                // An unnamed routine stays unnamed (no empty name is sent); a named one
+                // is never blanked by accident.
+                if (current && !GPH.mgr.isUntitled(current.name)) {
+                    toast('The name cannot be empty', true);
+                    inp.value = current.name || '';
+                }
+                return;
+            }
+            if (current && val === (current.name || '')) return;
+            saveHeader({ name: val });
+        });
         $('rDesc').addEventListener('change', function () { saveHeader({ description: $('rDesc').value }); });
         if ($('finishBpm')) $('finishBpm').addEventListener('change', saveFinish);
         const stopBtn = $('stopServerBtn');

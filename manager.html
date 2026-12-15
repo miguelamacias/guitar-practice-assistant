@@ -21,7 +21,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png?v=1">
     <link rel="apple-touch-icon" sizes="180x180" href="favicon-180x180.png?v=1">
     <link rel="stylesheet" href="css/tokens.css?v=2">
-    <link rel="stylesheet" href="css/manager.css?v=126">
+    <link rel="stylesheet" href="css/manager.css?v=127">
 </head>
 <body>
 <div class="mgr" id="managerTopbar">
@@ -99,8 +99,14 @@
 
                 <div class="exercise add-ex">
                     <div class="ex-fields">
-                        <input type="text" id="newExName" placeholder="Slot name">
-                        <input type="number" id="newExDur" placeholder="min" min="0" step="0.5">
+                        <label class="add-field">
+                            <span class="add-field-label">Name</span>
+                            <input type="text" id="newExName" placeholder="Slot name">
+                        </label>
+                        <label class="add-field">
+                            <span class="add-field-label">Minutes</span>
+                            <input type="number" id="newExDur" placeholder="min" min="0" step="0.5">
+                        </label>
                         <button id="addExBtn" class="btn primary small">+ Add</button>
                     </div>
                 </div>
@@ -981,14 +987,14 @@
 <script src="js/theory.js?v=27"></script>
 <script src="js/chords.js?v=3"></script>
 <script src="js/chordDiagrams.js?v=2"></script>
-<script src="js/managerCommon.js?v=11"></script>
+<script src="js/managerCommon.js?v=12"></script>
 <script src="js/guitars.js?v=2"></script>
 <!-- the drum preset catalog comes from the widget itself (single source of truth) -->
 <script src="js/drumMachine.js?v=19"></script>
-<script src="js/manager.js?v=52"></script>
-<script src="js/managerExercises.js?v=14"></script>
-<script src="js/managerPaths.js?v=6"></script>
-<script src="js/managerSections.js?v=55"></script>
+<script src="js/manager.js?v=53"></script>
+<script src="js/managerExercises.js?v=15"></script>
+<script src="js/managerPaths.js?v=7"></script>
+<script src="js/managerSections.js?v=56"></script>
 <script src="js/managerGuitars.js?v=4"></script>
 <script src="js/songMeta.js?v=3"></script>
 <script src="js/chordLines.js?v=3"></script>

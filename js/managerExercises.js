@@ -251,7 +251,9 @@
         const row = document.createElement('div');
         row.className = 'cat-item' + (it.id === selectedId ? ' selected' : '') +
             (it.archived ? ' is-archived' : '');
-        row.appendChild(span('cat-name', it.name || ''));
+        const untitled = GPH.mgr.isUntitled(it.name);
+        row.appendChild(span('cat-name' + (untitled ? ' is-untitled' : ''),
+            untitled ? 'Untitled exercise' : (it.name || '')));
         if (it.archived) row.appendChild(span('cat-tag', 'archived'));
         // The chapter the exercise belongs to: the catalog is shared by several
         // books and pools, so the row says where each one comes from.
@@ -447,7 +449,12 @@
         }
         if ($('catEmpty')) $('catEmpty').hidden = true;
         if ($('catEditor')) $('catEditor').hidden = false;
-        if ($('catName')) $('catName').value = current.name || '';
+        // A new exercise carries the server's placeholder name: the field shows empty
+        // with "Untitled exercise" and the list does the same in grey.
+        if ($('catName')) {
+            $('catName').value = GPH.mgr.isUntitled(current.name) ? '' : (current.name || '');
+            $('catName').placeholder = 'Untitled exercise';
+        }
         if ($('catDesc')) $('catDesc').value = current.description || '';
         renderAreaSelect();
         renderResources();
@@ -503,14 +510,17 @@
         });
     }
 
-    // The name cannot be empty: the field goes back to the saved one instead.
+    // An unnamed exercise stays unnamed (no empty name is sent, the list says
+    // "Untitled exercise"); a named one is never blanked by accident.
     function saveName() {
         const inp = $('catName');
         if (!inp || !current) return;
         const name = (inp.value || '').trim();
         if (!name) {
-            toast('The name cannot be empty', true);
-            inp.value = current.name || '';
+            if (!GPH.mgr.isUntitled(current.name)) {
+                toast('The name cannot be empty', true);
+                inp.value = current.name || '';
+            }
             return;
         }
         if (name === (current.name || '')) return;

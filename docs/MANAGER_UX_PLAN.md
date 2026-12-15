@@ -277,7 +277,7 @@ borrar; los paneles fijos no se mezclan con las secciones.
   grupo, drag ida a «No group» y vuelta a un grupo (verificado por API), y borrado
   de grupo; sin errores de página.
 
-### F3 — Patrón de creación y de alta, uniforme
+### F3 — Patrón de creación y de alta, uniforme · ✅ hecho 2026-12-15
 
 - D2 aplicado en todas las vistas: al crear, el nombre queda enfocado y
   seleccionado; si se deja vacío la lista muestra `Untitled <tipo>` en gris (el
@@ -290,6 +290,27 @@ borrar; los paneles fijos no se mezclan con las secciones.
 
 **Terminada cuando:** crear sección, grupo, rutina, slot, ejercicio, path o canción
 pide el nombre en el mismo gesto y no deja «New …» en la lista.
+
+**Cómo quedó (2026-12-15):**
+
+- `GPH.mgr.isUntitled(name)`: nombres placeholder del servidor (`New Section`,
+  `New Routine`, `New group`, `New path`, `New exercise`, `New exercise 2`,
+  `New song`…). Las listas los pintan como `Untitled <tipo>` en gris (`.is-untitled`)
+  y los editores muestran el campo vacío con placeholder `Untitled <tipo>`.
+- Al crear, foco y texto seleccionado en el nombre en todas las vistas: rutina
+  (`#rName`, nuevo), sección (`sTitle`), grupo (`.group-name`), ejercicio
+  (`catName`), path (`pathName`), canción (`sbTitle`). Slot nuevo: el foco cae en
+  su nombre (`ex-name`) y la fila se asoma con `scrollIntoView`.
+- Nombre vacío = no se guarda: si el objeto aún está sin nombre no sale ningún PUT
+  (se queda «Untitled …»); si tenía nombre real, el campo se restaura con toast
+  `The name cannot be empty` (rutinas, secciones, grupos, catálogo; en paths el
+  PUT necesita nombre, así que vacío = se envía el placeholder y solo viaja la
+  descripción).
+- Alta de items con labels reales (`Tag`, `Label`, `URL` / `Widget` / `Path` /
+  `Text`); alta de slots con `Name` y `Minutes` y Enter en cualquiera de los dos.
+- Medido con CDP en copia temporal: foco al crear, campo vacío + placeholder,
+  lista en gris, blur vacío sin PUT, Enter en el alta de slot (+1 POST y foco en
+  la fila nueva), labels de ambos formularios y ninguna lista con `New …`.
 
 ### F4 — Diseño: la estética de la app
 
@@ -403,6 +424,6 @@ no es visible a simple vista.
 - [x] F0 · Quick wins — 2026-12-15: paths vacíos guardables y marcados `(empty)`, alta de items con el botón al final y Enter (fila nueva resaltada), fuera `newExDesc` y textos «Exercise added/deleted», guardia de cambios sin guardar (`GPH.mgr.isDirty()` en el cambio de pestaña y al cerrar el overlay), lista de secciones agrupada (Panels / grupos / No group) con drag y flechas dentro de cada grupo.
 - [x] F1 · Autoguardado — 2026-12-15: `GPH.mgr.autosave`/`saved`/`debounce`, indicador `Saving…`/`Saved` en la barra superior, sin botones Save en rutinas, catálogo, paths, secciones y guitarras (recordatorios y Songbook conservan su diálogo con Save), `saveAll`/`savePendingQuiet` retirados, acciones estructurales esperan a la cola; medido con CDP en copia temporal (1 `change` → 1 PUT, sobrevive a recargar, fallo de PUT con toast y valor conservado).
 - [x] F2 · Secciones y grupos como árbol — 2026-12-15: lista única con bloque Panels (tag `fixed`, sin drag/flechas), un bloque plegable por grupo (caret, color, nombre, contador, `+` de sección, ↑↓, ✕) y «No group» al final; drag entre grupos con `PUT group_id` + reorder; plegado en `gphSectionsCollapsed`; `#groupList`/`renderGroupList` fuera.
-- [ ] F3 · Crear y añadir uniformes.
+- [x] F3 · Crear y añadir uniformes — 2026-12-15: `isUntitled` + `Untitled <tipo>` en gris en listas y como placeholder en los editores; foco/select al crear en rutina, sección, grupo, ejercicio, path y canción; nombre vacío no se guarda; alta de items con labels (Tag/Label/URL/Widget/Path/Text) y de slots con Name/Minutes + Enter y foco en la fila nueva; fuera los «New …» de las listas.
 - [ ] F4 · Diseño app.
 - [ ] F5 · Remates, docs y merge con `--no-ff` (decisión de versión: propuesta 1.8.0).

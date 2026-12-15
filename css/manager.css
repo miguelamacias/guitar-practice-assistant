@@ -240,6 +240,17 @@ select {
 #newGroupBtn { margin-top: 12px; }
 
 .add-item { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+/* Labelled fields in the add forms (items and routine slots): the label says what
+   the field is, the placeholder only carries the hint. */
+.add-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.add-field > input, .add-field > select { width: 100%; box-sizing: border-box; }
+.add-field-label {
+    font-size: var(--fs-nano); text-transform: uppercase; letter-spacing: 0.5px;
+    color: var(--muted); line-height: 1;
+}
+.add-ex .ex-fields { align-items: end; }
+/* Placeholder names ("New Section"...) are shown as "Untitled <kind>" in grey. */
+.is-untitled { color: var(--muted); }
 /* "Add item" row: same two-line grammar as the saved item rows */
 .add-row { border-style: dashed; }
 .add-head { display: grid; grid-template-columns: 170px 190px 1fr; gap: 8px; align-items: center; }

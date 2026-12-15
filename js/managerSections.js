@@ -162,7 +162,11 @@
         it.dataset.id = String(s.id);
         if (!pinned) it.appendChild(GPH.mgr.dragHandle('Drag to reorder this section, or drop it on another group'));
         const dot = document.createElement('span'); dot.className = 'section-dot'; dot.style.background = dotColor(s); it.appendChild(dot);
-        const nm = document.createElement('span'); nm.className = 'sname'; nm.textContent = s.title; it.appendChild(nm);
+        const untitled = GPH.mgr.isUntitled(s.title);
+        const nm = document.createElement('span');
+        nm.className = 'sname' + (untitled ? ' is-untitled' : '');
+        nm.textContent = untitled ? 'Untitled section' : s.title;
+        it.appendChild(nm);
         if (s.key) {
             // A panel section: its rows are shown inside that panel, so it has no
             // icon of its own and nothing to drag (see js/boards.js).
@@ -297,7 +301,8 @@
         const toggle = document.createElement('button');
         toggle.type = 'button';
         toggle.className = 'group-toggle';
-        const gname = group ? (group.name || 'Group') : 'No group';
+        const groupUntitled = !!group && GPH.mgr.isUntitled(group.name);
+        const gname = group ? (groupUntitled ? 'Untitled group' : (group.name || 'Group')) : 'No group';
         toggle.title = (collapsed ? 'Expand ' : 'Collapse ') + gname;
         toggle.setAttribute('aria-label', toggle.title);
         toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
@@ -319,11 +324,24 @@
             const name = document.createElement('input');
             name.type = 'text';
             name.className = 'group-name';
-            name.value = group.name || '';
-            name.placeholder = 'Group name';
+            // The placeholder name of a new group is not shown: the field is empty
+            // with "Untitled group" as its placeholder until a real name is typed.
+            name.value = groupUntitled ? '' : (group.name || '');
+            name.placeholder = 'Untitled group';
             name.maxLength = 120;
             name.title = 'Group name';
-            name.addEventListener('change', function () { saveGroup(group.id, { name: name.value }); });
+            name.addEventListener('change', function () {
+                const val = name.value.trim();
+                if (!val) {
+                    if (!groupUntitled) {
+                        toast('The name cannot be empty', true);
+                        name.value = group.name || '';
+                    }
+                    return;              // an unnamed group keeps its placeholder
+                }
+                if (val === (group.name || '')) return;
+                saveGroup(group.id, { name: val });
+            });
             head.appendChild(name);
         } else {
             const staticLabel = document.createElement('span');
@@ -337,7 +355,7 @@
         count.title = rows.length === 1 ? '1 section' : rows.length + ' sections';
         head.appendChild(count);
 
-        const label = group ? (group.name || 'group') : 'No group';
+        const label = group ? (groupUntitled ? 'this group' : (group.name || 'group')) : 'No group';
         const add = mkBtn('', 'New section in "' + label + '"', null,
             function () { newSection(group ? group.id : null); }, 'plus');
         add.classList.add('group-add');
@@ -506,7 +524,10 @@
         if (!current) { hideEditor(); return; }
         $('sectionEmpty').hidden = true;
         $('sectionEditor').hidden = false;
-        $('sTitle').value = current.title || '';
+        // A section still carrying the placeholder title is shown as empty: typing
+        // names it, leaving it alone keeps it "Untitled section" in the list.
+        $('sTitle').value = GPH.mgr.isUntitled(current.title) ? '' : (current.title || '');
+        $('sTitle').placeholder = 'Untitled section';
         // The colour stays in the header for every section, with the same free
         // picker: a panel with a colour setting of its own writes that setting,
         // and a panel without one (Tools, Stats) keeps its own section colour,
@@ -923,14 +944,27 @@
         head.className = 'add-head' + (compact ? ' add-head--compact' : '');
         tagSlot.hidden = compact;
 
-        const input = function (host, placeholder) {
+        // Every field says what it is (Tag / Label / URL...) instead of relying on the
+        // placeholder alone; the placeholder only carries the hint.
+        const fieldBox = function (text) {
+            const box = document.createElement('label');
+            box.className = 'add-field';
+            const l = document.createElement('span');
+            l.className = 'add-field-label';
+            l.textContent = text;
+            box.appendChild(l);
+            return box;
+        };
+        const input = function (host, placeholder, labelText) {
+            const box = fieldBox(labelText || '');
             const inp = mkInput('text', placeholder);
-            host.appendChild(inp);
+            box.appendChild(inp);
+            host.appendChild(box);
             return inp;
         };
 
         if (kind === 'divider') {
-            newFields.label = input(labelSlot, 'Divider text');
+            newFields.label = input(labelSlot, 'Optional', 'Text');
         } else if (kind === 'widget') {
             const sel = document.createElement('select'); sel.id = 'newWidgetKey';
             // In Tools the panel mounts them; elsewhere a widget item is a collapsed
@@ -940,20 +974,29 @@
                 : widgets;
             pool.forEach(function (w) { const o = document.createElement('option'); o.value = w.key; o.textContent = w.name; sel.appendChild(o); });
             newFields.widget = sel;
-            main.appendChild(sel);
-            newFields.tag = input(tagSlot, 'Tag (optional)');
-            newFields.label = input(labelSlot, 'Label (optional)');
+            const wbox = fieldBox('Widget');
+            wbox.appendChild(sel);
+            main.appendChild(wbox);
+            newFields.tag = input(tagSlot, 'Optional', 'Tag');
+            newFields.label = input(labelSlot, 'Optional', 'Label');
         } else if (kind === 'folder' || kind === 'song' || kind === 'file') {
-            main.appendChild(mkBtn(kind === 'folder' ? 'Select folder' : 'Select file', 'Native dialog', 'primary', function () { choosePath(kind); }, kind === 'folder' ? 'folder' : 'file'));
+            const pbox = document.createElement('div');
+            pbox.className = 'add-field';
+            const pl = document.createElement('span');
+            pl.className = 'add-field-label';
+            pl.textContent = 'Path';
+            pbox.appendChild(pl);
+            pbox.appendChild(mkBtn(kind === 'folder' ? 'Select folder' : 'Select file', 'Native dialog', 'primary', function () { choosePath(kind); }, kind === 'folder' ? 'folder' : 'file'));
             newFields.pathInfo = document.createElement('span'); newFields.pathInfo.className = 'mini';
             newFields.pathInfo.textContent = 'none selected';
-            main.appendChild(newFields.pathInfo);
-            newFields.tag = input(tagSlot, 'Tag (optional)');
-            newFields.label = input(labelSlot, 'Label (optional)');
+            pbox.appendChild(newFields.pathInfo);
+            main.appendChild(pbox);
+            newFields.tag = input(tagSlot, 'Optional', 'Tag');
+            newFields.label = input(labelSlot, 'Optional', 'Label');
         } else {
-            newFields.url = input(main, 'URL');
-            newFields.tag = input(tagSlot, 'Tag (optional)');
-            newFields.label = input(labelSlot, 'Label');
+            newFields.url = input(main, 'https://\u2026', 'URL');
+            newFields.tag = input(tagSlot, 'Optional', 'Tag');
+            newFields.label = input(labelSlot, 'Optional', 'Label');
         }
 
         // No second line when there is nothing to put there (divider).
@@ -1224,7 +1267,21 @@
         if (newGroupBtn) newGroupBtn.addEventListener('click', newGroup);
         $('delSectionBtn').addEventListener('click', delSection);
         // The section header fields save on their own `change`: no Save button here.
-        $('sTitle').addEventListener('change', function () { saveSectionHeader({ title: $('sTitle').value }); });
+        $('sTitle').addEventListener('change', function () {
+            const inp = $('sTitle');
+            const val = inp.value.trim();
+            if (!val) {
+                // Unnamed stays unnamed (no empty title is sent); a named one is never
+                // blanked by accident.
+                if (current && !GPH.mgr.isUntitled(current.title)) {
+                    toast('The name cannot be empty', true);
+                    inp.value = current.title || '';
+                }
+                return;
+            }
+            if (current && val === (current.title || '')) return;
+            saveSectionHeader({ title: val });
+        });
         $('sGroup').addEventListener('change', function () {
             saveSectionHeader({ group_id: $('sGroup').value ? parseInt($('sGroup').value, 10) : null });
         });

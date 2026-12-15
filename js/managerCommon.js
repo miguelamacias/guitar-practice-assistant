@@ -31,6 +31,19 @@
 
     function notify() { if (bc) bc.postMessage('changed'); }
 
+    // A freshly created object keeps the server's placeholder name until someone types
+    // a real one ("New Section", "New exercise 2"...). Lists show those as
+    // "Untitled <kind>" in grey instead of leaking the placeholder.
+    const PLACEHOLDER_NAMES = ['New Section', 'New section', 'New Routine', 'New routine',
+        'New group', 'New path', 'New exercise', 'New song', 'New Song'];
+    function isUntitled(name) {
+        const n = String(name == null ? '' : name).trim();
+        if (!n) return true;
+        return PLACEHOLDER_NAMES.some(function (d) {
+            return n === d || (n.indexOf(d + ' ') === 0 && /^\d+$/.test(n.slice(d.length + 1)));
+        });
+    }
+
     // ---- Autosave -------------------------------------------------------------
     // There are no Save buttons: each field asks for its own save on `change` (blur
     // or Enter; selects on change). Every write goes through here, so the top bar
@@ -284,7 +297,7 @@
     GPH.mgr = {
         $: $, api: api, toast: toast, notify: notify, bc: bc, setDirty: setDirty,
         isDirty: isDirty, autosave: autosave, saved: saved, isSaving: isSaving,
-        debounce: debounce,
+        debounce: debounce, isUntitled: isUntitled,
         dragHandle: dragHandle, makeSortable: makeSortable,
         loadMeta: loadMeta, areas: areas, catalog: catalog, paths: paths,
         areaLabel: areaLabel, catalogById: catalogById, pathById: pathById
