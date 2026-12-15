@@ -130,6 +130,9 @@
     function pickTarget(preferId) {
         if (preferId != null && sections.some(function (s) { return s.id === preferId; })) return preferId;
         if (selectedId != null && sections.some(function (s) { return s.id === selectedId; })) return selectedId;
+        // Open on a real section first: the fixed panels are not what one comes to edit.
+        const own = sections.filter(function (s) { return !s.key; })[0];
+        if (own) return own.id;
         if (sections.length) return sections[0].id;
         return null;
     }
@@ -148,50 +151,223 @@
         return sections.filter(function (s) { return !s.key && (s.group_id || null) === gid; });
     }
 
-    // One row of the list. Arrows move inside the section's own group.
+    // One row of the list. Arrows move inside the section's own group; a section can
+    // also be dragged onto another group's block (see bindBlockDrop). Panel rows are
+    // fixed: no drag and no arrows.
     function sectionRow(s) {
         const pinned = !!s.key;
         const it = document.createElement('div');
         it.className = 'section-item' + (pinned ? ' is-pinned' : ' has-drag') +
             (s.id === selectedId ? ' selected' : '') + (s.hidden ? ' is-hidden' : '');
         it.dataset.id = String(s.id);
-        if (!pinned) it.appendChild(GPH.mgr.dragHandle('Drag to reorder this section'));
+        if (!pinned) it.appendChild(GPH.mgr.dragHandle('Drag to reorder this section, or drop it on another group'));
         const dot = document.createElement('span'); dot.className = 'section-dot'; dot.style.background = dotColor(s); it.appendChild(dot);
         const nm = document.createElement('span'); nm.className = 'sname'; nm.textContent = s.title; it.appendChild(nm);
         if (s.key) {
-            // A panel section: its rows are rendered inside that panel, so it has
-            // no icon of its own (see js/boards.js).
+            // A panel section: its rows are shown inside that panel, so it has no
+            // icon of its own and nothing to drag (see js/boards.js).
             const tag = document.createElement('span');
             tag.className = 'section-panel-tag';
-            tag.textContent = 'panel';
-            tag.title = 'Its rows are shown inside the ' + (PANEL_NAMES[s.key] || s.key) + ' panel';
+            tag.textContent = 'fixed';
+            tag.title = 'Shown inside the ' + (PANEL_NAMES[s.key] || s.key) + ' panel';
             it.appendChild(tag);
         }
         const hide = mkIconBtn(s.hidden ? 'eye-off' : 'eye',
             s.hidden ? 'Show this section' : 'Hide this section', null,
             function (ev) { ev.stopPropagation(); toggleSectionHidden(s); });
         it.appendChild(hide);
-        const sib = pinned ? [] : movableInGroup(s.group_id);
-        const at = sib.indexOf(s);
-        const up = mkBtn('↑', 'Move up', null, function (ev) { ev.stopPropagation(); moveSectionById(s.id, -1); });
-        up.disabled = pinned || at <= 0;
-        const down = mkBtn('↓', 'Move down', null, function (ev) { ev.stopPropagation(); moveSectionById(s.id, 1); });
-        down.disabled = pinned || at < 0 || at >= sib.length - 1;
-        it.appendChild(up); it.appendChild(down);
+        if (!pinned) {
+            const sib = movableInGroup(s.group_id);
+            const at = sib.indexOf(s);
+            const up = mkBtn('↑', 'Move up', null, function (ev) { ev.stopPropagation(); moveSectionById(s.id, -1); });
+            up.disabled = at <= 0;
+            const down = mkBtn('↓', 'Move down', null, function (ev) { ev.stopPropagation(); moveSectionById(s.id, 1); });
+            down.disabled = at < 0 || at >= sib.length - 1;
+            it.appendChild(up); it.appendChild(down);
+        }
         it.addEventListener('click', function () { selectSection(s.id); });
         return it;
     }
 
-    function groupHead(text, color) {
+    // ---- Groups as a tree: one list with collapsible blocks ---------------------
+    // Collapsed state is remembered per browser, same pattern as the catalog's area
+    // groups: keys are 'g:<id>' and 'none' (the "No group" block).
+    const COLLAPSED_KEY = 'gphSectionsCollapsed';
+    function collapsedBlocks() {
+        try {
+            const list = JSON.parse(localStorage.getItem(COLLAPSED_KEY) || '[]');
+            return Array.isArray(list) ? list : [];
+        } catch (e) { return []; }
+    }
+    function isBlockCollapsed(key) { return collapsedBlocks().indexOf(key) >= 0; }
+    function setBlockCollapsed(key, collapsed) {
+        const list = collapsedBlocks().filter(function (k) { return k !== key; });
+        if (collapsed) list.push(key);
+        try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(list)); } catch (e) { /* noop */ }
+    }
+    function blockKey(groupId) { return groupId == null ? 'none' : 'g:' + groupId; }
+
+    // The section row being dragged (so a block knows a drop comes from another one).
+    let dragSection = null;
+    function bindSectionDrag() {
+        if (document._secDragBound) return;
+        document._secDragBound = true;
+        document.addEventListener('dragstart', function (ev) {
+            const handle = ev.target && ev.target.closest ? ev.target.closest('.section-item .drag-handle') : null;
+            dragSection = handle ? handle.closest('.section-item') : null;
+        });
+        document.addEventListener('dragend', function () { dragSection = null; });
+    }
+
+    // Dropping a section on another block (header or body) moves it to that group.
+    // A drag inside the same block belongs to makeSortable and is ignored here.
+    function bindBlockDrop(box, groupId) {
+        function foreign() {
+            if (!dragSection) return false;
+            const from = dragSection.closest('.section-block');
+            return (from ? from.dataset.key : 'none') !== box.dataset.key;
+        }
+        box.addEventListener('dragover', function (ev) {
+            if (!foreign()) return;
+            ev.preventDefault();
+            if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+            box.classList.add('is-drop');
+        });
+        box.addEventListener('dragleave', function (ev) {
+            if (ev.target && box.contains(ev.relatedTarget)) return;
+            box.classList.remove('is-drop');
+        });
+        box.addEventListener('drop', function (ev) {
+            if (!foreign()) return;
+            ev.preventDefault();
+            box.classList.remove('is-drop');
+            const row = dragSection;
+            dragSection = null;
+            if (row) moveSectionToGroup(Number(row.dataset.id), groupId);
+        });
+    }
+
+    // Membership is a PUT on the section; the flat order is then rebuilt with the
+    // section right after its new siblings, so the board (which lays out by group
+    // from the flat list) shows it where it was dropped.
+    async function moveSectionToGroup(secId, groupId) {
+        const sec = sections.filter(function (s) { return s.id === secId; })[0];
+        if (!sec || sec.key) return;
+        const gid = groupId == null ? null : groupId;
+        if ((sec.group_id || null) === gid) return;
+        await saved();
+        try {
+            await api('PUT', '/api/sections/' + secId, { group_id: gid });
+            const pinnedIds = sections.filter(function (s) { return s.key; })
+                .map(function (s) { return s.id; });
+            await api('POST', '/api/sections/reorder',
+                { order: pinnedIds.concat(flatAfterMove(secId, gid)) });
+            notify();
+            toast('Section moved');
+        } catch (e) { toast('Error: ' + e.message, true); }
+        await loadSections(selectedId);
+    }
+
+    function flatAfterMove(movedId, targetGroupId) {
+        const gid = targetGroupId == null ? null : targetGroupId;
+        const ids = sections.filter(function (s) { return !s.key && s.id !== movedId; })
+            .map(function (s) { return s.id; });
+        const siblings = sections.filter(function (s) {
+            return !s.key && s.id !== movedId && (s.group_id || null) === gid;
+        });
+        if (!siblings.length) return ids.concat([movedId]);
+        const at = ids.indexOf(siblings[siblings.length - 1].id);
+        ids.splice(at < 0 ? ids.length : at + 1, 0, movedId);
+        return ids;
+    }
+
+    // One collapsible block: the group header (caret, colour, name, count, add,
+    // order, delete) and its sections. "No group" is the same block without a group.
+    function groupBlock(group, rows) {
+        const key = blockKey(group ? group.id : null);
+        const collapsed = isBlockCollapsed(key);
+        const box = document.createElement('div');
+        box.className = 'section-block' + (collapsed ? ' is-collapsed' : '');
+        box.dataset.key = key;
+        if (group) box.dataset.gid = String(group.id);
+
         const head = document.createElement('div');
         head.className = 'section-group-head';
-        if (color) {
-            const dot = document.createElement('span'); dot.className = 'section-dot'; dot.style.background = color;
-            head.appendChild(dot);
+
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'group-toggle';
+        const gname = group ? (group.name || 'Group') : 'No group';
+        toggle.title = (collapsed ? 'Expand ' : 'Collapse ') + gname;
+        toggle.setAttribute('aria-label', toggle.title);
+        toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        toggle.addEventListener('click', function () {
+            setBlockCollapsed(key, !isBlockCollapsed(key));
+            renderSectionList();
+        });
+        head.appendChild(toggle);
+
+        if (group) {
+            const color = document.createElement('input');
+            color.type = 'color';
+            color.className = 'group-color';
+            color.value = group.color || '#ff9800';
+            color.title = 'Group colour';
+            color.addEventListener('change', function () { saveGroup(group.id, { color: color.value }); });
+            head.appendChild(color);
+
+            const name = document.createElement('input');
+            name.type = 'text';
+            name.className = 'group-name';
+            name.value = group.name || '';
+            name.placeholder = 'Group name';
+            name.maxLength = 120;
+            name.title = 'Group name';
+            name.addEventListener('change', function () { saveGroup(group.id, { name: name.value }); });
+            head.appendChild(name);
+        } else {
+            const staticLabel = document.createElement('span');
+            staticLabel.className = 'group-static';
+            staticLabel.textContent = 'No group';
+            head.appendChild(staticLabel);
         }
-        const label = document.createElement('span'); label.textContent = text;
-        head.appendChild(label);
-        return head;
+        const count = document.createElement('span');
+        count.className = 'group-count';
+        count.textContent = String(rows.length);
+        count.title = rows.length === 1 ? '1 section' : rows.length + ' sections';
+        head.appendChild(count);
+
+        const label = group ? (group.name || 'group') : 'No group';
+        const add = mkBtn('', 'New section in "' + label + '"', null,
+            function () { newSection(group ? group.id : null); }, 'plus');
+        add.classList.add('group-add');
+        head.appendChild(add);
+
+        if (group) {
+            const index = groups.indexOf(group);
+            const up = mkBtn('↑', 'Move group up', null, function () { moveGroup(group.id, -1); });
+            up.disabled = index <= 0;
+            const down = mkBtn('↓', 'Move group down', null, function () { moveGroup(group.id, 1); });
+            down.disabled = index < 0 || index >= groups.length - 1;
+            const del = mkIconBtn('close', 'Delete this group (its sections stay, without a group)', 'danger',
+                function () { deleteGroup(group); });
+            head.appendChild(up); head.appendChild(down); head.appendChild(del);
+        }
+        box.appendChild(head);
+
+        const body = document.createElement('div');
+        body.className = 'section-group-body';
+        rows.forEach(function (s) { body.appendChild(sectionRow(s)); });
+        box.appendChild(body);
+
+        if (!collapsed && rows.length > 1) {
+            GPH.mgr.makeSortable(body, {
+                itemSelector: '.section-item[data-id]',
+                onReorder: function (ids) { applyGroupOrder(ids); }
+            });
+        }
+        bindBlockDrop(box, group ? group.id : null);
+        return box;
     }
 
     function renderSectionList() {
@@ -199,32 +375,29 @@
         if (!sections.length) {
             const d = document.createElement('div'); d.className = 'empty'; d.textContent = 'No sections yet.'; list.appendChild(d); return;
         }
-        // The same shape the app's boards show: fixed panels in their own block, then
-        // one block per group (Groups list order) and "No group" last.
+        // The same shape the app's boards show: fixed panels first, then one block per
+        // group (Groups order) and "No group" last.
         const pinned = sections.filter(function (s) { return s.key; });
         if (pinned.length) {
-            list.appendChild(groupHead('Panels', null));
-            pinned.forEach(function (s) { list.appendChild(sectionRow(s)); });
-        }
-        const blocks = groups.map(function (g) {
-            return { key: 'g:' + g.id, label: g.name || 'Group', color: g.color,
-                     rows: movableInGroup(g.id) };
-        });
-        const loose = movableInGroup(null);
-        if (loose.length) blocks.push({ key: 'g:none', label: 'No group', color: null, rows: loose });
-        blocks.forEach(function (b) {
-            list.appendChild(groupHead(b.label + ' (' + b.rows.length + ')', b.color));
+            const box = document.createElement('div');
+            box.className = 'section-block is-panels';
+            box.dataset.key = 'panels';
+            const head = document.createElement('div');
+            head.className = 'section-group-head';
+            const label = document.createElement('span');
+            label.className = 'group-static';
+            label.textContent = 'Panels';
+            head.appendChild(label);
+            box.appendChild(head);
             const body = document.createElement('div');
             body.className = 'section-group-body';
-            b.rows.forEach(function (s) { body.appendChild(sectionRow(s)); });
-            list.appendChild(body);
-            if (b.rows.length > 1) {
-                GPH.mgr.makeSortable(body, {
-                    itemSelector: '.section-item[data-id]',
-                    onReorder: function (ids) { applyGroupOrder(ids); }
-                });
-            }
-        });
+            pinned.forEach(function (s) { body.appendChild(sectionRow(s)); });
+            box.appendChild(body);
+            list.appendChild(box);
+        }
+        groups.forEach(function (g) { list.appendChild(groupBlock(g, movableInGroup(g.id))); });
+        list.appendChild(groupBlock(null, movableInGroup(null)));
+        bindSectionDrag();
     }
 
     // The flat order is what the board reads (`sections.position`). Reordering inside a
@@ -250,53 +423,8 @@
         } catch (e) {
             groups = [];
         }
-        renderGroupList();
         paintGroupOptions();
         if (sections.length) renderSectionList();   // blocks, order and labels follow the groups
-    }
-
-    function renderGroupList() {
-        const box = $('groupList');
-        if (!box) return;
-        box.innerHTML = '';
-        if (!groups.length) {
-            const d = document.createElement('div');
-            d.className = 'empty';
-            d.textContent = 'No groups yet.';
-            box.appendChild(d);
-            return;
-        }
-        groups.forEach(function (group, index) {
-            const row = document.createElement('div');
-            row.className = 'group-row';
-            row.dataset.id = String(group.id);
-            const color = document.createElement('input');
-            color.type = 'color';
-            color.className = 'group-color';
-            color.value = group.color || '#ff9800';
-            color.title = 'Group colour';
-            const name = document.createElement('input');
-            name.type = 'text';
-            name.className = 'group-name';
-            name.value = group.name || '';
-            name.placeholder = 'Group name';
-            name.maxLength = 120;
-            const up = mkBtn('\u2191', 'Move up', null, function () { moveGroup(group.id, -1); });
-            up.disabled = index === 0;
-            const down = mkBtn('\u2193', 'Move down', null, function () { moveGroup(group.id, 1); });
-            down.disabled = index === groups.length - 1;
-            const del = mkBtn('\u2715', 'Delete this group (its sections stay)', 'danger',
-                function () { deleteGroup(group); });
-            // Editing in place: no extra form for three fields.
-            name.addEventListener('change', function () { saveGroup(group.id, { name: name.value }); });
-            color.addEventListener('change', function () { saveGroup(group.id, { color: color.value }); });
-            row.appendChild(color);
-            row.appendChild(name);
-            row.appendChild(up);
-            row.appendChild(down);
-            row.appendChild(del);
-            box.appendChild(row);
-        });
     }
 
     function paintGroupOptions() {
@@ -333,7 +461,7 @@
             const r = await api('POST', '/api/section-groups', { name: 'New group' });
             await loadGroups();
             notify();
-            const input = document.querySelector('#groupList .group-row[data-id="' + r.id + '"] .group-name');
+            const input = document.querySelector('#sectionList .section-block[data-gid="' + r.id + '"] .group-name');
             if (input) { input.focus(); input.select(); }
             toast('Group created');
         } catch (e) {
@@ -415,12 +543,18 @@
 
     function hideEditor() { $('sectionEditor').hidden = true; $('sectionEmpty').hidden = false; }
 
-    async function newSection() {
+    // A new section lands in the group it was asked for ('+ Section' on a group
+    // header); the toolbar button uses the group of the section being edited.
+    function newSectionGroupId() {
+        return (current && !current.key && current.group_id) ? Number(current.group_id) : null;
+    }
+
+    async function newSection(groupId) {
         try {
             await saved();
+            const gid = groupId == null ? null : Number(groupId);
             const r = await api('POST', '/api/sections', {
-                title: 'New Section', description: '', color: COLORS[0],
-                group_id: (current && current.group_id) ? current.group_id : null
+                title: 'New Section', description: '', color: COLORS[0], group_id: gid
             });
             notify(); toast('Section created'); await loadSections(r.id);
             const t = $('sTitle');
@@ -1085,7 +1219,7 @@
             if (want && ['routines', 'sections', 'about', 'exercises', 'guitars',
                 'songbook'].indexOf(want) >= 0) showView(want);
         } catch (e) { /* noop */ }
-        $('newSectionBtn').addEventListener('click', newSection);
+        $('newSectionBtn').addEventListener('click', function () { newSection(newSectionGroupId()); });
         const newGroupBtn = $('newGroupBtn');
         if (newGroupBtn) newGroupBtn.addEventListener('click', newGroup);
         $('delSectionBtn').addEventListener('click', delSection);

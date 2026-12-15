@@ -233,7 +233,7 @@ cambio; no hay ningún botón «Save» en el Manager; ninguna pantalla muestra
   sobrevive a recargar; un PUT forzado a 500 deja toast `Error saving: …` y el
   campo mantiene lo escrito; sin errores de página.
 
-### F2 — Secciones y grupos como árbol
+### F2 — Secciones y grupos como árbol · ✅ hecho 2026-12-15
 
 - `Groups` deja de ser una lista aparte: la cabecera de cada grupo vive en la
   lista-árbol (color, nombre editable en línea, `+ Section` que crea dentro del
@@ -253,6 +253,29 @@ cambio; no hay ningún botón «Save» en el Manager; ninguna pantalla muestra
 **Terminada cuando:** en la lista se ve qué secciones hay en cada grupo; reordenar
 y mover entre grupos persiste tras recargar; un grupo vacío se puede crear y
 borrar; los paneles fijos no se mezclan con las secciones.
+
+**Cómo quedó (2026-12-15):**
+
+- Una sola lista (`#sectionList`): bloque **Panels** (sin drag, sin flechas, tag
+  `fixed`), un bloque por grupo (en orden de `groups`) y **No group** al final.
+  Desaparecen `#groupList`, `renderGroupList()` y el CSS `.group-list/.group-row`.
+- Cabecera de grupo en la propia lista: caret para plegar, color, nombre editable
+  (`PUT /api/section-groups/:id`), contador, `+` para crear sección dentro de ese
+  grupo (`POST /api/sections` con `group_id`), ↑↓ de orden del grupo y ✕ borrar.
+  `+ New group` queda al pie de la lista.
+- Plegado recordado en `localStorage['gphSectionsCollapsed']` (claves `g:<id>` y
+  `none`), mismo patrón que `gphCatalogCollapsed`.
+- Drag entre grupos: soltar una sección sobre otro bloque hace `PUT /api/sections/:id`
+  (`group_id`) + `POST /api/sections/reorder` con el orden plano recolocado justo
+  después de sus nuevos hermanos (`flatAfterMove`); feedback `outline` en el bloque
+  destino. Dentro del mismo bloque manda `makeSortable` como antes.
+- Las flechas ↑↓ siguen moviendo dentro del grupo (deshabilitadas en los extremos);
+  los paneles fijos no las tienen.
+- `pickTarget` abre en una sección normal (no en un panel) si no hay selección previa.
+- Medido con CDP en copia temporal: forma del árbol, plegado que sobrevive a
+  recargar, grupo nuevo renombrado, `+ Section` con foco en Title y dentro de su
+  grupo, drag ida a «No group» y vuelta a un grupo (verificado por API), y borrado
+  de grupo; sin errores de página.
 
 ### F3 — Patrón de creación y de alta, uniforme
 
@@ -379,7 +402,7 @@ no es visible a simple vista.
 - [ ] Aprobar las decisiones D1–D7 y crear la rama `feature/manager-ux` desde `main` (`880f1f3`).
 - [x] F0 · Quick wins — 2026-12-15: paths vacíos guardables y marcados `(empty)`, alta de items con el botón al final y Enter (fila nueva resaltada), fuera `newExDesc` y textos «Exercise added/deleted», guardia de cambios sin guardar (`GPH.mgr.isDirty()` en el cambio de pestaña y al cerrar el overlay), lista de secciones agrupada (Panels / grupos / No group) con drag y flechas dentro de cada grupo.
 - [x] F1 · Autoguardado — 2026-12-15: `GPH.mgr.autosave`/`saved`/`debounce`, indicador `Saving…`/`Saved` en la barra superior, sin botones Save en rutinas, catálogo, paths, secciones y guitarras (recordatorios y Songbook conservan su diálogo con Save), `saveAll`/`savePendingQuiet` retirados, acciones estructurales esperan a la cola; medido con CDP en copia temporal (1 `change` → 1 PUT, sobrevive a recargar, fallo de PUT con toast y valor conservado).
-- [ ] F2 · Secciones y grupos como árbol.
+- [x] F2 · Secciones y grupos como árbol — 2026-12-15: lista única con bloque Panels (tag `fixed`, sin drag/flechas), un bloque plegable por grupo (caret, color, nombre, contador, `+` de sección, ↑↓, ✕) y «No group» al final; drag entre grupos con `PUT group_id` + reorder; plegado en `gphSectionsCollapsed`; `#groupList`/`renderGroupList` fuera.
 - [ ] F3 · Crear y añadir uniformes.
 - [ ] F4 · Diseño app.
 - [ ] F5 · Remates, docs y merge con `--no-ff` (decisión de versión: propuesta 1.8.0).
