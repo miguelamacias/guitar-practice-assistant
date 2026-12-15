@@ -1,7 +1,9 @@
 # Manager: usabilidad y rediseño — Documento de diseño
 
-> **Estado:** implementado (F0–F5, 2026-12-15) en `feature/manager-ux`. Pendiente de
-> revisión del usuario en la app y de decidir versión al mergear (propuesta: 1.8.0).
+> **Estado: cerrado e integrado en `main` (v1.8.0, 2026-12-15).** F0–F5 están
+> aplicados, el usuario ha revisado la UI en la app y la ronda de remates posterior
+> (buscadores en su lista, alta fijada arriba, árbol de secciones más limpio y
+> selección con el color de cada fila) entró en el mismo merge.
 > **Fecha:** 2026-12-15. **Versión de partida:** 1.7.8 (`main` en `880f1f3`).
 > **Rama:** `feature/manager-ux`, creada desde `main`. No se trabaja en `main`.
 > **Ámbito:** `manager.html`, `css/manager.css`, `js/manager*.js`, y lo mínimo de
@@ -462,10 +464,11 @@ no es visible a simple vista.
 
 ## 9. Estado
 
-- [ ] Aprobar las decisiones D1–D7 y crear la rama `feature/manager-ux` desde `main` (`880f1f3`).
+- [x] Aprobar las decisiones D1–D7 y crear la rama `feature/manager-ux` desde `main` (`880f1f3`).
 - [x] F0 · Quick wins — 2026-12-15: paths vacíos guardables y marcados `(empty)`, alta de items con el botón al final y Enter (fila nueva resaltada), fuera `newExDesc` y textos «Exercise added/deleted», guardia de cambios sin guardar (`GPH.mgr.isDirty()` en el cambio de pestaña y al cerrar el overlay), lista de secciones agrupada (Panels / grupos / No group) con drag y flechas dentro de cada grupo.
 - [x] F1 · Autoguardado — 2026-12-15: `GPH.mgr.autosave`/`saved`/`debounce`, indicador `Saving…`/`Saved` en la barra superior, sin botones Save en rutinas, catálogo, paths, secciones y guitarras (recordatorios y Songbook conservan su diálogo con Save), `saveAll`/`savePendingQuiet` retirados, acciones estructurales esperan a la cola; medido con CDP en copia temporal (1 `change` → 1 PUT, sobrevive a recargar, fallo de PUT con toast y valor conservado).
 - [x] F2 · Secciones y grupos como árbol — 2026-12-15: lista única con bloque Panels (tag `fixed`, sin drag/flechas), un bloque plegable por grupo (caret, color, nombre, contador, `+` de sección, ↑↓, ✕) y «No group» al final; drag entre grupos con `PUT group_id` + reorder; plegado en `gphSectionsCollapsed`; `#groupList`/`renderGroupList` fuera.
 - [x] F3 · Crear y añadir uniformes — 2026-12-15: `isUntitled` + `Untitled <tipo>` en gris en listas y como placeholder en los editores; foco/select al crear en rutina, sección, grupo, ejercicio, path y canción; nombre vacío no se guarda; alta de items con labels (Tag/Label/URL/Widget/Path/Text) y de slots con Name/Minutes + Enter y foco en la fila nueva; fuera los «New …» de las listas.
 - [x] F4 · Diseño app — 2026-12-15: fuera los `h1` de vista (icono en cada pestaña, barra superior única), `.layout` con hairline y `.panel`/filas sin tarjeta (listas planas con barra de acento en la seleccionada), `h2` de bloque en `--fs-label` versalitas y etiquetas en `--fs-micro`, una primaria por vista (demote de Assign areas / + Add / + Add item / + Add change), acciones de fila al hover/focus, `Saved` con cifras tabulares; buscadores de Songbook y Catálogo a su lista. Pendiente: revisión visual del usuario.
-- [x] F5 · Remates y docs — 2026-12-15: limpieza (`isSaving`, `.sb-grid-4`, selector de search de paths), `aria-label` del borrar de paso, vocabulario revisado, `?v=` al día y documento renombrado a `implemented-MANAGER_UX_PLAN.md`. **Pendiente:** revisión visual del usuario y merge `--no-ff` con decisión de versión (propuesta 1.8.0).
+- [x] F5 · Remates y docs — 2026-12-15: limpieza (`isSaving`, `.sb-grid-4`, selector de search de paths), `aria-label` del borrar de paso, vocabulario revisado, `?v=` al día y documento renombrado a `implemented-MANAGER_UX_PLAN.md`. Revisión visual del usuario y merge `--no-ff` con decisión de versión: ver «Cierre».
+- [x] Cierre — 2026-12-15: revisión del usuario en la app y ronda de remates (buscadores dentro de su lista a ancho completo, `+ New exercise`/`+ New path` fijados arriba de la lista, botones de alta en primaria con icono de suma, árbol de secciones con una fila por sección, acciones flotantes, color de grupo como círculo y grip al final, pestaña activa recordada en `localStorage`, alta de items en una línea con foco en la fila nueva, catálogo agrupado por path y filas seleccionadas con el radio común y el color propio de cada entidad: hex de la guitarra, color de estado de la canción, verde de la rutina activa). Merge `--no-ff` a `main`, versión **1.8.0** en el About y tag `v1.8.0`.
