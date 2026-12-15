@@ -31,6 +31,81 @@
 
     function notify() { if (bc) bc.postMessage('changed'); }
 
+    // A freshly created object keeps the server's placeholder name until someone types
+    // a real one ("New Section", "New exercise 2"...). Lists show those as
+    // "Untitled <kind>" in grey instead of leaking the placeholder.
+    const PLACEHOLDER_NAMES = ['New Section', 'New section', 'New Routine', 'New routine',
+        'New group', 'New path', 'New exercise', 'New song', 'New Song'];
+    function isUntitled(name) {
+        const n = String(name == null ? '' : name).trim();
+        if (!n) return true;
+        return PLACEHOLDER_NAMES.some(function (d) {
+            return n === d || (n.indexOf(d + ' ') === 0 && /^\d+$/.test(n.slice(d.length + 1)));
+        });
+    }
+
+    // ---- Autosave -------------------------------------------------------------
+    // There are no Save buttons: each field asks for its own save on `change` (blur
+    // or Enter; selects on change). Every write goes through here, so the top bar
+    // shows one state ("Saving…" then "Saved") and anything that reloads from the
+    // server can wait for the writes in flight first.
+    let saving = 0;
+    let savedTimer = null;
+    let saveChain = Promise.resolve();
+
+    function paintSaved() {
+        const el = $('mgrSaved');          // absent in sandbox/legacy pages: harmless
+        if (!el) return;
+        if (saving > 0) {
+            clearTimeout(savedTimer);
+            el.textContent = 'Saving\u2026';
+            el.classList.add('is-on', 'is-saving');
+            return;
+        }
+        el.classList.remove('is-saving');
+        el.textContent = 'Saved';
+        clearTimeout(savedTimer);
+        savedTimer = setTimeout(function () {
+            el.classList.remove('is-on');
+            el.textContent = '';
+        }, 1500);
+    }
+
+    // Queues `work` (a function returning a promise) after the writes already in
+    // flight. A failure is reported once here; the caller gets the rejection too.
+    function autosave(work) {
+        saving++;
+        paintSaved();
+        const run = saveChain.then(function () { return work(); });
+        const done = run.then(
+            function (res) { saving--; paintSaved(); return res; },
+            function (err) {
+                saving--;
+                paintSaved();
+                toast('Error saving: ' + ((err && err.message) || err), true);
+                throw err;
+            }
+        );
+        // The chain never stays rejected: a failed save must not block the next one.
+        saveChain = done.then(function () { /* ok */ }, function () { /* already reported */ });
+        done.catch(function () { /* the caller may ignore it */ });
+        return done;
+    }
+
+    // Resolves when everything queued so far is written (failed writes included).
+    function saved() { return saveChain; }
+
+    // Debounced autosave for continuous inputs: the last call within `ms` wins.
+    function debounce(fn, ms) {
+        let timer = null;
+        return function () {
+            const args = arguments;
+            const self = this;
+            clearTimeout(timer);
+            timer = setTimeout(function () { fn.apply(self, args); }, ms || 350);
+        };
+    }
+
     // Grip used as the drag handle of a list row (only the handle is draggable,
     // so the inputs inside the row keep working normally).
     function dragHandle(title) {
@@ -161,6 +236,13 @@
         return !!dirty;
     }
 
+    // True while any view has its Save button lit: the Manager warns before switching
+    // tabs or closing the overlay, since both would drop the pending edits. Generic
+    // on purpose: every module already routes its dirty state through setDirty.
+    function isDirty() {
+        return !!document.querySelector('.is-dirty');
+    }
+
     // ---- Slot metadata: practice areas and the exercise catalog -----------
     // Loaded once and cached; every view reads the same lists and calls
     // loadMeta(true) after changing them (areas card, catalog CRUD).
@@ -211,6 +293,8 @@
 
     GPH.mgr = {
         $: $, api: api, toast: toast, notify: notify, bc: bc, setDirty: setDirty,
+        isDirty: isDirty, autosave: autosave, saved: saved,
+        debounce: debounce, isUntitled: isUntitled,
         dragHandle: dragHandle, makeSortable: makeSortable,
         loadMeta: loadMeta, areas: areas, catalog: catalog, paths: paths,
         areaLabel: areaLabel, catalogById: catalogById, pathById: pathById

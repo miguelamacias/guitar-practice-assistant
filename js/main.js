@@ -195,6 +195,18 @@
 
     function closeManager() {
         const ov = document.getElementById('managerOverlay');
+        const fr = document.getElementById('managerFrame');
+        // Opening the Manager reloads its iframe: pending edits would be gone. Ask
+        // the Manager itself (same origin) whether a Save button is still lit.
+        if (fr && fr.contentWindow) {
+            try {
+                const mgr = fr.contentWindow.GPH && fr.contentWindow.GPH.mgr;
+                if (mgr && mgr.isDirty && mgr.isDirty() &&
+                    !window.confirm('You have unsaved changes in the Manager. Close it anyway?')) {
+                    return;
+                }
+            } catch (e) { /* iframe not ready: close */ }
+        }
         if (ov) ov.classList.remove('is-open');
         document.body.classList.remove('manager-open');
         refreshFromDb();

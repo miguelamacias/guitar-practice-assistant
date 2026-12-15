@@ -3,20 +3,15 @@
     'use strict';
 
     const G = GPH.guitars;
-    const { $, toast, notify } = GPH.mgr;
+    const { $, toast, notify, autosave } = GPH.mgr;
     const HISTORY_PAGE_SIZE = 15;
 
     let guitars = [];
     let selectedId = null;
     let current = null;
     let loaded = false;
-    let dirty = false;
     let lastType = 'electric';
     let historyPage = 0;
-
-    function setDirty(v) {
-        dirty = GPH.mgr.setDirty('guitarSaveBtn', v, 'Save this guitar');
-    }
 
     async function show() {
         if (!loaded) return load(selectedId);
@@ -27,6 +22,8 @@
         const it = document.createElement('div');
         it.className = 'gc-item' + (g.id === selectedId ? ' selected' : '') +
             (g.active ? '' : ' is-archived');
+        // The selected row is tinted with the guitar's own colour (its dot's hex).
+        it.style.setProperty('--sec-color', g.color_hex || '#ff9800');
         const dot = document.createElement('span');
         dot.className = 'gc-item-dot';
         dot.style.background = g.color_hex || '#ff9800';
@@ -108,7 +105,6 @@
         $('guitarEditor').hidden = true;
         $('guitarEmpty').hidden = false;
         $('guitarHistoryPager').hidden = true;
-        setDirty(false);
     }
 
     function fillEditor() {
@@ -128,14 +124,10 @@
         $('guitarArchiveBtn').textContent = current.active ? 'Archive' : 'Restore';
         lastType = current.type;
         historyPage = 0;
-        setDirty(false);
         loadHistory(0);
     }
 
     function select(id) {
-        if (dirty && id !== selectedId) {
-            if (!confirm('You have unsaved changes in this guitar. Discard them?')) return;
-        }
         selectedId = id;
         current = guitars.filter(function (g) { return g.id === id; })[0] || null;
         renderLists();
@@ -143,7 +135,6 @@
     }
 
     function newGuitar() {
-        if (dirty && !confirm('You have unsaved changes. Discard them?')) return;
         selectedId = null;
         current = null;
         renderLists();
@@ -164,7 +155,6 @@
         $('guitarHistoryPager').hidden = true;
         $('guitarAddChangeBtn').disabled = true;
         lastType = 'electric';
-        setDirty(false);
         $('guitarName').focus();
     }
 
@@ -267,7 +257,10 @@
         return row;
     }
 
-    async function saveGuitar() {
+    // Autosave: every field writes the whole guitar on `change` (the API keeps the
+    // fields it is not sent, so the full form is safe to send). A guitar that does
+    // not exist yet is created as soon as it has a name.
+    function saveGuitar() {
         const payload = {
             name: $('guitarName').value.trim(),
             type: $('guitarType').value,
@@ -276,18 +269,31 @@
             notes: $('guitarNotes').value,
             active: $('guitarActive').checked
         };
-        if (!payload.name) { toast('Give the guitar a name', true); return; }
-        try {
-            const saved = current
-                ? await G.api('PUT', '/api/guitars/' + current.id, payload)
-                : await G.api('POST', '/api/guitars', payload);
-            toast(current ? 'Guitar saved' : 'Guitar created');
-            notify();
-            selectedId = saved.id;
-            await load(saved.id);
-        } catch (err) {
-            toast(G.errorText((err.payload && err.payload.error) || err.message), true);
+        if (!payload.name) {
+            if (current) toast('Give the guitar a name', true);
+            return Promise.resolve();
         }
+        const id = current ? current.id : null;
+        return autosave(function () {
+            const req = id
+                ? G.api('PUT', '/api/guitars/' + id, payload)
+                : G.api('POST', '/api/guitars', payload);
+            return req.catch(function (err) {
+                throw new Error(G.errorText((err.payload && err.payload.error) || err.message));
+            }).then(function (saved) {
+                notify();
+                if (!id) {
+                    selectedId = saved.id;
+                    return load(saved.id);
+                }
+                Object.keys(payload).forEach(function (k) { current[k] = payload[k]; });
+                const row = guitars.filter(function (g) { return g.id === id; })[0];
+                if (row) Object.keys(payload).forEach(function (k) { row[k] = payload[k]; });
+                renderLists();
+                $('guitarArchiveBtn').textContent = current.active ? 'Archive' : 'Restore';
+                return null;
+            });
+        });
     }
 
     function toggleArchive() {
@@ -327,7 +333,6 @@
         const newBtn = $('guitarNewBtn');
         if (!newBtn) return;
         newBtn.addEventListener('click', newGuitar);
-        $('guitarSaveBtn').addEventListener('click', saveGuitar);
         $('guitarArchiveBtn').addEventListener('click', toggleArchive);
         $('guitarDeleteBtn').addEventListener('click', deleteGuitar);
         $('guitarAddChangeBtn').addEventListener('click', addChange);
@@ -337,10 +342,7 @@
         $('guitarHistoryNext').addEventListener('click', function () {
             loadHistory(historyPage + 1);
         });
-        $('guitarEditor').addEventListener('input', function (ev) {
-            if (ev.target && ev.target.id === 'guitarStrings') return;
-            setDirty(true);
-        });
+        // Each field saves on its own `change`: no Save button in this view.
         $('guitarEditor').addEventListener('change', function (ev) {
             if (ev.target && ev.target.id === 'guitarType') {
                 const next = ev.target.value;
@@ -350,7 +352,7 @@
                 }
                 lastType = next;
             }
-            setDirty(true);
+            saveGuitar();
         });
     }
 

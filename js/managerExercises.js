@@ -3,7 +3,7 @@
 (function (GPH) {
     'use strict';
 
-    const { $, api, toast } = GPH.mgr;
+    const { $, api, toast, autosave, saved } = GPH.mgr;
 
     // ------------------------------ Catalog --------------------------------
     let items = [];
@@ -72,10 +72,6 @@
         try { sessionStorage.setItem(SEARCH_KEY, $('catSearch') ? $('catSearch').value : ''); } catch (e) { /* noop */ }
     }
 
-    function setDirty(v) {
-        GPH.mgr.setDirty('saveCatalogBtn', v, 'Save the exercise');
-    }
-
     function span(cls, text) {
         const s = document.createElement('span');
         s.className = cls;
@@ -108,17 +104,6 @@
             return other === key ||
                 (other.length >= 5 && (other.indexOf(key) >= 0 || key.indexOf(other) >= 0));
         }).slice(0, 3);
-    }
-
-    // Confirmation before saving a name that already exists (or is contained in
-    // another one). Creating a duplicate stays possible: it just should be a
-    // conscious decision.
-    function confirmDuplicate(name, skipId, action) {
-        const dupes = similarExercises(name, skipId);
-        if (!dupes.length) return true;
-        const list = dupes.map(function (d) { return '"' + d.name + '"'; }).join(', ');
-        return confirm('There is already ' + (dupes.length === 1 ? 'an exercise' : 'exercises') +
-            ' with a similar name: ' + list + '.\n\n' + action + ' anyway?');
     }
 
     // "New exercise", then "New exercise 2", "New exercise 3"...
@@ -202,29 +187,47 @@
         // never confuses an area with a path that happens to share its id.
         const areaOrder = GPH.mgr.areas().map(function (a) { return a.id; });
         const pathOrder = (GPH.mgr.paths() || []).map(function (p) { return p.id; });
-        // An exercise in several paths shows under its first one; the row keeps
-        // the other tags, so nothing is hidden.
-        const groupOf = function (it) {
-            if (groupMode === 'path') {
-                const p = (it.paths || [])[0];
-                const at = p ? pathOrder.indexOf(p.id) : -1;
+        // By area each exercise has one place. By path an exercise is a step of as
+        // many paths as it was added to, so it shows in every one of them: a path's
+        // group lists its whole path (the row keeps the other path tags, except the
+        // one its group already names).
+        let entries;
+        if (groupMode === 'path') {
+            entries = [];
+            list.forEach(function (it) {
+                const paths = it.paths || [];
+                if (!paths.length) {
+                    entries.push({ it: it, g: { key: 'path:none', label: 'No path', rank: 901, pathId: null } });
+                    return;
+                }
+                paths.forEach(function (p) {
+                    const at = pathOrder.indexOf(p.id);
+                    entries.push({
+                        it: it,
+                        g: {
+                            key: 'path:' + p.id,
+                            label: p.name || ('Path ' + p.id),
+                            rank: at < 0 ? 900 : at,
+                            pathId: p.id
+                        }
+                    });
+                });
+            });
+        } else {
+            entries = list.map(function (it) {
+                const at = areaOrder.indexOf(it.area_id);
                 return {
-                    key: p ? 'path:' + p.id : 'path:none',
-                    label: p ? (p.name || ('Path ' + p.id)) : 'No path',
-                    rank: p ? (at < 0 ? 900 : at) : 901,
-                    pathId: p ? p.id : null
+                    it: it,
+                    g: {
+                        key: it.area_id || '',
+                        label: it.area || 'No area',
+                        rank: it.area_id ? (at < 0 ? 900 : at) : 901,
+                        pathId: null
+                    }
                 };
-            }
-            const at = areaOrder.indexOf(it.area_id);
-            return {
-                key: it.area_id || '',
-                label: it.area || 'No area',
-                rank: it.area_id ? (at < 0 ? 900 : at) : 901,
-                pathId: null
-            };
-        };
-        const entries = list.map(function (it) { return { it: it, g: groupOf(it) }; })
-            .sort(function (a, b) { return a.g.rank - b.g.rank; });
+            });
+        }
+        entries.sort(function (a, b) { return a.g.rank - b.g.rank; });
         const sizes = {};
         entries.forEach(function (e) { sizes[e.g.key] = (sizes[e.g.key] || 0) + 1; });
         let lastKey = null;
@@ -266,7 +269,9 @@
         const row = document.createElement('div');
         row.className = 'cat-item' + (it.id === selectedId ? ' selected' : '') +
             (it.archived ? ' is-archived' : '');
-        row.appendChild(span('cat-name', it.name || ''));
+        const untitled = GPH.mgr.isUntitled(it.name);
+        row.appendChild(span('cat-name' + (untitled ? ' is-untitled' : ''),
+            untitled ? 'Untitled exercise' : (it.name || '')));
         if (it.archived) row.appendChild(span('cat-tag', 'archived'));
         // The chapter the exercise belongs to: the catalog is shared by several
         // books and pools, so the row says where each one comes from.
@@ -298,11 +303,6 @@
         if (next) next.disabled = !has || at.index >= at.list.length - 1;
     }
 
-    function catalogDirty() {
-        const save = $('saveCatalogBtn');
-        return !!(save && save.classList.contains('is-dirty'));
-    }
-
     function ensureSelectedRowVisible() {
         const panel = document.querySelector('#catPanelCatalog .catalog-list-panel');
         const row = document.querySelector('#catalogList .cat-item.selected');
@@ -317,7 +317,7 @@
         const at = selectedInSorted();
         const target = at.list[at.index + delta];
         if (!target) return;
-        if (catalogDirty() && !confirm('Discard unsaved changes?')) return;
+        await saved();                 // the field being left lands before the next read
         await select(target.id);
     }
 
@@ -327,7 +327,6 @@
         if ($('catEditor')) $('catEditor').hidden = true;
         if ($('catResources')) $('catResources').innerHTML = '';
         resEditor = null;
-        setDirty(false);
         syncCatalogNav();
     }
 
@@ -434,6 +433,14 @@
     // preset): the editor is mounted here and rebuilt on every selection.
     let resEditor = null;
 
+    // Resource rows save on their own: a `change` anywhere in the editor, or a click
+    // on add/remove, queues one write of the whole list (debounced, so a quick
+    // sequence of clicks is a single PUT).
+    const pushResources = GPH.mgr.debounce(function () {
+        if (!current || !resEditor) return;
+        saveCatalog({ resources: resEditor.getResources() });
+    }, 250);
+
     function renderResources() {
         const box = $('catResources');
         if (!box) return;
@@ -442,12 +449,15 @@
         if (!current || !GPH.mgr.createResourceEditor) return;
         resEditor = GPH.mgr.createResourceEditor(current.resources || []);
         box.appendChild(resEditor.root);
-        // Any edit in there needs the Save button to light up.
-        resEditor.root.addEventListener('change', function () { setDirty(true); });
-        resEditor.root.addEventListener('input', function () { setDirty(true); });
+        resEditor.root.addEventListener('change', pushResources);
+        resEditor.root.addEventListener('click', function (ev) {
+            if (ev.target && ev.target.closest &&
+                ev.target.closest('.ex-res-add, .ex-res-del')) pushResources();
+        });
     }
 
     async function select(id) {
+        await saved();
         selectedId = id;
         try {
             current = await api('GET', '/api/catalog/' + id);
@@ -457,7 +467,12 @@
         }
         if ($('catEmpty')) $('catEmpty').hidden = true;
         if ($('catEditor')) $('catEditor').hidden = false;
-        if ($('catName')) $('catName').value = current.name || '';
+        // A new exercise carries the server's placeholder name: the field shows empty
+        // with "Untitled exercise" and the list does the same in grey.
+        if ($('catName')) {
+            $('catName').value = GPH.mgr.isUntitled(current.name) ? '' : (current.name || '');
+            $('catName').placeholder = 'Untitled exercise';
+        }
         if ($('catDesc')) $('catDesc').value = current.description || '';
         renderAreaSelect();
         renderResources();
@@ -468,7 +483,6 @@
                 ? 'Bring it back to the active list and the picker'
                 : 'Hide it from the list and the assistant picker (the history is kept)';
         }
-        setDirty(false);
         renderUsage();
         renderList();
         ensureSelectedRowVisible();
@@ -488,22 +502,50 @@
         } catch (e) { toast('Error: ' + e.message, true); }
     }
 
-    async function saveExercise() {
-        if (!current) return;
-        const name = ($('catName').value || '').trim();
-        if (!name) { toast('The name cannot be empty', true); return; }
-        if (!confirmDuplicate(name, current.id, 'Save it')) return;
-        try {
-            await api('PUT', '/api/catalog/' + current.id,
-                { name: name, description: $('catDesc').value || '',
-                  area_id: $('catArea') ? $('catArea').value : '',
-                  resources: resEditor ? resEditor.getResources() : undefined });
-            setDirty(false);
-            await GPH.mgr.loadMeta(true);
-            document.dispatchEvent(new CustomEvent('slot-meta:changed'));
-            await load();
-            toast('Exercise saved');
-        } catch (e) { toast('Error: ' + e.message, true); }
+    // Autosave: each field writes the key it owns on `change`. The list and the
+    // pickers of the other views are refreshed without re-reading the editor, so a
+    // reload never overwrites whatever is being typed.
+    function saveCatalog(patch) {
+        if (!current) return Promise.resolve();
+        const id = current.id;
+        return autosave(function () {
+            return api('PUT', '/api/catalog/' + id, patch).then(function (res) {
+                if (res && res.id) Object.assign(current, res);
+                const it = items.filter(function (i) { return i.id === id; })[0];
+                if (it) {
+                    if ('name' in patch) it.name = patch.name;
+                    if ('description' in patch) it.description = patch.description;
+                    if ('area_id' in patch) {
+                        it.area_id = patch.area_id || '';
+                        it.area = GPH.mgr.areaLabel(it.area_id);
+                    }
+                }
+                renderList();
+                return GPH.mgr.loadMeta(true).then(function () {
+                    document.dispatchEvent(new CustomEvent('slot-meta:changed'));
+                });
+            });
+        });
+    }
+
+    // An unnamed exercise stays unnamed (no empty name is sent, the list says
+    // "Untitled exercise"); a named one is never blanked by accident.
+    function saveName() {
+        const inp = $('catName');
+        if (!inp || !current) return;
+        const name = (inp.value || '').trim();
+        if (!name) {
+            if (!GPH.mgr.isUntitled(current.name)) {
+                toast('The name cannot be empty', true);
+                inp.value = current.name || '';
+            }
+            return;
+        }
+        if (name === (current.name || '')) return;
+        // A similar name is worth a mention, but it no longer blocks the save.
+        const dupes = similarExercises(name, current.id);
+        if (dupes.length) toast('Similar exercise exists: "' + dupes[0].name + '"');
+        saveCatalog({ name: name });
     }
 
     // Archive / unarchive: the exercise leaves the list and the assistant picker
@@ -701,7 +743,6 @@
             if (el) el.addEventListener(ev || 'click', fn);
         };
         bind('newCatalogBtn', newExercise);
-        bind('saveCatalogBtn', saveExercise);
         bind('delCatalogBtn', deleteExercise);
         bind('catPrevBtn', function () { goSibling(-1); });
         bind('catNextBtn', function () { goSibling(1); });
@@ -709,15 +750,16 @@
         bind('catSort', function () { saveListPrefs(); renderList(); }, 'change');
         bind('catFilter', function () { saveListPrefs(); renderList(); }, 'change');
         bind('catGroup', function () { saveListPrefs(); renderList(); }, 'change');
-        bind('catArea', function () { setDirty(true); }, 'change');
         bind('archiveCatalogBtn', archiveExercise);
-        bind('catName', function () { setDirty(true); }, 'input');
-        bind('catDesc', function () { setDirty(true); }, 'input');
+        // Each field saves itself on change: no Save button in this view.
+        bind('catName', saveName, 'change');
+        bind('catDesc', function () { saveCatalog({ description: ($('catDesc').value || '') }); }, 'change');
+        bind('catArea', function () { saveCatalog({ area_id: $('catArea').value }); }, 'change');
         bind('addAreaBtn', addArea);
-        // The resource picker list arrives with the sections; rebuild the editor
-        // only if nothing has been edited yet, never on top of user changes.
+        // The resource picker list arrives with the sections: rebuild the editor once
+        // the queue is empty, so nothing in flight is drawn over.
         document.addEventListener('resources:ready', function () {
-            if (current && !catalogDirty()) renderResources();
+            saved().then(function () { if (current) renderResources(); });
         });
         document.addEventListener('paths:changed', refreshFromPaths);
         applyListPrefs();

@@ -10,6 +10,12 @@
         preview: 'Preview', learning: 'Learning', polishing: 'Polishing',
         performance_ready: 'Ready'
     };
+    // Same colours as the .sb-status-dot classes in manager.css: a selected song
+    // row is tinted with its status colour (its dot's colour).
+    const STATUS_COLORS = {
+        preview: 'var(--muted)', learning: '#4fc3f7', polishing: '#ffb74d',
+        performance_ready: '#7bd88f'
+    };
     const MEDIA_KINDS = [['audio', 'Audio'], ['youtube', 'YouTube'],
         ['external', 'External'], ['file', 'File']];
     const MEDIA_ROLES = [['backing', 'Backing'], ['reference', 'Reference'],
@@ -250,6 +256,7 @@
         const item = document.createElement('div');
         item.className = 'sb-item' + (song.id === selectedId ? ' selected' : '') +
             (song.hidden ? ' is-hidden-song' : '');
+        item.style.setProperty('--sec-color', STATUS_COLORS[song.status || 'preview'] || 'var(--accent)');
         const dot = document.createElement('span');
         dot.className = 'sb-status-dot is-' + (song.status || 'preview');
         item.appendChild(dot);
