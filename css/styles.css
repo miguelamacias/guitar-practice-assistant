@@ -150,6 +150,10 @@
             background-color: var(--surface);
         }
 
+        /* A local file the server could not open: the row says so (the tooltip carries
+           the reason) instead of failing silently. */
+        .link-item a.is-open-failed { color: var(--accent-orange); }
+
         /* The tag keeps the case it was typed in: "Am" is a minor chord, not "AM".
            Without the caps it needs a touch more size to sit with the row text. */
         .link-item a span.tag, .audio-trigger span.tag {

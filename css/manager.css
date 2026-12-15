@@ -226,6 +226,15 @@ select {
 .add-main > input[type=text] { flex: 1 1 auto; min-width: 0; }
 .add-main > #newWidgetKey { flex: 0 1 260px; }
 .add-main .mini { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The action is not a flexible item: with a long path the text gives way, not the
+   button (a shrunk flex item wraps its label onto two lines). */
+.add-main > .btn { flex: 0 0 auto; white-space: nowrap; }
+/* The Sections editor column has to be allowed to shrink: `1fr` is minmax(auto, 1fr),
+   so the min-content of a long path in `.mini` widened the grid past the window
+   instead of letting the text clip with its ellipsis. */
+@media (min-width: 981px) {
+    #viewSections .layout { grid-template-columns: 400px minmax(0, 1fr); }
+}
 @media (max-width: 760px) { .add-head, .add-head--compact { grid-template-columns: 1fr; }}
 /* Form fields that live next to text inputs: same control as the inputs.
    #sGroup belongs to the section editor, next to the title and subtitle fields.
@@ -580,13 +589,10 @@ body.catalog-view .catalog-editor-panel {
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .path-step-del { flex: 0 0 auto; }
-.path-add { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
-.path-add select {
-    flex: 1 1 auto; min-width: 0; padding: 5px 24px 5px 8px; border-radius: var(--r-row);
-    background-color: var(--surface-field); color: var(--text-color); border: 1px solid var(--line-strong);
-    font-family: inherit; font-size: var(--fs-body);
-}
-.path-add select:disabled { opacity: 0.6; }
+.path-add { margin-bottom: 12px; }
+/* The path add control is a picker that only triggers an action: until something is
+   chosen its label is a placeholder. */
+.ex-res-trigger.is-placeholder { color: var(--muted); }
 
 .cat-search input {
     width: 240px; padding: 6px 8px; font-family: inherit; font-size: var(--fs-body);
@@ -623,6 +629,12 @@ body.catalog-view .catalog-editor-panel {
     font-size: var(--fs-nano); text-transform: uppercase; letter-spacing: 0.5px;
     color: var(--muted); border: 1px solid var(--line-strong);
     border-radius: var(--r-card); padding: 0 5px;
+}
+/* Path tag: the chapter the exercise is a step of. Chapter names are long, so
+   the tag is clipped to the column; the full name stays in its tooltip. */
+.cat-tag-path {
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: var(--accent);
 }
 .cat-name { font-size: var(--fs-body); }
 .cat-meta { font-size: var(--fs-micro); color: var(--muted); }

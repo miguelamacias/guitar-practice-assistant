@@ -770,12 +770,29 @@
     async function choosePath(kind) {
         try {
             const endpoint = kind === 'folder' ? '/api/dialog/folder' : '/api/dialog/file';
-            const r = await api('POST', endpoint, {});
+            // Only a Local song is expected to be audio: a Local file can be a PDF,
+            // a chart or a spreadsheet, and the audio filter would hide it.
+            const r = await api('POST', endpoint, kind === 'song' ? { audio: true } : {});
             if (!r || !r.path) { toast('Cancelled'); return; }
             newFields.chosenPath = r.path;
             if (newFields.pathInfo) newFields.pathInfo.textContent = r.path;
+            // Label starts as the file (or folder) name from the dialog; an MP3 with
+            // ID3 tags replaces it with its real title below.
+            fillPickedName(r.path);
             if (kind === 'song' || kind === 'file') applyPickedTags(r);
         } catch (e) { toast('Error: ' + e.message, true); }
+    }
+
+    // The name of what was just chosen fills Label, the same default the Add button
+    // would use, so it is visible the moment the dialog closes. A label typed by hand
+    // is never overwritten: only an empty one or the value written here before.
+    function fillPickedName(path) {
+        const labelInp = newFields.label;
+        if (!labelInp) return;
+        const prev = newFields.autoLabel || '';
+        if (labelInp.value && labelInp.value !== prev) return;
+        labelInp.value = baseName(path);
+        newFields.autoLabel = labelInp.value;
     }
 
     // The server reads ID3 tags when the native file dialog closes. Fill Tag with
@@ -792,7 +809,8 @@
         const fillTag = tagInp && (!tagInp.value || tagInp.value === prevTag);
         const fillLabel = labelInp && (!labelInp.value || labelInp.value === prevLabel);
         if (fillTag) tagInp.value = artist;
-        if (fillLabel) labelInp.value = title;
+        // No ID3 title (a PDF, a chart, an MP3 without tags): keep the file name.
+        if (fillLabel) labelInp.value = title || baseName(r.path);
         // Only remember values we wrote ourselves: a value typed by hand must
         // survive the next file selection.
         newFields.autoTag = fillTag ? tagInp.value : prevTag;

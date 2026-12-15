@@ -616,7 +616,7 @@
         browse.textContent = 'Choose\u2026';
         browse.title = 'Pick a local file';
         browse.addEventListener('click', function () {
-            pickFile().then(function (picked) {
+            pickFile(kind.value === 'audio').then(function (picked) {
                 if (!picked) return;
                 url.value = '/api/media?path=' + encodeURIComponent(picked.path);
                 if (!label.value.trim()) {
@@ -739,8 +739,9 @@
         if (target && !media.url) target.focus();
     }
 
-    async function pickFile() {
-        const r = await api('POST', '/api/dialog/file');
+    async function pickFile(audioOnly) {
+        // Only an audio row wants the audio filter: a chart row may be a PDF or a .gp.
+        const r = await api('POST', '/api/dialog/file', { audio: !!audioOnly });
         if (!r || !r.path) return null;
         return r;
     }

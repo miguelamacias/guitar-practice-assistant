@@ -50,12 +50,18 @@
     // ---- Dry run -----------------------------------------------------------
     // Only writes are intercepted: reads (GET/HEAD) still hit the server so the
     // UI keeps loading real data while nothing is ever persisted.
+    // `/api/open` is a POST that saves nothing: it hands a local file to the system
+    // app (the exercise chart, a songbook chart), so a dry run keeps it working.
+    const NO_WRITE_POSTS = ['/api/open'];
     if (enabled && typeof window.fetch === 'function') {
         const realFetch = window.fetch.bind(window);
         window.fetch = function (input, init) {
             const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
-            if (method === 'GET' || method === 'HEAD') return realFetch(input, init);
             const url = typeof input === 'string' ? input : ((input && input.url) || '');
+            if (method === 'GET' || method === 'HEAD' ||
+                (method === 'POST' && NO_WRITE_POSTS.indexOf(url.split('?')[0]) >= 0)) {
+                return realFetch(input, init);
+            }
             const entry = { at: new Date().toISOString(), method: method, url: url, body: (init && init.body) || null };
             outbox.push(entry);
             if (outbox.length > 200) outbox.shift();

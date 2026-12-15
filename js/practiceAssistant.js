@@ -2389,7 +2389,8 @@
         const live = liveLabel(res.url);
         if (live) return live;
         return res.label ||
-            (k === 'youtube' ? 'YouTube video' : k === 'fretboard' ? 'Fretboard Trainer' : k === 'theory' ? 'Theory' : 'Audio');
+            (k === 'youtube' ? 'YouTube video' : k === 'fretboard' ? 'Fretboard Trainer'
+                : k === 'theory' ? 'Theory' : k === 'file' ? 'File' : 'Audio');
     }
 
     // Tag of the exercise card: the first resource plus "+N" when there are more.
@@ -2928,6 +2929,17 @@
             });
     }
 
+    // Local files (charts, sheets) are opened by the server with the system app:
+    // through the browser a PDF takes over the page and a .gp is just downloaded.
+    function openLocalFile(url) {
+        if (!url) return;
+        fetch('/api/open', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: url })
+        }).catch(function () { /* nothing else to do here */ });
+    }
+
     function applyExerciseResource(ex) {
         if (!ex) return;
         const list = resourcesOf(ex);
@@ -2992,6 +3004,10 @@
                 applyTheoryResource(url);
             } else if (kind === 'song') {
                 applySongResource(res, ex, audioState);
+            } else if (kind === 'file') {
+                // The exercise's own chart: opened once per attempt, like the backing
+                // track that starts with the slot.
+                openLocalFile(url);
             }
         });
     }
@@ -3064,8 +3080,12 @@
                 const id = GPH.players.getYouTubeId(url);
                 if (id) GPH.players.openYouTube(id, liveLabel(url) || r.finish_label || 'Video', url);
             }
-        } else if (kind === 'external' || kind === 'file') {
+        } else if (kind === 'external') {
             if (url) window.open(url, '_blank');
+        } else if (kind === 'file') {
+            // A local file is opened by the server (system app), not in a browser tab:
+            // a PDF would hijack the page and a .gp would just download.
+            openLocalFile(url);
         } else if (kind === 'metronome') {
             if (document.getElementById('metronomeBox') && GPH.metronome) {
                 expandWidget('metronomeBox');

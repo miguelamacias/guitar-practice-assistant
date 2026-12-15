@@ -21,7 +21,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png?v=1">
     <link rel="apple-touch-icon" sizes="180x180" href="favicon-180x180.png?v=1">
     <link rel="stylesheet" href="css/tokens.css?v=2">
-    <link rel="stylesheet" href="css/manager.css?v=118">
+    <link rel="stylesheet" href="css/manager.css?v=122">
 </head>
 <body>
 <div class="mgr" id="managerTopbar">
@@ -558,6 +558,7 @@
                 </select>
                 <select id="catGroup" aria-label="Group list">
                     <option value="area">Group: area</option>
+                    <option value="path">Group: path</option>
                     <option value="none">Group: none</option>
                 </select>
             </div>
@@ -630,10 +631,7 @@
                 <div id="pathStepsEmpty" class="empty" hidden>
                     Empty path &mdash; it cannot be assigned to a slot yet.
                 </div>
-                <div class="path-add">
-                    <select id="pathAddSel" aria-label="Exercise to add"></select>
-                    <button id="pathAddBtn" class="btn small" type="button">+ Add exercise</button>
-                </div>
+                <div class="path-add" id="pathAddHost"></div>
             </div>
         </div>
     </div>
@@ -953,7 +951,7 @@
     </div>
 
     <div class="about-card">
-        <h2>About <span class="about-version">v1.7.7</span></h2>
+        <h2>About <span class="about-version">v1.7.8</span></h2>
         <p>A personal practice companion to organize your daily guitar routine. It combines a step-by-step practice assistant with a countdown timer, a metronome, a drum machine and your backing tracks &amp; resources — all in one place.</p>
         <ul class="about-list">
             <li><b>Practice Assistant</b> — guided routine with a per-exercise timer, progress bar, and an end-of-time chime + flash.</li>
@@ -982,7 +980,7 @@
 </div>
 
 <div id="toast" class="toast"></div>
-<script src="js/debug.js?v=3"></script>
+<script src="js/debug.js?v=4"></script>
 <script src="js/settings.js?v=9"></script>
 <script src="js/managerLastfm.js?v=2"></script>
 <script src="js/icons.js?v=15"></script>
@@ -993,14 +991,14 @@
 <script src="js/guitars.js?v=2"></script>
 <!-- the drum preset catalog comes from the widget itself (single source of truth) -->
 <script src="js/drumMachine.js?v=19"></script>
-<script src="js/manager.js?v=47"></script>
-<script src="js/managerExercises.js?v=11"></script>
-<script src="js/managerPaths.js?v=3"></script>
-<script src="js/managerSections.js?v=50"></script>
+<script src="js/manager.js?v=49"></script>
+<script src="js/managerExercises.js?v=13"></script>
+<script src="js/managerPaths.js?v=4"></script>
+<script src="js/managerSections.js?v=52"></script>
 <script src="js/managerGuitars.js?v=3"></script>
 <script src="js/songMeta.js?v=3"></script>
 <script src="js/chordLines.js?v=3"></script>
-<script src="js/managerSongbook.js?v=34"></script>
+<script src="js/managerSongbook.js?v=35"></script>
 </body>
 </html>
 

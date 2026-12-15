@@ -31,6 +31,47 @@
         try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(list)); } catch (e) { /* noop */ }
     }
 
+    // ------------------------ List preferences -----------------------------
+    // Sort, Show and Group are remembered per browser, like the collapsed groups:
+    // a catalog you shaped stays shaped after a reload. The search box only lasts
+    // the tab session, so a forgotten query is not filtering the list next week.
+    const PREFS_KEY = 'gphCatalogListPrefs';
+    const SEARCH_KEY = 'gphCatalogSearch';
+
+    function applyListPrefs() {
+        let prefs = {};
+        try { prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {}; } catch (e) { prefs = {}; }
+        [['catSort', prefs.sort], ['catFilter', prefs.filter], ['catGroup', prefs.group]]
+            .forEach(function (pair) {
+                const sel = $(pair[0]);
+                if (!sel || !pair[1]) return;
+                // Only a value the markup offers: a stale one must not leave the
+                // select blank.
+                const known = Array.prototype.some.call(sel.options, function (o) {
+                    return o.value === pair[1];
+                });
+                if (known) sel.value = pair[1];
+            });
+        const search = $('catSearch');
+        if (search) {
+            try { search.value = sessionStorage.getItem(SEARCH_KEY) || ''; } catch (e) { /* noop */ }
+        }
+    }
+
+    function saveListPrefs() {
+        try {
+            localStorage.setItem(PREFS_KEY, JSON.stringify({
+                sort: $('catSort') ? $('catSort').value : '',
+                filter: $('catFilter') ? $('catFilter').value : '',
+                group: $('catGroup') ? $('catGroup').value : ''
+            }));
+        } catch (e) { /* noop */ }
+    }
+
+    function saveSearch() {
+        try { sessionStorage.setItem(SEARCH_KEY, $('catSearch') ? $('catSearch').value : ''); } catch (e) { /* noop */ }
+    }
+
     function setDirty(v) {
         GPH.mgr.setDirty('saveCatalogBtn', v, 'Save the exercise');
     }
@@ -147,36 +188,55 @@
             syncCatalogNav();
             return;
         }
-        const grouped = $('catGroup') ? $('catGroup').value !== 'none' : true;
-        if (!grouped) {
-            list.forEach(function (it) { wrap.appendChild(catalogRow(it)); });
+        const groupMode = $('catGroup') ? $('catGroup').value : 'area';
+        if (groupMode === 'none') {
+            list.forEach(function (it) { wrap.appendChild(catalogRow(it, null)); });
             syncCatalogNav();
             return;
         }
         // A search must never hide its own matches behind a collapsed group.
         const filtering = !!($('catSearch') ? $('catSearch').value : '').trim();
-        // Grouped view: area order comes from the areas panel, then the chosen
-        // sort applies inside each group. Unclassified goes last.
-        const order = GPH.mgr.areas().map(function (a) { return a.id; });
-        const rank = function (it) {
-            const at = order.indexOf(it.area_id);
-            return it.area_id ? (at < 0 ? 900 : at) : 901;
+        // Grouped view: the group order comes from the areas panel (or the paths
+        // list), then the chosen sort applies inside each group. Unclassified
+        // exercises go last. Keys are prefixed so the remembered collapsed state
+        // never confuses an area with a path that happens to share its id.
+        const areaOrder = GPH.mgr.areas().map(function (a) { return a.id; });
+        const pathOrder = (GPH.mgr.paths() || []).map(function (p) { return p.id; });
+        // An exercise in several paths shows under its first one; the row keeps
+        // the other tags, so nothing is hidden.
+        const groupOf = function (it) {
+            if (groupMode === 'path') {
+                const p = (it.paths || [])[0];
+                const at = p ? pathOrder.indexOf(p.id) : -1;
+                return {
+                    key: p ? 'path:' + p.id : 'path:none',
+                    label: p ? (p.name || ('Path ' + p.id)) : 'No path',
+                    rank: p ? (at < 0 ? 900 : at) : 901,
+                    pathId: p ? p.id : null
+                };
+            }
+            const at = areaOrder.indexOf(it.area_id);
+            return {
+                key: it.area_id || '',
+                label: it.area || 'No area',
+                rank: it.area_id ? (at < 0 ? 900 : at) : 901,
+                pathId: null
+            };
         };
-        const byArea = list.slice().sort(function (a, b) { return rank(a) - rank(b); });
-        let last = null;
+        const entries = list.map(function (it) { return { it: it, g: groupOf(it) }; })
+            .sort(function (a, b) { return a.g.rank - b.g.rank; });
+        const sizes = {};
+        entries.forEach(function (e) { sizes[e.g.key] = (sizes[e.g.key] || 0) + 1; });
+        let lastKey = null;
         let body = null;
-        byArea.forEach(function (it) {
-            const label = it.area || 'No area';
-            if (label !== last) {
-                const key = it.area_id || '';
-                const n = byArea.filter(function (o) {
-                    return (o.area || 'No area') === label;
-                }).length;
+        entries.forEach(function (e) {
+            if (e.g.key !== lastKey) {
+                const key = e.g.key;
                 const collapsed = !filtering && isCollapsed(key);
                 const head = document.createElement('button');
                 head.type = 'button';
                 head.className = 'cat-group' + (collapsed ? ' is-collapsed' : '');
-                head.textContent = label + ' (' + n + ')';
+                head.textContent = e.g.label + ' (' + sizes[key] + ')';
                 head.title = collapsed ? 'Expand this group' : 'Collapse this group';
                 wrap.appendChild(head);
                 body = document.createElement('div');
@@ -193,19 +253,29 @@
                         setCollapsed(k, now);
                     };
                 })(key, body, head));
-                last = label;
+                lastKey = key;
             }
-            body.appendChild(catalogRow(it));
+            // Grouped by path the header already says it: the tag of that path
+            // would be noise, but the ones of its other paths still show.
+            body.appendChild(catalogRow(e.it, e.g.pathId));
         });
         syncCatalogNav();
     }
 
-    function catalogRow(it) {
+    function catalogRow(it, hidePathId) {
         const row = document.createElement('div');
         row.className = 'cat-item' + (it.id === selectedId ? ' selected' : '') +
             (it.archived ? ' is-archived' : '');
         row.appendChild(span('cat-name', it.name || ''));
         if (it.archived) row.appendChild(span('cat-tag', 'archived'));
+        // The chapter the exercise belongs to: the catalog is shared by several
+        // books and pools, so the row says where each one comes from.
+        (it.paths || []).forEach(function (p) {
+            if (hidePathId != null && p.id === hidePathId) return;
+            const tag = span('cat-tag cat-tag-path', p.name || ('Path ' + p.id));
+            tag.title = 'Learning path: ' + (p.name || '');
+            row.appendChild(tag);
+        });
         const bits = [(it.practices || 0) + '\u00d7', fmtDur(it.seconds)];
         if (it.last_practiced_on) bits.push(it.last_practiced_on);
         row.appendChild(span('cat-meta', bits.join(' \u00b7 ')));
@@ -297,6 +367,17 @@
         if (selectedId != null) await select(selectedId); else clearEditor();
     }
 
+    // A path created, edited or deleted in the Paths panel changes the tags and the
+    // path grouping: refresh the list without touching the editor, so unsaved
+    // edits keep their place.
+    async function refreshFromPaths() {
+        try {
+            const res = await api('GET', '/api/catalog');
+            items = res.exercises || [];
+        } catch (e) { return; }
+        renderList();
+    }
+
     function renderUsage() {
         const usedBox = $('catUsedIn');
         const recentBox = $('catRecent');
@@ -308,6 +389,15 @@
         }
         if (usedBox) {
             usedBox.innerHTML = '';
+            // The paths it is a step of come first: a path is the only place where
+            // the chapter order of the catalog lives.
+            ((current && current.paths) || []).forEach(function (p) {
+                const row = document.createElement('div');
+                row.className = 'cat-use-row cat-use-path';
+                row.appendChild(span('cat-use-name', p.name || ('Path ' + p.id)));
+                row.appendChild(span('cat-use-routine', 'Learning path'));
+                usedBox.appendChild(row);
+            });
             const used = (current && current.used_in) || [];
             if (!used.length) {
                 usedBox.appendChild(span('cat-empty', 'Not used in any slot yet.'));
@@ -615,10 +705,10 @@
         bind('delCatalogBtn', deleteExercise);
         bind('catPrevBtn', function () { goSibling(-1); });
         bind('catNextBtn', function () { goSibling(1); });
-        bind('catSearch', renderList, 'input');
-        bind('catSort', renderList, 'change');
-        bind('catFilter', renderList, 'change');
-        bind('catGroup', renderList, 'change');
+        bind('catSearch', function () { saveSearch(); renderList(); }, 'input');
+        bind('catSort', function () { saveListPrefs(); renderList(); }, 'change');
+        bind('catFilter', function () { saveListPrefs(); renderList(); }, 'change');
+        bind('catGroup', function () { saveListPrefs(); renderList(); }, 'change');
         bind('catArea', function () { setDirty(true); }, 'change');
         bind('archiveCatalogBtn', archiveExercise);
         bind('catName', function () { setDirty(true); }, 'input');
@@ -629,6 +719,8 @@
         document.addEventListener('resources:ready', function () {
             if (current && !catalogDirty()) renderResources();
         });
+        document.addEventListener('paths:changed', refreshFromPaths);
+        applyListPrefs();
         loadAreas();
     }
 

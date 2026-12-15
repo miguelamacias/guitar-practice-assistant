@@ -94,6 +94,29 @@
         return li;
     }
 
+    // Local files open with the system app, through the server (/api/open), the same
+    // way the songbook opens a chart. In a browser tab a PDF takes over the page and
+    // anything else (.gp, .xlsx) is just downloaded.
+    function openLocalFile(row, url) {
+        if (!url) return;
+        fetch('/api/open', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: url })
+        }).then(function (res) {
+            if (res.ok) return null;
+            return res.json().catch(function () { return {}; }).then(function (data) {
+                throw new Error((data && data.error) || ('HTTP ' + res.status));
+            });
+        }).then(function () {
+            row.classList.remove('is-open-failed');
+            row.removeAttribute('title');
+        }).catch(function (err) {
+            row.classList.add('is-open-failed');
+            row.title = 'Could not open the file (' + (err && err.message ? err.message : err) + ')';
+        });
+    }
+
     function renderItemLi(it, rendered) {
         if (it.kind === 'divider') {
             const d = document.createElement('li'); d.className = 'list-divider'; d.textContent = it.label || ''; return d;
@@ -111,8 +134,21 @@
             wireAudioTip(a);
             a.appendChild(labelNodes(it)); a.appendChild(typeIcon('video')); li.appendChild(a); return li;
         }
-        if (it.kind === 'external' || it.kind === 'file') {
-            const a = document.createElement('a'); a.href = it.url; a.target = '_blank'; a.className = 'has-icon'; a.appendChild(labelNodes(it)); a.appendChild(typeIcon(it.kind === 'file' ? 'file' : 'globe')); li.appendChild(a); return li;
+        if (it.kind === 'external') {
+            const a = document.createElement('a'); a.href = it.url; a.target = '_blank'; a.className = 'has-icon'; a.appendChild(labelNodes(it)); a.appendChild(typeIcon('globe')); li.appendChild(a); return li;
+        }
+        if (it.kind === 'file') {
+            // Not a link: the click asks the server to open the file, so the browser
+            // does not take over a PDF or download a .gp.
+            const a = document.createElement('a'); a.className = 'has-icon';
+            a.setAttribute('role', 'button'); a.tabIndex = 0;
+            a.appendChild(labelNodes(it)); a.appendChild(typeIcon('file'));
+            const open = function (event) { event.preventDefault(); openLocalFile(a, it.url); };
+            a.addEventListener('click', open);
+            a.addEventListener('keydown', function (event) {
+                if (event.key === 'Enter' || event.key === ' ') open(event);
+            });
+            li.appendChild(a); return li;
         }
         if (it.kind === 'audio' || it.kind === 'song') {
             const d = document.createElement('div'); d.className = 'audio-trigger has-icon';

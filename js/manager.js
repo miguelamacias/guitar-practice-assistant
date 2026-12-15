@@ -376,6 +376,9 @@
 
     function createResourcePicker(items, initialValue, opts) {
         const options = opts || {};
+        // allowNone: false turns it into a pure picker (an "add" control): no empty
+        // entry to choose, noneLabel only labels the trigger until something is picked.
+        const allowNone = options.allowNone !== false;
         const noneLabel = options.noneLabel || '\u2014 No resource \u2014';
         const root = document.createElement('div');
         root.className = 'ex-res-picker';
@@ -385,7 +388,7 @@
         trigger.className = 'ex-res-trigger';
         trigger.setAttribute('aria-haspopup', 'listbox');
         trigger.setAttribute('aria-expanded', 'false');
-        trigger.setAttribute('aria-label', 'Choose resource');
+        trigger.setAttribute('aria-label', options.triggerLabel || 'Choose resource');
 
         const menu = document.createElement('div');
         menu.className = 'ex-res-menu';
@@ -394,10 +397,10 @@
         const search = document.createElement('input');
         search.type = 'search';
         search.className = 'ex-res-search';
-        search.placeholder = 'Search resources\u2026';
+        search.placeholder = options.searchPlaceholder || 'Search resources\u2026';
         search.autocomplete = 'off';
         search.spellcheck = false;
-        search.setAttribute('aria-label', 'Search resources');
+        search.setAttribute('aria-label', options.searchLabel || 'Search resources');
 
         const optionsBox = document.createElement('div');
         optionsBox.className = 'ex-res-options';
@@ -413,10 +416,12 @@
         select.className = 'ex-res';
         select.hidden = true;
         if (options.selectId) select.id = options.selectId;
-        const none = document.createElement('option');
-        none.value = '';
-        none.textContent = noneLabel;
-        select.appendChild(none);
+        if (allowNone) {
+            const none = document.createElement('option');
+            none.value = '';
+            none.textContent = noneLabel;
+            select.appendChild(none);
+        }
         items.forEach(function (item, index) {
             const option = document.createElement('option');
             option.value = String(index);
@@ -466,7 +471,7 @@
                 }
             }
 
-            if (matches(noneLabel, query)) {
+            if (allowNone && matches(noneLabel, query)) {
                 addOption('', noneLabel);
             }
             items.forEach(function (item, index) {
@@ -476,7 +481,7 @@
             if (!optionsBox.children.length) {
                 const empty = document.createElement('div');
                 empty.className = 'ex-res-empty';
-                empty.textContent = 'No resources match.';
+                empty.textContent = options.emptyText || 'No resources match.';
                 optionsBox.appendChild(empty);
             }
         }
@@ -721,6 +726,10 @@
                     out.push({ kind: 'audio', url: it.url, label: sectionItemLabel(prefix, it, 'Audio') });
                 } else if (it.kind === 'song') {
                     out.push({ kind: 'audio', url: '/api/media?path=' + encodeURIComponent(it.url), label: sectionItemLabel(prefix, it, 'Song') });
+                } else if (it.kind === 'file') {
+                    // Local files (a PDF of figures, a chart): the assistant opens them
+                    // with the system app when the exercise starts.
+                    out.push({ kind: 'file', url: it.url, label: sectionItemLabel(prefix, it, it.url) });
                 } else if (it.kind === 'folder') {
                     ((it.meta && it.meta.songs) || []).forEach(function (s) {
                         out.push({ kind: 'audio', url: '/api/media?path=' + encodeURIComponent(s.path), label: prefix + s.title });
@@ -1097,6 +1106,7 @@
     }
 
     GPH.mgr.createResourceEditor = createResourceEditor;
+    GPH.mgr.createResourcePicker = createResourcePicker;
 
     function buildExerciseRow(ex, idx, total) {
         const row = document.createElement('div');

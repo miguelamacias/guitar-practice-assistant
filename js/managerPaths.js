@@ -161,39 +161,42 @@
         renderAddOptions();
     }
 
-    // Select of catalog exercises that are not part of the path yet.
+    // Add control: the same searchable picker the slot editor uses for the current
+    // exercise. A plain <select> stops being usable as soon as the catalog grows.
     function renderAddOptions() {
-        const sel = $('pathAddSel');
-        if (!sel) return;
+        const host = $('pathAddHost');
+        if (!host) return;
+        host.innerHTML = '';
         const used = steps.map(function (s) { return s.catalog_exercise_id; });
         const free = GPH.mgr.catalog().filter(function (c) {
-            return used.indexOf(c.id) < 0;
+            return used.indexOf(c.id) < 0 && !c.archived;
         });
-        sel.innerHTML = '';
         if (!free.length) {
-            const o = document.createElement('option');
-            o.value = '';
-            o.textContent = 'Every catalog exercise is already in this path';
-            sel.appendChild(o);
-            sel.disabled = true;
+            host.appendChild(span('empty', 'Every catalog exercise is already in this path.'));
             return;
         }
-        sel.disabled = false;
-        free.forEach(function (c) {
-            const o = document.createElement('option');
-            o.value = String(c.id);
-            o.textContent = c.name;
-            sel.appendChild(o);
+        const pool = free.map(function (c) { return { label: c.name, id: c.id }; });
+        const picker = GPH.mgr.createResourcePicker(pool, '', {
+            allowNone: false,
+            noneLabel: '+ Add exercise\u2026',
+            searchPlaceholder: 'Search exercises\u2026',
+            searchLabel: 'Search exercises',
+            emptyText: 'No exercise matches.',
+            triggerLabel: 'Add an exercise to this path'
         });
+        picker.trigger.classList.add('is-placeholder');
+        picker.select.addEventListener('change', function () {
+            const item = pool[Number(picker.select.value)];
+            if (item) addStep(item.id);
+        });
+        host.appendChild(picker.root);
     }
 
-    function addStep() {
-        const sel = $('pathAddSel');
-        if (!sel || !sel.value) return;
-        const id = Number(sel.value);
-        const item = GPH.mgr.catalogById(id);
+    function addStep(cid) {
+        const item = GPH.mgr.catalogById(cid);
         if (!item) return;
-        steps.push({ catalog_exercise_id: id, name: item.name });
+        if (steps.some(function (s) { return s.catalog_exercise_id === cid; })) return;
+        steps.push({ catalog_exercise_id: cid, name: item.name });
         setDirty(true);
         renderSteps();
     }
@@ -289,7 +292,6 @@
         bind('newPathBtn', newPath);
         bind('savePathBtn', save);
         bind('delPathBtn', remove);
-        bind('pathAddBtn', addStep);
         bind('pathName', function () { setDirty(true); }, 'input');
         bind('pathDesc', function () { setDirty(true); }, 'input');
         bindStepsSortable();

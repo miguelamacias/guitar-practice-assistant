@@ -2275,6 +2275,14 @@ def list_catalog(conn, q=''):
         " WHERE catalog_exercise_id IS NOT NULL AND area_id <> ''"
         ' ORDER BY area_id').fetchall():
         used.setdefault(r['cid'], []).append(r['area_id'])
+    # Which learning paths each exercise is a step of, in path order: outside the
+    # Paths panel this is the only hint of the chapter an exercise belongs to.
+    in_paths = {}
+    for r in conn.execute(
+        'SELECT s.catalog_exercise_id AS cid, p.id AS pid, p.name AS pname'
+        ' FROM catalog_path_steps s JOIN catalog_paths p ON p.id = s.path_id'
+        ' ORDER BY p.position, p.id, s.position').fetchall():
+        in_paths.setdefault(r['cid'], []).append({'id': r['pid'], 'name': r['pname'] or ''})
     out = []
     labels = area_map(conn)
     order = {a['id']: a.get('position', 0) for a in areas(conn)}
@@ -2287,6 +2295,7 @@ def list_catalog(conn, q=''):
             'last_practiced_on': r['last_practiced_on'] or '',
             'slots': slots.get(r['id'], []),
             'areas': used.get(r['id'], []),
+            'paths': in_paths.get(r['id'], []),
             # Classification for browsing: never used for statistics.
             'area': labels.get(item['area_id'], ''),
             'resources': resources_map.get(r['id'], []),
@@ -2327,6 +2336,15 @@ def catalog_detail(conn, cid):
             area_ids.append(r['area_id'])
     item['used_in'] = used
     item['areas'] = area_ids
+    # The paths this exercise is a step of, in path order: the editor's "Used in"
+    # shows them next to the slots, or the chapter would only be visible in the
+    # Paths panel.
+    item['paths'] = [{'id': r['id'], 'name': r['name'] or ''}
+                     for r in conn.execute(
+                         'SELECT p.id, p.name FROM catalog_path_steps s'
+                         ' JOIN catalog_paths p ON p.id = s.path_id'
+                         ' WHERE s.catalog_exercise_id = ?'
+                         ' ORDER BY p.position, p.id', (cid,)).fetchall()]
     item['recent'] = recent
     return item
 
