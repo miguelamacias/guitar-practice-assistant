@@ -190,7 +190,7 @@ sin dudar (Enter o botón al final) y la fila nueva se ve; no aparecen «New …
 cuando el objeto no tiene nombre; cambiar de pestaña o cerrar con cambios pide
 confirmación; las secciones se leen bajo su grupo y los paneles fijos aparte.
 
-### F1 — Un solo modelo de guardado (autoguardado)
+### F1 — Un solo modelo de guardado (autoguardado) · ✅ hecho 2026-12-15
 
 - Cada campo editable guarda al `change` (blur/Enter) con debounce; selects al
   `change`. Se retiran los 7 botones Save y el `setDirty` asociado; queda un
@@ -211,6 +211,27 @@ confirmación; las secciones se leen bajo su grupo y los paneles fijos aparte.
 **Terminada cuando:** editar cualquier campo y recargar el Manager conserva el
 cambio; no hay ningún botón «Save» en el Manager; ninguna pantalla muestra
 `is-dirty`; fallar a propósito un PUT (servidor parado) deja toast y no rompe la UI.
+
+**Cómo quedó (2026-12-15):**
+
+- `GPH.mgr.autosave(work)` encola el PUT tras las escrituras en curso y pinta
+  `Saving…` / `Saved` en `#mgrSaved` (barra superior); `GPH.mgr.saved()` es la
+  promesa que esperan las acciones que releen del servidor (`loadSections`,
+  `selectRoutine`, `applyExerciseOrder`…), así un `blur` seguido de clic no pisa
+  lo escrito. `GPH.mgr.debounce` agrupa ráfagas (editor de recursos).
+- Guardan solos: rutinas (cabecera, `finish_*`, slots), catálogo (nombre,
+  descripción, área, recursos), paths (nombre+descripción y pasos), secciones
+  (cabecera, color, grupo, y cada fila de item: tag, label, url, meta), guitarras
+  (formulario completo; una guitarra nueva se crea al tener nombre).
+- **Dos excepciones deliberadas**, que conservan su Save explícito porque son
+  diálogo, no edición en línea: el formulario de recordatorios (Cancelar debe
+  descartar) y el **Songbook** (bloqueo de salida y mucho estado propio; irá en su
+  propio cambio). Por eso `setDirty`/`isDirty` siguen vivos solo para el Songbook,
+  y la guardia de F0.4 queda acotada a salir de la pestaña Songbook.
+- Medido con CDP contra copia temporal (`GPH_DB`, puerto 8031): un `change` → un
+  PUT (rutinas, slots, secciones, items, catálogo, paths, guitarras); el valor
+  sobrevive a recargar; un PUT forzado a 500 deja toast `Error saving: …` y el
+  campo mantiene lo escrito; sin errores de página.
 
 ### F2 — Secciones y grupos como árbol
 
@@ -357,7 +378,7 @@ no es visible a simple vista.
 
 - [ ] Aprobar las decisiones D1–D7 y crear la rama `feature/manager-ux` desde `main` (`880f1f3`).
 - [x] F0 · Quick wins — 2026-12-15: paths vacíos guardables y marcados `(empty)`, alta de items con el botón al final y Enter (fila nueva resaltada), fuera `newExDesc` y textos «Exercise added/deleted», guardia de cambios sin guardar (`GPH.mgr.isDirty()` en el cambio de pestaña y al cerrar el overlay), lista de secciones agrupada (Panels / grupos / No group) con drag y flechas dentro de cada grupo.
-- [ ] F1 · Autoguardado.
+- [x] F1 · Autoguardado — 2026-12-15: `GPH.mgr.autosave`/`saved`/`debounce`, indicador `Saving…`/`Saved` en la barra superior, sin botones Save en rutinas, catálogo, paths, secciones y guitarras (recordatorios y Songbook conservan su diálogo con Save), `saveAll`/`savePendingQuiet` retirados, acciones estructurales esperan a la cola; medido con CDP en copia temporal (1 `change` → 1 PUT, sobrevive a recargar, fallo de PUT con toast y valor conservado).
 - [ ] F2 · Secciones y grupos como árbol.
 - [ ] F3 · Crear y añadir uniformes.
 - [ ] F4 · Diseño app.

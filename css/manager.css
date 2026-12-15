@@ -308,6 +308,14 @@ select {
 .tab.active .tab-ico { color: var(--accent); }
 .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .view-hidden { display: none !important; }
+/* Autosave state in the top bar: only lit while a write is in flight and for a
+   moment after the last one. */
+.mgr-saved {
+    font-size: var(--fs-label); color: var(--muted); white-space: nowrap;
+    opacity: 0; transition: opacity 0.2s;
+}
+.mgr-saved.is-on { opacity: 1; }
+.mgr-saved.is-saving { color: var(--accent); }
 
 /* About view */
 .about-card {

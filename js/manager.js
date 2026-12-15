@@ -2,7 +2,7 @@
 (function (GPH) {
     'use strict';
 
-    const { $, api, toast, notify } = GPH.mgr;
+    const { $, api, toast, notify, autosave, saved } = GPH.mgr;
 
     function toSeconds(min) {
         const m = parseFloat(String(min).replace(',', '.'));
@@ -17,7 +17,6 @@
     let routines = [];
     let selectedId = null;
     let current = null;
-    let dirty = false;
     let resources = [];
     let finishResources = [];
     let songbookSongs = [];
@@ -25,6 +24,7 @@
     let activeResourcePicker = null;
 
     async function loadRoutines(preferId) {
+        await saved();                      // pending field writes land before the read
         routines = await api('GET', '/api/routines');
         renderList();
 
@@ -86,18 +86,27 @@
     }
 
     async function selectRoutine(id) {
-        if (dirty && id !== selectedId) {
-            if (!confirm('You have unsaved changes in this routine. Discard them?')) return;
-        }
+        await saved();
         selectedId = id;
         current = await api('GET', '/api/routines/' + id);
-        setDirty(false);
         renderList();
         renderEditor();
     }
 
-    function setDirty(v) {
-        dirty = GPH.mgr.setDirty('saveRoutineBtn', v, 'Save the routine and all exercise changes');
+    // Autosave helpers: each change writes just what changed (the API updates only
+    // the keys it receives). The header owns the routine row; the slot fields own
+    // their exercise row.
+    function saveHeader(patch) {
+        if (!current) return Promise.resolve();
+        return autosave(function () {
+            return api('PUT', '/api/routines/' + current.id, patch);
+        });
+    }
+
+    function saveSlot(eid, patch) {
+        return autosave(function () {
+            return api('PUT', '/api/exercises/' + eid, patch);
+        });
     }
 
     // Saves a setting and notifies the app (BroadcastChannel).
@@ -108,7 +117,6 @@
     function clearEditor() {
         $('editor').hidden = true;
         $('editorEmpty').hidden = false;
-        setDirty(false);
     }
 
     function updateRoutineTotal() {
@@ -194,7 +202,7 @@
     }
 
     async function openAssignModal() {
-        if (dirty && !confirm('You have unsaved changes in this routine. Assign areas anyway?')) return;
+        await saved();
         let all;
         try {
             all = await loadAllSlots();
@@ -769,7 +777,7 @@
             selectId: 'finishResource'
         });
         sel.replaceWith(picker.root);
-        picker.select.addEventListener('change', syncFinishBpm);
+        picker.select.addEventListener('change', function () { syncFinishBpm(); saveFinish(); });
         finishPicker = picker;
     }
     function syncFinishBpm() {
@@ -787,6 +795,12 @@
             if (kind === 'metronome' || kind === 'drums') { bpmVal = parseInt(bpm && bpm.value, 10); if (!bpmVal || bpmVal < 40 || bpmVal > 240) bpmVal = 120; }
         }
         return { kind: kind, url: url, label: label, bpm: bpmVal };
+    }
+
+    // "On routine finish" is part of the routine header: one write with its four keys.
+    function saveFinish() {
+        const f = collectFinish();
+        saveHeader({ finish_kind: f.kind, finish_url: f.url, finish_label: f.label, finish_bpm: f.bpm });
     }
 
     // ---- resources editor ---------------------------------------------------
@@ -1136,6 +1150,9 @@
         nameIn.type = 'text';
         nameIn.className = 'ex-name';
         nameIn.value = ex.name || '';
+        nameIn.addEventListener('change', function () {
+            saveSlot(ex.id, { name: nameIn.value });
+        });
 
         const durIn = document.createElement('input');
         durIn.type = 'number';
@@ -1145,6 +1162,9 @@
         durIn.value = toMinutes(ex.duration_seconds);
         durIn.title = 'minutes';
         durIn.addEventListener('input', updateRoutineTotal);
+        durIn.addEventListener('change', function () {
+            saveSlot(ex.id, { duration_seconds: toSeconds(durIn.value) });
+        });
 
         const actions = document.createElement('div');
         actions.className = 'ex-actions';
@@ -1262,7 +1282,8 @@
             catSel.addEventListener('change', function () {
                 suggestSlotArea();
                 syncPathChip();
-                setDirty(true);
+                // The suggested area travels in the same write as the picker move.
+                saveSlot(ex.id, { catalog_exercise_id: currentCatId(), area_id: areaSel.value });
             });
         }
 
@@ -1294,8 +1315,8 @@
         function syncNoAreaChip() { noAreaChip.hidden = !!areaSel.value; }
         areaSel.addEventListener('change', function () {
             syncNoAreaChip();
-            setDirty(true);
-            updateAreaBanner();   // the count follows the editor, saved or not
+            updateAreaBanner();
+            saveSlot(ex.id, { area_id: areaSel.value });
         });
         syncNoAreaChip();
 
@@ -1321,7 +1342,7 @@
         pathSel.addEventListener('change', function () {
             mountCatPicker(currentCatId());
             syncPathChip();
-            setDirty(true);
+            saveSlot(ex.id, { catalog_path_id: selectedPathId() });
         });
 
 
@@ -1339,7 +1360,7 @@
 
     async function createRoutine() {
         try {
-            if (current) { try { await saveAll(); } catch (ignore) {} }
+            await saved();
             const r = await api('POST', '/api/routines', { name: 'New routine' });
             notify();
             toast('Routine created');
@@ -1347,30 +1368,21 @@
         } catch (e) { toast('Error: ' + e.message, true); }
     }
 
-    async function saveRoutine() {
-        if (!current) return;
-        try {
-            await saveAll();
-            notify();
-            toast('All changes saved');
-            await loadRoutines(current.id);
-        } catch (e) { toast('Error: ' + e.message, true); }
-    }
-
     async function activateRoutine() {
         if (!current) return;
         try {
+            await saved();
             await api('POST', '/api/routines/' + current.id + '/activate');
             notify();
             toast('Routine activated');
-            await saveAllAndReload();
+            await loadRoutines(current.id);
         } catch (e) { toast('Error: ' + e.message, true); }
     }
 
     async function duplicateRoutine() {
         if (!current) return;
         try {
-            try { await saveAll(); } catch (ignore) {}
+            await saved();
             const r = await api('POST', '/api/routines/' + current.id + '/duplicate');
             notify();
             toast('Routine duplicated');
@@ -1382,11 +1394,11 @@
         if (!current) return;
         if (!confirm('Delete routine "' + current.name + '" and all its slots?')) return;
         try {
+            await saved();
             await api('DELETE', '/api/routines/' + current.id);
             notify();
             toast('Deleted');
             selectedId = null;
-            setDirty(false);
             await loadRoutines();
         } catch (e) { toast('Error: ' + e.message, true); }
     }
@@ -1436,106 +1448,41 @@
         return cfg;
     }
 
-    // Collects the current values of all exercise rows.
-    function collectExerciseRows() {
-        const rows = document.querySelectorAll('#exerciseList .exercise[data-eid]');
-        const out = [];
-        rows.forEach(function (row) {
-            const name = row.querySelector('.ex-name');
-            const dur = row.querySelector('.ex-dur');
-            const areaSel = row.querySelector('.ex-area');
-            const catSel = row.querySelector('.ex-cat');
-            const pathSel = row.querySelector('.ex-path');
-            let catalogId = null;
-            if (catSel && catSel.value !== '') {
-                const pool = catSel._pool || GPH.mgr.catalog();
-                const cat = pool[Number(catSel.value)];
-                catalogId = cat ? cat.id : null;
-            }
-            // The path picker stores an index into its pool, not the path id.
-            let pathId = null;
-            if (pathSel && pathSel.value !== '') {
-                const pathPool = pathSel._pool || [];
-                const item = pathPool[Number(pathSel.value)];
-                pathId = item ? item.id : null;
-            }
-            out.push({
-                id: Number(row.dataset.eid),
-                name: name ? name.value : '',
-                duration_seconds: toSeconds(dur ? dur.value : 0),
-                area_id: areaSel ? areaSel.value : '',
-                catalog_exercise_id: catalogId,
-                catalog_path_id: pathId
-            });
-        });
-        return out;
-    }
+    // (Everything in this view saves on its own: header fields and slot fields write
+    //  the key they own on `change`; the structural actions below write immediately.)
 
-    // Saves the header (name/description) and all exercise rows.
-    async function saveAll() {
-        if (!current) return;
-        const finish = collectFinish();
-        await api('PUT', '/api/routines/' + current.id,
-            { name: $('rName').value, description: $('rDesc').value,
-              finish_kind: finish.kind, finish_url: finish.url, finish_label: finish.label, finish_bpm: finish.bpm });
-        const rows = collectExerciseRows();
-        for (const ex of rows) {
-            await api('PUT', '/api/exercises/' + ex.id,
-                { name: ex.name, duration_seconds: ex.duration_seconds,
-                  area_id: ex.area_id,
-                  catalog_exercise_id: ex.catalog_exercise_id,
-                  catalog_path_id: ex.catalog_path_id || null });
-        }
-        setDirty(false);
-        updateAreaBanner();
-    }
-
-
-    // Auto-saves the header (name/description) and reloads the routine.
-    async function saveAllAndReload() {
-        if (current) {
-            try {
-                await saveAll();
-                // (cabecera y ejercicios guardados via saveAll)
-            } catch (e) {}
-        }
-        await loadRoutines(current ? current.id : undefined);
-    }
     async function addExercise() {
         if (!current) return;
         const name = $('newExName').value.trim();
         if (!name) { toast('Enter a slot name', true); return; }
         const durMin = $('newExDur').value;
         try {
+            await saved();
             await api('POST', '/api/routines/' + current.id + '/exercises',
                 { name: name, duration_seconds: toSeconds(durMin) });
             $('newExName').value = '';
             $('newExDur').value = '';
             notify();
             toast('Slot added');
-            await saveAllAndReload();
+            await loadRoutines(current.id);
         } catch (e) { toast('Error: ' + e.message, true); }
     }
-
-    // (Per-exercise saving removed: everything is now saved with the
-    //  "Save routine" button, which persists the header and all rows.)
 
     async function deleteExercise(eid) {
         if (!confirm('Delete this slot? The practice history keeps its name and recorded time.')) return;
         try {
-            try { await saveAll(); } catch (ignore) {}
+            await saved();
             await api('DELETE', '/api/exercises/' + eid);
             notify();
             toast('Slot deleted');
-            await saveAllAndReload();
+            await loadRoutines(current.id);
         } catch (e) { toast('Error: ' + e.message, true); }
     }
 
-    // Persists a new exercise order. Used by drag & drop and by the ↑/↓ buttons,
-    // so pending edits are saved first and the routine is reloaded afterwards.
+    // Persists a new exercise order. Used by drag & drop and by the ↑/↓ buttons.
     async function applyExerciseOrder(ids) {
         if (!current) return;
-        try { await saveAll(); } catch (ignore) { /* noop */ }
+        await saved();
         try {
             await api('POST', '/api/routines/' + current.id + '/reorder',
                 { order: ids.map(function (id) { return Number(id); }) });
@@ -1987,40 +1934,32 @@
         loadAssistantSettings();
         wireReminders();
         $('newRoutineBtn').addEventListener('click', createRoutine);
-        $('saveRoutineBtn').addEventListener('click', saveRoutine);
         $('activateBtn').addEventListener('click', activateRoutine);
         $('dupRoutineBtn').addEventListener('click', duplicateRoutine);
         $('deleteRoutineBtn').addEventListener('click', deleteRoutine);
         $('addExBtn').addEventListener('click', addExercise);
-        const editorBox = $('editor');
-        if (editorBox) {
-            const markDirty = function (e) {
-                if (e.target && e.target.closest && e.target.closest('.add-ex')) return;
-                setDirty(true);
-            };
-            editorBox.addEventListener('input', markDirty);
-            editorBox.addEventListener('change', markDirty);
-        }
+        // The header fields save on their own `change`: no Save button in this view.
+        $('rName').addEventListener('change', function () { saveHeader({ name: $('rName').value }); });
+        $('rDesc').addEventListener('change', function () { saveHeader({ description: $('rDesc').value }); });
+        if ($('finishBpm')) $('finishBpm').addEventListener('change', saveFinish);
         const stopBtn = $('stopServerBtn');
         if (stopBtn) stopBtn.addEventListener('click', function () {
             if (!confirm('Stop the local server? You will need to relaunch it to use the app again.')) return;
             fetch('/api/shutdown', { method: 'POST' }).catch(function () {});
             toast('Server stopped. You can close this page.');
         });
-        const finishSel = $('finishResource');
-        if (finishSel) finishSel.addEventListener('change', syncFinishBpm);
         const assignBtn = $('assignAreasBtn');
         if (assignBtn) assignBtn.addEventListener('click', openAssignModal);
         // The catalog or the areas changed in another view: refresh the slot rows
-        // unless there are unsaved edits in this routine.
+        // (pending field writes are queued before anything is re-read).
         document.addEventListener('slot-meta:changed', function () {
-            if (current && !dirty) renderEditor();
-            updateAreaBanner();
+            if (!current) { updateAreaBanner(); return; }
+            saved().then(function () { renderEditor(); updateAreaBanner(); });
         });
         // A path was created, edited or deleted: the slot rows rebuild their path
-        // and exercise pickers (same rule: never over unsaved edits).
+        // and exercise pickers.
         document.addEventListener('paths:changed', function () {
-            if (current && !dirty) renderEditor();
+            if (current) saved().then(renderEditor);
         });
         // A song was added, edited or hidden in the Songbook tab: the resource
         // picker of the exercise editor has to offer it without a reload.

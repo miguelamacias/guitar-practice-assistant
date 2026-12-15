@@ -44,7 +44,7 @@
             });
         return pinned.concat(list.filter(function (s) { return !s.key; }));
     }
-    const { $, api, toast, notify } = GPH.mgr;
+    const { $, api, toast, notify, autosave, saved } = GPH.mgr;
 
     let sections = [];
     let groups = [];
@@ -52,15 +52,7 @@
     let current = null;
     let widgets = [];
     let newFields = {};
-    let dirty = false;
     let activeView = 'routines';      // the view on screen; the tabs start on Routines
-
-    // Highlights the Save button with the same effect as in routines (helper in managerCommon.js).
-    function setDirty(v) {
-        dirty = GPH.mgr.setDirty('saveSectionBtn', v, 'Save the section and all item changes');
-    }
-
-
 
 
     function colorOptions(sel) {
@@ -95,8 +87,9 @@
 
     function showView(which) {
         if (which === activeView) return;      // clicking the tab already open: nothing to do
-        // Switching tabs throws away whatever the hidden editor had written: warn first.
-        if (GPH.mgr.isDirty() && !confirm('You have unsaved changes. Discard them?')) return;
+        // The Songbook still has an explicit Save: leaving it with pending edits warns.
+        if (activeView === 'songbook' && GPH.mgr.isDirty() &&
+            !confirm('You have unsaved changes in this song. Discard them?')) return;
         activeView = which;
         document.body.classList.toggle('catalog-view', which === 'exercises');
         document.documentElement.classList.toggle('catalog-view', which === 'exercises');
@@ -259,6 +252,7 @@
         }
         renderGroupList();
         paintGroupOptions();
+        if (sections.length) renderSectionList();   // blocks, order and labels follow the groups
     }
 
     function renderGroupList() {
@@ -377,12 +371,9 @@
     }
 
     async function selectSection(id) {
-        if (dirty && id !== selectedId) {
-            if (!confirm('You have unsaved changes in this section. Discard them?')) return;
-        }
+        await saved();
         selectedId = id;
         current = sections.filter(function (s) { return s.id === id; })[0] || null;
-        setDirty(false);
         renderSectionList();
         if (!current) { hideEditor(); return; }
         $('sectionEmpty').hidden = true;
@@ -422,84 +413,81 @@
         renderItems();
     }
 
-    function hideEditor() { $('sectionEditor').hidden = true; $('sectionEmpty').hidden = false; setDirty(false); }
+    function hideEditor() { $('sectionEditor').hidden = true; $('sectionEmpty').hidden = false; }
 
     async function newSection() {
         try {
-            await savePendingQuiet();
+            await saved();
             const r = await api('POST', '/api/sections', {
                 title: 'New Section', description: '', color: COLORS[0],
                 group_id: (current && current.group_id) ? current.group_id : null
             });
             notify(); toast('Section created'); await loadSections(r.id);
+            const t = $('sTitle');
+            if (t) { t.focus(); t.select(); }
         } catch (e) { toast('Error: ' + e.message, true); }
     }
 
-    // Saves the header (title/color) and ALL item rows
-    // (label, tag, url and meta: fretboard strings/frets and song titles).
-    async function saveAll() {
-        if (!current) return;
-        await api('PUT', '/api/sections/' + current.id, {
-            title: $('sTitle').value,
-            // A panel without a colour setting keeps its colour in the section row
-            // (the picker); the rest keep whatever their select holds.
-            color: (current.key && !PANEL_COLOR_SETTING[current.key])
-                ? $('sPanelColor').value : $('sColor').value,
-            group_id: $('sGroup').value ? parseInt($('sGroup').value, 10) : null
+    // Autosave: the header fields write the key they own on `change`; every item row
+    // writes its own label/tag/url/meta. Nothing waits for a Save button.
+    function saveSectionHeader(patch) {
+        if (!current) return Promise.resolve();
+        const id = current.id;
+        return autosave(function () {
+            return api('PUT', '/api/sections/' + id, patch).then(function () {
+                if ('group_id' in patch) current.group_id = patch.group_id == null ? null : Number(patch.group_id);
+                if ('title' in patch) current.title = patch.title;
+                if ('color' in patch) current.color = patch.color;
+                renderSectionList();
+                notify();
+            });
         });
-        const items = current.items || [];
-        for (const it of items) {
-            const row = document.querySelector('#itemList .item-row[data-iid="' + it.id + '"]');
-            if (!row) continue;
-            const body = {};
-            const labelIn = row.querySelector('.item-label');
-            const tagIn = row.querySelector('.item-tag');
-            const urlIn = row.querySelector('input.item-url-input');
-            if (labelIn) body.label = labelIn.value;
-            if (tagIn) body.tag = tagIn.value;
-            if (urlIn) body.url = urlIn.value;
-            let meta = null;
-            if (it.kind === 'widget' && it.url === 'fretboard' && row._fbStrings && row._fbFrets) {
-                meta = Object.assign({}, it.meta || {}, {
-                    strings: Math.max(1, Math.min(6, parseInt(row._fbStrings.value, 10) || 6)),
-                    frets: Math.max(1, Math.min(24, parseInt(row._fbFrets.value, 10) || 12))
+    }
+
+    function saveItem(it, patch) {
+        if (!it) return Promise.resolve();
+        return autosave(function () {
+            return api('PUT', '/api/items/' + it.id, patch).then(function () {
+                Object.keys(patch).forEach(function (k) {
+                    if (k === 'meta') it.meta = Object.assign({}, it.meta || {}, patch.meta);
+                    else it[k] = patch[k];
                 });
-            }
-            const songInputs = row.querySelectorAll('input[data-path]');
-            if (songInputs.length) {
-                const existing = (it.meta && it.meta.songs) || [];
-                const relMap = {}; existing.forEach(function (s) { relMap[s.path] = s.rel; });
-                const songs = [];
-                songInputs.forEach(function (inp) {
-                    songs.push({ path: inp.dataset.path, rel: relMap[inp.dataset.path] || '', title: inp.value });
-                });
-                meta = Object.assign({}, meta || it.meta || {}, { songs: songs });
-            }
-            if (meta) body.meta = meta;
-            if (Object.keys(body).length) await api('PUT', '/api/items/' + it.id, body);
+                notify();
+            });
+        });
+    }
+
+    // The meta an item row carries as the inputs on screen have it: fretboard
+    // strings/frets and the titles of a folder's songs.
+    function itemMetaFromRow(it, row) {
+        let meta = null;
+        if (it.kind === 'widget' && it.url === 'fretboard' && row._fbStrings && row._fbFrets) {
+            meta = Object.assign({}, it.meta || {}, {
+                strings: Math.max(1, Math.min(6, parseInt(row._fbStrings.value, 10) || 6)),
+                frets: Math.max(1, Math.min(24, parseInt(row._fbFrets.value, 10) || 12))
+            });
         }
-        setDirty(false);
-    }
-
-    // Before a structural action (add/del/move/rescan) it persists pending changes silently.
-    async function savePendingQuiet() {
-        try { await saveAll(); } catch (e) { /* noop */ }
-    }
-
-    async function saveSection() {
-        if (!current) return;
-        try {
-            await saveAll();
-            notify(); toast('All changes saved'); await loadSections(current.id);
-        } catch (e) { toast('Error: ' + e.message, true); }
+        const songInputs = row.querySelectorAll('input[data-path]');
+        if (songInputs.length) {
+            const existing = (it.meta && it.meta.songs) || [];
+            const relMap = {};
+            existing.forEach(function (s) { relMap[s.path] = s.rel; });
+            const songs = [];
+            songInputs.forEach(function (inp) {
+                songs.push({ path: inp.dataset.path, rel: relMap[inp.dataset.path] || '', title: inp.value });
+            });
+            meta = Object.assign({}, meta || it.meta || {}, { songs: songs });
+        }
+        return meta;
     }
 
     async function delSection() {
         if (!current) return;
         if (!confirm('Delete this section and all its items?')) return;
         try {
+            await saved();
             await api('DELETE', '/api/sections/' + current.id);
-            notify(); toast('Deleted'); selectedId = null; setDirty(false); await loadSections();
+            notify(); toast('Deleted'); selectedId = null; await loadSections();
         } catch (e) { toast('Error: ' + e.message, true); }
     }
 
@@ -507,7 +495,7 @@
     // out by group, so a single position per section is all it needs. The panel
     // sections always go first, in their fixed order, whatever the list sent.
     async function applySectionOrder(ids) {
-        try { await savePendingQuiet(); } catch (ignore) { /* noop */ }
+        await saved();
         const pinned = sections.filter(function (s) { return s.key; })
             .map(function (s) { return s.id; });
         const order = pinned.concat(ids.map(function (id) { return Number(id); })
@@ -556,7 +544,7 @@
         const target = Number(targetSection);
         if (!target) return;
         try {
-            await savePendingQuiet();
+            await saved();
             await api('POST', '/api/items/' + item.id + '/move', { section_id: target });
             notify();
             toast('Item moved');
@@ -634,12 +622,14 @@
             tagIn = document.createElement('input'); tagIn.type = 'text';
             tagIn.className = 'item-tag';
             tagIn.value = it.tag || ''; tagIn.placeholder = 'Tag'; head.appendChild(tagIn);
+            tagIn.addEventListener('change', function () { saveItem(it, { tag: tagIn.value }); });
         }
 
         const labelIn = document.createElement('input'); labelIn.type = 'text';
         labelIn.className = 'item-label';
         labelIn.value = it.label || ''; labelIn.placeholder = isDivider ? 'Divider text' : 'Label';
         head.appendChild(labelIn);
+        labelIn.addEventListener('change', function () { saveItem(it, { label: labelIn.value }); });
         row.appendChild(head);
 
         let urlCtl = null;
@@ -658,6 +648,7 @@
             urlCtl = document.createElement('input'); urlCtl.type = 'text';
             urlCtl.className = 'item-url-input';
             urlCtl.value = it.url || ''; urlCtl.placeholder = 'URL';
+            urlCtl.addEventListener('change', function () { saveItem(it, { url: urlCtl.value }); });
         }
 
         const actions = document.createElement('div'); actions.className = 'item-actions';
@@ -706,6 +697,9 @@
                 cfg.appendChild(l1); cfg.appendChild(sIn); cfg.appendChild(l2); cfg.appendChild(fIn);
                 foot.appendChild(cfg);
                 row._fbStrings = sIn; row._fbFrets = fIn;
+                // One meta write per change: itemMetaFromRow reads both numbers.
+                sIn.addEventListener('change', function () { saveItem(it, { meta: itemMetaFromRow(it, row) }); });
+                fIn.addEventListener('change', function () { saveItem(it, { meta: itemMetaFromRow(it, row) }); });
             }
             foot.appendChild(actions);
             row.appendChild(foot);
@@ -724,6 +718,7 @@
                 const ln = document.createElement('div'); ln.className = 'song-line';
                 const inp = document.createElement('input'); inp.type = 'text';
                 inp.value = sng.title || ''; inp.dataset.path = sng.path; ln.appendChild(inp);
+                inp.addEventListener('change', function () { saveItem(it, { meta: itemMetaFromRow(it, row) }); });
                 const previewBtn = mkBtn('', 'Preview', null, function () {
                     window.open('/api/media?path=' + encodeURIComponent(sng.path), '_blank');
                 });
@@ -740,7 +735,7 @@
     async function delItem(id) {
         if (!confirm('Delete this item?')) return;
         try {
-            await savePendingQuiet();
+            await saved();
             await api('DELETE', '/api/items/' + id); notify(); toast('Deleted'); await loadSections(selectedId);
         }
         catch (e) { toast('Error: ' + e.message, true); }
@@ -750,7 +745,7 @@
     // pending edits are saved first, then the section is reloaded.
     async function applyItemOrder(ids) {
         if (!current) return;
-        try { await savePendingQuiet(); } catch (ignore) { /* noop */ }
+        await saved();
         try {
             await api('POST', '/api/sections/' + current.id + '/items/reorder',
                 { order: ids.map(function (id) { return Number(id); }) });
@@ -769,7 +764,7 @@
 
     async function refreshFolder(id) {
         try {
-            await savePendingQuiet();
+            await saved();
             await api('POST', '/api/items/' + id + '/refresh', {}); notify(); toast('Folder refreshed'); await loadSections(selectedId);
         }
         catch (e) { toast('Error: ' + e.message, true); }
@@ -934,7 +929,7 @@
                 body.label = newFields.label.value;
                 body.tag = newFields.tag.value;
             }
-            await savePendingQuiet();
+            await saved();
             await api('POST', '/api/sections/' + current.id + '/items', body);
             notify(); toast('Item added'); renderNewItemFields(kind); await loadSections(selectedId);
             markLastItemNew();
@@ -1068,7 +1063,10 @@
     function init() {
         if (!$('newSectionBtn')) return;
         colorOptions(COLORS[0]);
-        $('sColor').addEventListener('change', applySelectColor);
+        $('sColor').addEventListener('change', function () {
+            applySelectColor();
+            saveSectionHeader({ color: $('sColor').value });
+        });
         $('tabRoutines').addEventListener('click', function () { showView('routines'); });
         $('tabSections').addEventListener('click', function () { showView('sections'); });
         const tabGuitars = $('tabGuitars');
@@ -1090,8 +1088,12 @@
         $('newSectionBtn').addEventListener('click', newSection);
         const newGroupBtn = $('newGroupBtn');
         if (newGroupBtn) newGroupBtn.addEventListener('click', newGroup);
-        $('saveSectionBtn').addEventListener('click', saveSection);
         $('delSectionBtn').addEventListener('click', delSection);
+        // The section header fields save on their own `change`: no Save button here.
+        $('sTitle').addEventListener('change', function () { saveSectionHeader({ title: $('sTitle').value }); });
+        $('sGroup').addEventListener('change', function () {
+            saveSectionHeader({ group_id: $('sGroup').value ? parseInt($('sGroup').value, 10) : null });
+        });
         $('newItemKind').addEventListener('change', function () { renderNewItemFields(this.value); });
         $('addItemBtn').addEventListener('click', addItem);
         // Enter in any field of the add form adds the item, same as the button.
@@ -1104,15 +1106,6 @@
                 ev.preventDefault();
                 addItem();
             });
-        }
-        const secEditor = $('sectionEditor');
-        if (secEditor) {
-            const markDirty = function (e) {
-                if (e.target && e.target.closest && e.target.closest('.add-item')) return;
-                setDirty(true);
-            };
-            secEditor.addEventListener('input', markDirty);
-            secEditor.addEventListener('change', markDirty);
         }
         var accentInput = $('accentColor');
         if (accentInput) {
@@ -1130,10 +1123,9 @@
                 panelColors[current.key] = this.value;
                 putSetting(set, this.value);
             } else {
-                // Tools and Stats paint from their section colour: it is saved with
-                // the section, so the Save button turns dirty like for any edit.
+                // Tools and Stats paint from their section colour: autosaved like any field.
                 current.color = this.value;
-                setDirty(true);
+                saveSectionHeader({ color: this.value });
             }
             renderSectionList();
         });
@@ -1155,8 +1147,11 @@
         loadApiKey();
         renderNewItemFields('youtube');
         api('GET', '/api/widgets').then(function (w) { widgets = w || []; }).catch(function () {});
-        loadSections().catch(function (e) { toast('Error: ' + e.message, true); });
-        loadGroups().catch(function () { /* the list stays empty */ });
+        // The grouped list needs the groups first: without them every section would
+        // land in "No group" until the next render.
+        loadGroups()
+            .then(function () { return loadSections(); })
+            .catch(function (e) { toast('Error: ' + e.message, true); });
     }
 
     document.addEventListener('DOMContentLoaded', init);

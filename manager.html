@@ -21,7 +21,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png?v=1">
     <link rel="apple-touch-icon" sizes="180x180" href="favicon-180x180.png?v=1">
     <link rel="stylesheet" href="css/tokens.css?v=2">
-    <link rel="stylesheet" href="css/manager.css?v=124">
+    <link rel="stylesheet" href="css/manager.css?v=125">
 </head>
 <body>
 <div class="mgr" id="managerTopbar">
@@ -35,6 +35,7 @@
             <button id="tabAbout" class="tab">Settings</button>
         </div>
         <div class="topbar-actions">
+            <span id="mgrSaved" class="mgr-saved" aria-live="polite"></span>
             <button id="stopServerBtn" class="btn danger small" title="Stop the local server"><svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.4" y="6.4" width="11.2" height="11.2" rx="2"></rect></svg><span>Stop server</span></button>
         </div>
     </div>
@@ -81,7 +82,6 @@
                         </div>
                     </div>
                     <div class="editor-actions routine-head-actions">
-                        <button id="saveRoutineBtn" class="btn primary" title="Save the routine and all exercise changes">Save routine</button>
                         <button id="activateBtn" class="btn">Set as active</button>
                         <button id="dupRoutineBtn" class="btn">Duplicate</button>
                         <button id="deleteRoutineBtn" class="btn danger">Delete</button>
@@ -151,7 +151,6 @@
                         <select id="sGroup"></select>
                     </div>
                     <div class="editor-actions section-head-actions">
-                        <button id="saveSectionBtn" class="btn primary" title="Save the section and all item changes">Save</button>
                         <button id="delSectionBtn" class="btn danger">Delete</button>
                     </div>
                 </div>
@@ -590,7 +589,6 @@
                     <div id="catResources"></div>
                 </div>
                 <div class="editor-actions">
-                    <button id="saveCatalogBtn" class="btn primary" type="button">Save exercise</button>
                     <button id="archiveCatalogBtn" class="btn" type="button">Archive</button>
                     <button id="delCatalogBtn" class="btn danger" type="button">Delete</button>
                     <span id="catUsage" class="cat-usage"></span>
@@ -623,7 +621,6 @@
                     <textarea id="pathDesc" rows="2"></textarea>
                 </div>
                 <div class="editor-actions">
-                    <button id="savePathBtn" class="btn primary" type="button">Save path</button>
                     <button id="delPathBtn" class="btn danger" type="button">Delete</button>
                     <span id="pathUsage" class="cat-usage"></span>
                 </div>
@@ -705,7 +702,6 @@
                 </div>
                 <label class="gc-check"><input type="checkbox" id="guitarActive"> Active (available in the app)</label>
                 <div class="editor-actions">
-                    <button id="guitarSaveBtn" class="btn primary" type="button">Save guitar</button>
                     <button id="guitarArchiveBtn" class="btn" type="button">Archive</button>
                     <button id="guitarDeleteBtn" class="btn danger" type="button">Delete</button>
                     <span id="guitarLockNote" class="cat-usage"></span>
@@ -988,15 +984,15 @@
 <script src="js/theory.js?v=27"></script>
 <script src="js/chords.js?v=3"></script>
 <script src="js/chordDiagrams.js?v=2"></script>
-<script src="js/managerCommon.js?v=10"></script>
+<script src="js/managerCommon.js?v=11"></script>
 <script src="js/guitars.js?v=2"></script>
 <!-- the drum preset catalog comes from the widget itself (single source of truth) -->
 <script src="js/drumMachine.js?v=19"></script>
-<script src="js/manager.js?v=51"></script>
-<script src="js/managerExercises.js?v=13"></script>
-<script src="js/managerPaths.js?v=5"></script>
-<script src="js/managerSections.js?v=53"></script>
-<script src="js/managerGuitars.js?v=3"></script>
+<script src="js/manager.js?v=52"></script>
+<script src="js/managerExercises.js?v=14"></script>
+<script src="js/managerPaths.js?v=6"></script>
+<script src="js/managerSections.js?v=54"></script>
+<script src="js/managerGuitars.js?v=4"></script>
 <script src="js/songMeta.js?v=3"></script>
 <script src="js/chordLines.js?v=3"></script>
 <script src="js/managerSongbook.js?v=35"></script>

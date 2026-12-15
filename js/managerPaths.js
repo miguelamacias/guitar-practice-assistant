@@ -3,18 +3,12 @@
 (function (GPH) {
     'use strict';
 
-    const { $, api, toast } = GPH.mgr;
+    const { $, api, toast, autosave, saved } = GPH.mgr;
 
     let items = [];         // every path, from /api/paths
     let selectedId = null;  // path being edited
     let current = null;     // that path as returned by /api/paths/<id>
     let steps = [];         // working copy: [{catalog_exercise_id, name}]
-    let dirty = false;      // unsaved edits in the path editor
-
-    function setDirty(v) {
-        dirty = !!v;
-        GPH.mgr.setDirty('savePathBtn', v, 'Save the path');
-    }
 
     function span(cls, text) {
         const s = document.createElement('span');
@@ -49,13 +43,13 @@
         if (!keepUrl && paths) refreshFromCatalog(true);
     }
 
-    // Re-reads the catalog-dependent parts of the editor. `full` reloads the
-    // list too (fresh step names and slot counts); with unsaved edits only the
-    // "add exercise" pool is rebuilt, so nothing typed is lost.
+    // Re-reads the catalog-dependent parts of the editor: the list (fresh step names
+    // and slot counts) and, when moving to the paths panel, the add-step pool.
     function refreshFromCatalog(full) {
         if (!current) return;
-        if (dirty || !full) { renderAddOptions(); return; }
-        load();
+        saved().then(function () {
+            if (full) load(); else renderAddOptions();
+        });
     }
 
     // -------------------------------- List --------------------------------
@@ -83,6 +77,7 @@
     }
 
     async function load() {
+        await saved();
         try {
             const res = await api('GET', '/api/paths');
             items = res.paths || [];
@@ -102,10 +97,10 @@
         steps = [];
         if ($('pathEmpty')) $('pathEmpty').hidden = false;
         if ($('pathEditor')) $('pathEditor').hidden = true;
-        setDirty(false);
     }
 
     async function select(id) {
+        await saved();
         selectedId = id;
         try {
             current = await api('GET', '/api/paths/' + id);
@@ -125,7 +120,6 @@
                 ? 'Used by ' + current.slots + ' slot' + (current.slots === 1 ? '' : 's')
                 : 'Not used by any slot yet';
         }
-        setDirty(false);
         renderSteps();
         renderList();
     }
@@ -198,14 +192,14 @@
         if (!item) return;
         if (steps.some(function (s) { return s.catalog_exercise_id === cid; })) return;
         steps.push({ catalog_exercise_id: cid, name: item.name });
-        setDirty(true);
         renderSteps();
+        pushSteps();
     }
 
     function removeStep(cid) {
         steps = steps.filter(function (s) { return s.catalog_exercise_id !== cid; });
-        setDirty(true);
         renderSteps();
+        pushSteps();
     }
 
     // Drag & drop: the DOM order becomes the new order of the list.
@@ -220,8 +214,8 @@
                 const next = ids.map(function (id) { return byId[id]; }).filter(Boolean);
                 if (next.length !== steps.length) return;   // safety
                 steps = next;
-                setDirty(true);
                 renderSteps();
+                pushSteps();
             }
         });
     }
@@ -239,26 +233,56 @@
         } catch (e) { toast('Error: ' + e.message, true); }
     }
 
-    async function save() {
-        if (!current) return;
-        const name = ($('pathName').value || '').trim();
-        if (!name) { toast('The name cannot be empty', true); return; }
-        // An empty path is a valid path: it can be named and filled later, and a
-        // slot pointing at it simply falls back to the whole catalog for now.
-        try {
-            await api('PUT', '/api/paths/' + current.id,
-                { name: name, description: $('pathDesc').value || '' });
-            await api('PUT', '/api/paths/' + current.id + '/steps', {
-                steps: steps.map(function (s) {
-                    return { catalog_exercise_id: s.catalog_exercise_id };
-                })
-            });
-            setDirty(false);
-            await GPH.mgr.loadMeta(true);
-            document.dispatchEvent(new CustomEvent('paths:changed'));
-            await load();
-            toast('Path saved');
-        } catch (e) { toast('Error: ' + e.message, true); }
+    // Autosave: the name and the description travel together (update_path replaces
+    // both); the steps are one PUT of the whole ordered list, empty included.
+    function savePathInfo() {
+        if (!current) return Promise.resolve();
+        const nameInp = $('pathName');
+        const descInp = $('pathDesc');
+        const name = ((nameInp && nameInp.value) || '').trim();
+        if (!name) {
+            toast('The name cannot be empty', true);
+            if (nameInp) nameInp.value = current.name || '';
+            return Promise.resolve();
+        }
+        const description = (descInp && descInp.value) || '';
+        if (name === (current.name || '') && description === (current.description || '')) {
+            return Promise.resolve();
+        }
+        const id = current.id;
+        return autosave(function () {
+            return api('PUT', '/api/paths/' + id, { name: name, description: description })
+                .then(function (res) {
+                    if (res && res.id) current = res;
+                    const it = items.filter(function (p) { return p.id === id; })[0];
+                    if (it) { it.name = name; it.description = description; }
+                    renderList();
+                    return GPH.mgr.loadMeta(true).then(function () {
+                        document.dispatchEvent(new CustomEvent('paths:changed'));
+                    });
+                });
+        });
+    }
+
+    function pushSteps() {
+        if (!current) return Promise.resolve();
+        const id = current.id;
+        const payload = steps.map(function (s) {
+            return { catalog_exercise_id: s.catalog_exercise_id };
+        });
+        return autosave(function () {
+            return api('PUT', '/api/paths/' + id + '/steps', { steps: payload })
+                .then(function () {
+                    const it = items.filter(function (p) { return p.id === id; })[0];
+                    if (it) {
+                        it.steps = steps.map(function (s) {
+                            return { catalog_exercise_id: s.catalog_exercise_id, name: s.name };
+                        });
+                    }
+                    renderList();
+                    document.dispatchEvent(new CustomEvent('paths:changed'));
+                });
+        });
     }
 
     async function remove() {
@@ -269,6 +293,7 @@
                   : '');
         if (!confirm(msg)) return;
         try {
+            await saved();
             await api('DELETE', '/api/paths/' + current.id);
             selectedId = null;
             current = null;
@@ -289,10 +314,10 @@
         bind('catTabCatalog', function () { setPanel('catalog'); });
         bind('catTabPaths', function () { setPanel('paths'); });
         bind('newPathBtn', newPath);
-        bind('savePathBtn', save);
         bind('delPathBtn', remove);
-        bind('pathName', function () { setDirty(true); }, 'input');
-        bind('pathDesc', function () { setDirty(true); }, 'input');
+        // Each field saves on its own `change`: no Save button in this view.
+        bind('pathName', savePathInfo, 'change');
+        bind('pathDesc', savePathInfo, 'change');
         bindStepsSortable();
         const start = new URLSearchParams(window.location.search).get('panel');
         setPanel(start === 'paths' ? 'paths' : 'catalog', true);
