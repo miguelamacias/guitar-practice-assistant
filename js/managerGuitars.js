@@ -22,6 +22,8 @@
         const it = document.createElement('div');
         it.className = 'gc-item' + (g.id === selectedId ? ' selected' : '') +
             (g.active ? '' : ' is-archived');
+        // The selected row is tinted with the guitar's own colour (its dot's hex).
+        it.style.setProperty('--sec-color', g.color_hex || '#ff9800');
         const dot = document.createElement('span');
         dot.className = 'gc-item-dot';
         dot.style.background = g.color_hex || '#ff9800';

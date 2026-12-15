@@ -85,11 +85,24 @@
         s.style.color = (opt && opt.style.color) || COLOR_DEFS[0].text;
     }
 
+    // The active tab is remembered per browser so the Manager reopens on it; an
+    // explicit `?view=` from the app still wins (see init).
+    const VIEW_KEY = 'gphManagerView';
+    const VIEWS = ['routines', 'sections', 'about', 'exercises', 'guitars', 'songbook'];
+
+    function rememberView(which) {
+        try { localStorage.setItem(VIEW_KEY, which); } catch (e) { /* noop */ }
+    }
+
     function showView(which) {
-        if (which === activeView) return;      // clicking the tab already open: nothing to do
+        if (which === activeView) {            // clicking the tab already open: nothing to do
+            rememberView(which);
+            return;
+        }
         // The Songbook still has an explicit Save: leaving it with pending edits warns.
         if (activeView === 'songbook' && GPH.mgr.isDirty() &&
             !confirm('You have unsaved changes in this song. Discard them?')) return;
+        rememberView(which);
         activeView = which;
         document.body.classList.toggle('catalog-view', which === 'exercises');
         document.documentElement.classList.toggle('catalog-view', which === 'exercises');
@@ -157,29 +170,44 @@
     function sectionRow(s) {
         const pinned = !!s.key;
         const it = document.createElement('div');
-        it.className = 'section-item' + (pinned ? ' is-pinned' : ' has-drag') +
+        it.className = 'section-item' +
             (s.id === selectedId ? ' selected' : '') + (s.hidden ? ' is-hidden' : '');
         it.dataset.id = String(s.id);
-        if (!pinned) it.appendChild(GPH.mgr.dragHandle('Drag to reorder this section, or drop it on another group'));
-        const dot = document.createElement('span'); dot.className = 'section-dot'; dot.style.background = dotColor(s); it.appendChild(dot);
+        // The row's own colour drives the selection highlight (CSS reads --sec-color),
+        // so the selected tint never fights the dot next to it.
+        const secColor = dotColor(s);
+        it.style.setProperty('--sec-color', secColor);
+        // Same anatomy as every other row: the 18px lead column (where a group puts
+        // its caret), the colour dot, the name, and the actions floating over the
+        // right end on hover (see .row-actions) so the name keeps the whole width.
+        const lead = document.createElement('span');
+        lead.className = 'row-lead';
+        it.appendChild(lead);
+        const dot = document.createElement('span'); dot.className = 'section-dot'; dot.style.background = secColor; it.appendChild(dot);
         const untitled = GPH.mgr.isUntitled(s.title);
+        const nameBox = document.createElement('div');
+        nameBox.className = 'row-name';
         const nm = document.createElement('span');
         nm.className = 'sname' + (untitled ? ' is-untitled' : '');
         nm.textContent = untitled ? 'Untitled section' : s.title;
-        it.appendChild(nm);
-        if (s.key) {
+        nameBox.appendChild(nm);
+        if (pinned) {
             // A panel section: its rows are shown inside that panel, so it has no
-            // icon of its own and nothing to drag (see js/boards.js).
+            // icon of its own and nothing to drag (see js/boards.js). The tag rides
+            // right after the name, leaving the right edge free for the hover
+            // actions that float over it.
             const tag = document.createElement('span');
             tag.className = 'section-panel-tag';
             tag.textContent = 'fixed';
             tag.title = 'Shown inside the ' + (PANEL_NAMES[s.key] || s.key) + ' panel';
-            it.appendChild(tag);
+            nameBox.appendChild(tag);
         }
-        const hide = mkIconBtn(s.hidden ? 'eye-off' : 'eye',
+        it.appendChild(nameBox);
+        const actions = document.createElement('div');
+        actions.className = 'row-actions';
+        actions.appendChild(mkIconBtn(s.hidden ? 'eye-off' : 'eye',
             s.hidden ? 'Show this section' : 'Hide this section', null,
-            function (ev) { ev.stopPropagation(); toggleSectionHidden(s); });
-        it.appendChild(hide);
+            function (ev) { ev.stopPropagation(); toggleSectionHidden(s); }));
         if (!pinned) {
             const sib = movableInGroup(s.group_id);
             const at = sib.indexOf(s);
@@ -187,8 +215,11 @@
             up.disabled = at <= 0;
             const down = mkBtn('↓', 'Move down', null, function (ev) { ev.stopPropagation(); moveSectionById(s.id, 1); });
             down.disabled = at < 0 || at >= sib.length - 1;
-            it.appendChild(up); it.appendChild(down);
+            actions.appendChild(up); actions.appendChild(down);
+            // The grip closes the cluster: the far right of every draggable row.
+            actions.appendChild(GPH.mgr.dragHandle('Drag to reorder this section, or drop it on another group'));
         }
+        it.appendChild(actions);
         it.addEventListener('click', function () { selectSection(s.id); });
         return it;
     }
@@ -293,7 +324,10 @@
         const box = document.createElement('div');
         box.className = 'section-block' + (collapsed ? ' is-collapsed' : '');
         box.dataset.key = key;
-        if (group) box.dataset.gid = String(group.id);
+        if (group) {
+            box.dataset.gid = String(group.id);
+            box.dataset.id = String(group.id);      // the row id makeSortable reads
+        }
 
         const head = document.createElement('div');
         head.className = 'section-group-head';
@@ -313,11 +347,13 @@
         head.appendChild(toggle);
 
         if (group) {
+            // The colour is a dot like every other marker (the input is painted as a
+            // circle in CSS), so groups, sections and panels share one shape.
             const color = document.createElement('input');
             color.type = 'color';
             color.className = 'group-color';
             color.value = group.color || '#ff9800';
-            color.title = 'Group colour';
+            color.title = 'Click to change color';
             color.addEventListener('change', function () { saveGroup(group.id, { color: color.value }); });
             head.appendChild(color);
 
@@ -344,23 +380,24 @@
             });
             head.appendChild(name);
         } else {
+            const blank = document.createElement('span');
+            blank.className = 'section-dot is-blank';
+            head.appendChild(blank);
             const staticLabel = document.createElement('span');
-            staticLabel.className = 'group-static';
+            staticLabel.className = 'group-static is-name';
             staticLabel.textContent = 'No group';
             head.appendChild(staticLabel);
         }
-        const count = document.createElement('span');
-        count.className = 'group-count';
-        count.textContent = String(rows.length);
-        count.title = rows.length === 1 ? '1 section' : rows.length + ' sections';
-        head.appendChild(count);
 
+        // Same floating action cluster as a section row: the group's controls, then
+        // the grip closing it at the far right. None of it takes width from the name.
+        const actions = document.createElement('div');
+        actions.className = 'row-actions';
         const label = group ? (groupUntitled ? 'this group' : (group.name || 'group')) : 'No group';
         const add = mkBtn('', 'New section in "' + label + '"', null,
             function () { newSection(group ? group.id : null); }, 'plus');
         add.classList.add('group-add');
-        head.appendChild(add);
-
+        actions.appendChild(add);
         if (group) {
             const index = groups.indexOf(group);
             const up = mkBtn('↑', 'Move group up', null, function () { moveGroup(group.id, -1); });
@@ -369,8 +406,13 @@
             down.disabled = index < 0 || index >= groups.length - 1;
             const del = mkIconBtn('close', 'Delete this group (its sections stay, without a group)', 'danger',
                 function () { deleteGroup(group); });
-            head.appendChild(up); head.appendChild(down); head.appendChild(del);
+            actions.appendChild(up); actions.appendChild(down); actions.appendChild(del);
+            const grip = GPH.mgr.dragHandle('Drag to reorder this group');
+            grip.classList.add('group-drag');
+            actions.appendChild(grip);
         }
+        head.appendChild(actions);
+        head.classList.add('has-actions');
         box.appendChild(head);
 
         const body = document.createElement('div');
@@ -393,8 +435,8 @@
         if (!sections.length) {
             const d = document.createElement('div'); d.className = 'empty'; d.textContent = 'No sections yet.'; list.appendChild(d); return;
         }
-        // The same shape the app's boards show: fixed panels first, then one block per
-        // group (Groups order) and "No group" last.
+        // Two halves: the app's own sections (fixed panels, labelled "App Sections")
+        // and the user's (groups and loose sections, below "User sections").
         const pinned = sections.filter(function (s) { return s.key; });
         if (pinned.length) {
             const box = document.createElement('div');
@@ -404,7 +446,7 @@
             head.className = 'section-group-head';
             const label = document.createElement('span');
             label.className = 'group-static';
-            label.textContent = 'Panels';
+            label.textContent = 'App Sections';
             head.appendChild(label);
             box.appendChild(head);
             const body = document.createElement('div');
@@ -413,8 +455,22 @@
             box.appendChild(body);
             list.appendChild(box);
         }
+        // An empty "No group" block is just noise: it only shows when it has rows.
+        const loose = movableInGroup(null);
+        if (groups.length || loose.length) {
+            const halves = document.createElement('div');
+            halves.className = 'section-list-label';
+            halves.textContent = 'User sections';
+            list.appendChild(halves);
+        }
         groups.forEach(function (g) { list.appendChild(groupBlock(g, movableInGroup(g.id))); });
-        list.appendChild(groupBlock(null, movableInGroup(null)));
+        if (loose.length) list.appendChild(groupBlock(null, loose));
+        // Groups reorder by dragging their header grip; the blocks are the rows.
+        GPH.mgr.makeSortable(list, {
+            itemSelector: '.section-block[data-gid]',
+            handleSelector: '.group-drag',
+            onReorder: function (ids) { applyGroupDragOrder(ids); }
+        });
         bindSectionDrag();
     }
 
@@ -431,6 +487,18 @@
 
     async function applyGroupOrder(groupIds) {
         await applySectionOrder(flatWithGroupOrder(groupIds));
+    }
+
+    // Dragging a group header reorders the groups: same endpoint as the ↑↓ arrows.
+    async function applyGroupDragOrder(ids) {
+        const order = ids.map(function (id) { return Number(id); })
+            .filter(function (id) { return !isNaN(id); });
+        if (order.length !== groups.length) return;   // safety: a half list never wins
+        try {
+            await api('POST', '/api/section-groups/reorder', { order: order });
+            notify();
+        } catch (e) { toast('Error: ' + e.message, true); }
+        await loadGroups();
     }
 
     // ---- groups: the icon that holds a few sections --------------------------
@@ -925,47 +993,15 @@
         catch (e) { toast('Error: ' + e.message, true); }
     }
 
-    function mkInput(type, ph) {
-        const i = document.createElement('input'); i.type = type; if (ph) i.placeholder = ph; return i;
-    }
-
+    // The add form is only a type (plus which widget, when the type is a widget):
+    // pressing Add creates the item at once and the row it adds is its editor — tag,
+    // label and url save on their own change, as everywhere else in the Manager.
     function renderNewItemFields(kind) {
-        newFields = { chosenPath: null, autoTag: '', autoLabel: '' };
-        const head = $('newItemHead');
-        const tagSlot = $('newItemTag');
-        const labelSlot = $('newItemLabel');
-        const main = $('newItemMain');
-        if (!head || !tagSlot || !labelSlot || !main) return;
-        tagSlot.innerHTML = ''; labelSlot.innerHTML = ''; main.innerHTML = '';
-
-        // Same two-line grammar as the saved item rows: type + tag + label + Add on the
-        // first line, and the "main" control (URL / picker / widget) on the second.
-        const compact = (kind === 'divider');
-        head.className = 'add-head' + (compact ? ' add-head--compact' : '');
-        tagSlot.hidden = compact;
-
-        // Every field says what it is (Tag / Label / URL...) instead of relying on the
-        // placeholder alone; the placeholder only carries the hint.
-        const fieldBox = function (text) {
-            const box = document.createElement('label');
-            box.className = 'add-field';
-            const l = document.createElement('span');
-            l.className = 'add-field-label';
-            l.textContent = text;
-            box.appendChild(l);
-            return box;
-        };
-        const input = function (host, placeholder, labelText) {
-            const box = fieldBox(labelText || '');
-            const inp = mkInput('text', placeholder);
-            box.appendChild(inp);
-            host.appendChild(box);
-            return inp;
-        };
-
-        if (kind === 'divider') {
-            newFields.label = input(labelSlot, 'Optional', 'Text');
-        } else if (kind === 'widget') {
+        newFields = { widget: null };
+        const extra = $('newItemExtra');
+        if (!extra) return;
+        extra.innerHTML = '';
+        if (kind === 'widget') {
             const sel = document.createElement('select'); sel.id = 'newWidgetKey';
             // In Tools the panel mounts them; elsewhere a widget item is a collapsed
             // row, so all of them are allowed there.
@@ -973,88 +1009,44 @@
                 ? widgets.filter(function (w) { return PANEL_WIDGETS.indexOf(w.key) >= 0; })
                 : widgets;
             pool.forEach(function (w) { const o = document.createElement('option'); o.value = w.key; o.textContent = w.name; sel.appendChild(o); });
+            const box = document.createElement('label');
+            box.className = 'add-field';
+            const l = document.createElement('span');
+            l.className = 'add-field-label';
+            l.textContent = 'Widget';
+            box.appendChild(l);
+            box.appendChild(sel);
+            extra.appendChild(box);
             newFields.widget = sel;
-            const wbox = fieldBox('Widget');
-            wbox.appendChild(sel);
-            main.appendChild(wbox);
-            newFields.tag = input(tagSlot, 'Optional', 'Tag');
-            newFields.label = input(labelSlot, 'Optional', 'Label');
-        } else if (kind === 'folder' || kind === 'song' || kind === 'file') {
-            const pbox = document.createElement('div');
-            pbox.className = 'add-field';
-            const pl = document.createElement('span');
-            pl.className = 'add-field-label';
-            pl.textContent = 'Path';
-            pbox.appendChild(pl);
-            pbox.appendChild(mkBtn(kind === 'folder' ? 'Select folder' : 'Select file', 'Native dialog', 'primary', function () { choosePath(kind); }, kind === 'folder' ? 'folder' : 'file'));
-            newFields.pathInfo = document.createElement('span'); newFields.pathInfo.className = 'mini';
-            newFields.pathInfo.textContent = 'none selected';
-            pbox.appendChild(newFields.pathInfo);
-            main.appendChild(pbox);
-            newFields.tag = input(tagSlot, 'Optional', 'Tag');
-            newFields.label = input(labelSlot, 'Optional', 'Label');
-        } else {
-            newFields.url = input(main, 'https://\u2026', 'URL');
-            newFields.tag = input(tagSlot, 'Optional', 'Tag');
-            newFields.label = input(labelSlot, 'Optional', 'Label');
         }
-
-        // No second line when there is nothing to put there (divider).
-        const foot = main.parentElement;
-        if (foot) foot.hidden = !main.childNodes.length;
+        extra.hidden = !extra.childNodes.length;
     }
 
+    // Native dialog for the path kinds; returns the dialog answer (with the ID3 tags
+    // the server reads for songs) or null when cancelled.
     async function choosePath(kind) {
         try {
             const endpoint = kind === 'folder' ? '/api/dialog/folder' : '/api/dialog/file';
             // Only a Local song is expected to be audio: a Local file can be a PDF,
             // a chart or a spreadsheet, and the audio filter would hide it.
             const r = await api('POST', endpoint, kind === 'song' ? { audio: true } : {});
-            if (!r || !r.path) { toast('Cancelled'); return; }
-            newFields.chosenPath = r.path;
-            if (newFields.pathInfo) newFields.pathInfo.textContent = r.path;
-            // Label starts as the file (or folder) name from the dialog; an MP3 with
-            // ID3 tags replaces it with its real title below.
-            fillPickedName(r.path);
-            if (kind === 'song' || kind === 'file') applyPickedTags(r);
-        } catch (e) { toast('Error: ' + e.message, true); }
+            if (!r || !r.path) { toast('Cancelled'); return null; }
+            return r;
+        } catch (e) { toast('Error: ' + e.message, true); return null; }
     }
 
-    // The name of what was just chosen fills Label, the same default the Add button
-    // would use, so it is visible the moment the dialog closes. A label typed by hand
-    // is never overwritten: only an empty one or the value written here before.
-    function fillPickedName(path) {
-        const labelInp = newFields.label;
-        if (!labelInp) return;
-        const prev = newFields.autoLabel || '';
-        if (labelInp.value && labelInp.value !== prev) return;
-        labelInp.value = baseName(path);
-        newFields.autoLabel = labelInp.value;
-    }
-
-    // The server reads ID3 tags when the native file dialog closes. Fill Tag with
-    // the artist and Label with the title, but never overwrite something the user
-    // typed by hand. Tracking the last auto-filled values also clears them if a
-    // new file has no tags.
-    function applyPickedTags(r) {
-        const tagInp = newFields.tag;
-        const labelInp = newFields.label;
-        const prevTag = newFields.autoTag || '';
-        const prevLabel = newFields.autoLabel || '';
-        const artist = (r.artist || '').trim();
-        const title = (r.title || '').trim();
-        const fillTag = tagInp && (!tagInp.value || tagInp.value === prevTag);
-        const fillLabel = labelInp && (!labelInp.value || labelInp.value === prevLabel);
-        if (fillTag) tagInp.value = artist;
-        // No ID3 title (a PDF, a chart, an MP3 without tags): keep the file name.
-        if (fillLabel) labelInp.value = title || baseName(r.path);
-        // Only remember values we wrote ourselves: a value typed by hand must
-        // survive the next file selection.
-        newFields.autoTag = fillTag ? tagInp.value : prevTag;
-        newFields.autoLabel = fillLabel ? labelInp.value : prevLabel;
-        if (!artist && !title && /\.mp3$/i.test(r.path || '')) {
-            toast('No ID3 artist/title found in this MP3');
-        }
+    // After adding, the cursor lands on the field that matters for that kind: the URL
+    // for links, the label otherwise (the row's own fields are the editor).
+    function focusNewItem(kind) {
+        const rows = document.querySelectorAll('#itemList .item-row[data-iid]');
+        const row = rows[rows.length - 1];
+        if (!row) return;
+        const links = ['youtube', 'external', 'audio'];
+        const target = (links.indexOf(kind) >= 0 ? row.querySelector('input.item-url-input') : null)
+            || row.querySelector('.item-label');
+        if (!target) return;
+        target.focus();
+        if (target.select) target.select();
     }
 
     function baseName(p) {
@@ -1080,36 +1072,34 @@
         setTimeout(function () { row.classList.remove('is-new'); }, 1400);
     }
 
+    // Add creates the item straight away; the row it adds is its own editor (its
+    // fields autosave), the same gesture as every other create in the Manager.
     async function addItem() {
         if (!current) return;
         const kind = $('newItemKind').value;
         const body = { kind: kind, label: '', tag: '', url: '' };
         try {
-            if (kind === 'divider') {
-                body.label = newFields.label.value;
-            } else if (kind === 'widget') {
-                body.url = newFields.widget.value;
-                body.label = newFields.label.value || newFields.widget.options[newFields.widget.selectedIndex].textContent;
-                body.tag = newFields.tag ? newFields.tag.value : '';
-            } else if (kind === 'folder') {
-                if (!newFields.chosenPath) { toast('Choose a folder first', true); return; }
-                body.url = newFields.chosenPath;
-                body.label = (newFields.label && newFields.label.value) || baseName(newFields.chosenPath);
-                body.tag = (newFields.tag && newFields.tag.value) || '';
-            } else if (kind === 'song' || kind === 'file') {
-                if (!newFields.chosenPath) { toast('Choose a file first', true); return; }
-                body.url = kind === 'file' ? toFileUri(newFields.chosenPath) : newFields.chosenPath;
-                body.label = (newFields.label && newFields.label.value) || baseName(newFields.chosenPath);
-                body.tag = (newFields.tag && newFields.tag.value) || '';
-            } else {
-                body.url = newFields.url.value;
-                body.label = newFields.label.value;
-                body.tag = newFields.tag.value;
+            if (kind === 'widget') {
+                const sel = newFields.widget;
+                if (!sel || !sel.value) { toast('Pick a widget first', true); return; }
+                body.url = sel.value;
+                body.label = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent : '';
+            } else if (kind === 'folder' || kind === 'song' || kind === 'file') {
+                // The path comes from the native dialog; the label (and the tag, from
+                // the ID3 tags the server reads) arrive filled in, and stay editable
+                // in the row.
+                const picked = await choosePath(kind);
+                if (!picked) return;
+                body.url = kind === 'file' ? toFileUri(picked.path) : picked.path;
+                body.label = (picked.title || '').trim() || baseName(picked.path);
+                body.tag = (picked.artist || '').trim();
             }
+            // Links and dividers are born empty: they are filled in their own row.
             await saved();
             await api('POST', '/api/sections/' + current.id + '/items', body);
-            notify(); toast('Item added'); renderNewItemFields(kind); await loadSections(selectedId);
+            notify(); toast('Item added'); await loadSections(selectedId);
             markLastItemNew();
+            focusNewItem(kind);
         } catch (e) { toast('Error: ' + e.message, true); }
     }
 
@@ -1235,12 +1225,14 @@
         const tabExercises = $('tabExercises');
         if (tabExercises) tabExercises.addEventListener('click', function () { showView('exercises'); });
         // Deep link from the app: the Songbook buttons open the overlay on their
-        // own tab (`manager.html?view=songbook`). Unknown values fall back to
-        // routines, which is the view the page already shows.
+        // own tab (`manager.html?view=songbook`). Without one, reopen on the tab
+        // that was active last time; unknown values fall back to routines.
         try {
             const want = new URLSearchParams(location.search).get('view');
-            if (want && ['routines', 'sections', 'about', 'exercises', 'guitars',
-                'songbook'].indexOf(want) >= 0) showView(want);
+            const last = localStorage.getItem(VIEW_KEY);
+            const target = (want && VIEWS.indexOf(want) >= 0) ? want
+                : (VIEWS.indexOf(last) >= 0 ? last : '');
+            if (target) showView(target);
         } catch (e) { /* noop */ }
         $('newSectionBtn').addEventListener('click', function () { newSection(newSectionGroupId()); });
         const newGroupBtn = $('newGroupBtn');
@@ -1267,17 +1259,6 @@
         });
         $('newItemKind').addEventListener('change', function () { renderNewItemFields(this.value); });
         $('addItemBtn').addEventListener('click', addItem);
-        // Enter in any field of the add form adds the item, same as the button.
-        const addBox = document.querySelector('.add-item');
-        if (addBox) {
-            addBox.addEventListener('keydown', function (ev) {
-                if (ev.key !== 'Enter' || ev.shiftKey) return;
-                const t = ev.target;
-                if (!t || t.tagName !== 'INPUT') return;    // selects and buttons keep their Enter
-                ev.preventDefault();
-                addItem();
-            });
-        }
         var accentInput = $('accentColor');
         if (accentInput) {
             accentInput.addEventListener('input', function () { GPH.settings.applyAccent(this.value); });

@@ -21,7 +21,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png?v=1">
     <link rel="apple-touch-icon" sizes="180x180" href="favicon-180x180.png?v=1">
     <link rel="stylesheet" href="css/tokens.css?v=2">
-    <link rel="stylesheet" href="css/manager.css?v=129">
+    <link rel="stylesheet" href="css/manager.css?v=154">
 </head>
 <body>
 <div class="mgr" id="managerTopbar">
@@ -83,7 +83,7 @@
     <div class="layout">
         <div class="panel">
             <h2>Routines</h2>
-            <button id="newRoutineBtn" class="btn primary block">+ New routine</button>
+            <button id="newRoutineBtn" class="btn primary block"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.2v13.6"></path><path d="M5.2 12h13.6"></path></svg><span>New routine</span></button>
             <div id="routineList"></div>
         </div>
 
@@ -145,7 +145,7 @@
     <div class="layout">
         <div class="panel">
             <h2>Sections</h2>
-            <button id="newSectionBtn" class="btn primary block">+ New section</button>
+            <button id="newSectionBtn" class="btn primary block"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.2v13.6"></path><path d="M5.2 12h13.6"></path></svg><span>New section</span></button>
             <div id="sectionList"></div>
             <button id="newGroupBtn" class="btn block" title="A group holds a few sections under one icon in the app">+ New group</button>
         </div>
@@ -207,25 +207,22 @@
                 <div class="add-item">
                     <div class="item-row add-row">
                         <div class="add-head" id="newItemHead">
-                            <select id="newItemKind">
-                                <option value="youtube">YouTube</option>
-                                <option value="external">External link</option>
-                                <option value="audio">Web audio</option>
-                                <option value="divider">Divider</option>
-                                <option value="folder">Local folder</option>
-                                <option value="song">Local song</option>
-                                <option value="file">Local file</option>
-                                <option value="widget">Widget</option>
-                            </select>
-                            <div class="add-slot" id="newItemTag"></div>
-                            <div class="add-slot" id="newItemLabel"></div>
-                        </div>
-                        <div class="item-foot">
-                            <div class="add-main" id="newItemMain"></div>
-                        </div>
-                        <!-- The submit sits after every control of the form; Enter in
-                             any field adds too. -->
-                        <div class="add-actions">
+                            <label class="add-field">
+                                <span class="add-field-label">Type</span>
+                                <select id="newItemKind">
+                                    <option value="youtube">YouTube</option>
+                                    <option value="external">External link</option>
+                                    <option value="audio">Web audio</option>
+                                    <option value="divider">Divider</option>
+                                    <option value="folder">Local folder</option>
+                                    <option value="song">Local song</option>
+                                    <option value="file">Local file</option>
+                                    <option value="widget">Widget</option>
+                                </select>
+                            </label>
+                            <div class="add-slot" id="newItemExtra"></div>
+                            <!-- Add creates the item straight away: the row it adds is its
+                                 own editor (tag, label and url save on change). -->
                             <button id="addItemBtn" class="btn small" type="button">+ Add item</button>
                         </div>
                     </div>
@@ -239,8 +236,11 @@
     <div class="layout">
         <div class="panel catalog-list-panel">
             <h2>Songs <span class="sub" id="sbCount"></span></h2>
-            <button id="sbNewBtn" class="btn primary block" type="button">+ New song</button>
+            <button id="sbNewBtn" class="btn primary block" type="button"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.2v13.6"></path><path d="M5.2 12h13.6"></path></svg><span>New song</span></button>
             <div class="field">
+                <div class="cat-search">
+                    <input type="search" id="sbSearch" placeholder="Search songs…" autocomplete="off">
+                </div>
                 <select id="sbStatusFilter" aria-label="Status filter">
                     <option value="">All statuses</option>
                     <option value="preview">Preview</option>
@@ -251,9 +251,6 @@
                 <label class="gc-check"><input type="checkbox" id="sbShowHidden"> Show hidden</label>
             </div>
             <div id="sbSongList"></div>
-            <div class="cat-search">
-            <input type="search" id="sbSearch" placeholder="Search songs…" autocomplete="off">
-        </div>
         </div>
 
         <div class="panel catalog-editor-panel">
@@ -537,11 +534,13 @@
     <div class="layout">
         <div class="panel catalog-list-panel">
             <h2>Catalog <span class="sub" id="catCount"></span></h2>
-            <button id="newCatalogBtn" class="btn primary block" type="button">+ New exercise</button>
-            <div class="cat-search">
-            <input type="search" id="catSearch" placeholder="Search exercises…" autocomplete="off">
-        </div>
+            <div class="list-sticky">
+                <button id="newCatalogBtn" class="btn primary block" type="button"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.2v13.6"></path><path d="M5.2 12h13.6"></path></svg><span>New exercise</span></button>
+            </div>
             <div class="field">
+                <div class="cat-search">
+                    <input type="search" id="catSearch" placeholder="Search exercises…" autocomplete="off">
+                </div>
                 <select id="catSort">
                     <option value="name">Sort: name</option>
                     <option value="stale">Sort: least recently practised</option>
@@ -602,7 +601,9 @@
     <div id="catPanelPaths" class="layout" hidden>
         <div class="panel">
             <h2>Paths <span class="sub" id="pathCount"></span></h2>
-            <button id="newPathBtn" class="btn primary block" type="button">+ New path</button>
+            <div class="list-sticky">
+                <button id="newPathBtn" class="btn primary block" type="button"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.2v13.6"></path><path d="M5.2 12h13.6"></path></svg><span>New path</span></button>
+            </div>
             <div id="pathList"></div>
         </div>
 
@@ -636,7 +637,7 @@
     <div class="layout">
         <div class="panel">
             <h2>Guitars <span class="sub" id="guitarCount"></span></h2>
-            <button id="guitarNewBtn" class="btn primary block" type="button">+ Add guitar</button>
+            <button id="guitarNewBtn" class="btn primary block" type="button"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.2v13.6"></path><path d="M5.2 12h13.6"></path></svg><span>Add guitar</span></button>
             <div id="guitarList"></div>
             <h2 class="gc-archived-head">Archived <span class="sub" id="guitarArchivedCount"></span></h2>
             <div id="guitarArchivedList"></div>
@@ -712,7 +713,7 @@
         <h2>Practice areas</h2>
         <p class="about-note">Each slot belongs to one area. The Stats panel groups practice time by area.</p>
         <div id="areaList" class="area-list"></div>
-        <button id="addAreaBtn" class="btn primary block" type="button">+ Add area</button>
+        <button id="addAreaBtn" class="btn primary block" type="button"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.2v13.6"></path><path d="M5.2 12h13.6"></path></svg><span>Add area</span></button>
     </div>
 
     <div class="about-card">
@@ -948,14 +949,14 @@
 <script src="js/guitars.js?v=2"></script>
 <!-- the drum preset catalog comes from the widget itself (single source of truth) -->
 <script src="js/drumMachine.js?v=19"></script>
-<script src="js/manager.js?v=53"></script>
-<script src="js/managerExercises.js?v=15"></script>
+<script src="js/manager.js?v=54"></script>
+<script src="js/managerExercises.js?v=16"></script>
 <script src="js/managerPaths.js?v=9"></script>
-<script src="js/managerSections.js?v=57"></script>
-<script src="js/managerGuitars.js?v=4"></script>
+<script src="js/managerSections.js?v=66"></script>
+<script src="js/managerGuitars.js?v=5"></script>
 <script src="js/songMeta.js?v=3"></script>
 <script src="js/chordLines.js?v=3"></script>
-<script src="js/managerSongbook.js?v=35"></script>
+<script src="js/managerSongbook.js?v=36"></script>
 </body>
 </html>
 

@@ -62,6 +62,9 @@
         routines.forEach(function (r) {
             const item = document.createElement('div');
             item.className = 'routine-item' + (r.id === selectedId ? ' selected' : '');
+            // The active routine's dot is green: its selected row is tinted with that
+            // same colour (the rows with no colour of their own fall back to accent).
+            if (r.is_active) item.style.setProperty('--sec-color', 'var(--accent-green)');
 
             const untitled = GPH.mgr.isUntitled(r.name);
             const name = document.createElement('span');

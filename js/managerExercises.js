@@ -187,29 +187,47 @@
         // never confuses an area with a path that happens to share its id.
         const areaOrder = GPH.mgr.areas().map(function (a) { return a.id; });
         const pathOrder = (GPH.mgr.paths() || []).map(function (p) { return p.id; });
-        // An exercise in several paths shows under its first one; the row keeps
-        // the other tags, so nothing is hidden.
-        const groupOf = function (it) {
-            if (groupMode === 'path') {
-                const p = (it.paths || [])[0];
-                const at = p ? pathOrder.indexOf(p.id) : -1;
+        // By area each exercise has one place. By path an exercise is a step of as
+        // many paths as it was added to, so it shows in every one of them: a path's
+        // group lists its whole path (the row keeps the other path tags, except the
+        // one its group already names).
+        let entries;
+        if (groupMode === 'path') {
+            entries = [];
+            list.forEach(function (it) {
+                const paths = it.paths || [];
+                if (!paths.length) {
+                    entries.push({ it: it, g: { key: 'path:none', label: 'No path', rank: 901, pathId: null } });
+                    return;
+                }
+                paths.forEach(function (p) {
+                    const at = pathOrder.indexOf(p.id);
+                    entries.push({
+                        it: it,
+                        g: {
+                            key: 'path:' + p.id,
+                            label: p.name || ('Path ' + p.id),
+                            rank: at < 0 ? 900 : at,
+                            pathId: p.id
+                        }
+                    });
+                });
+            });
+        } else {
+            entries = list.map(function (it) {
+                const at = areaOrder.indexOf(it.area_id);
                 return {
-                    key: p ? 'path:' + p.id : 'path:none',
-                    label: p ? (p.name || ('Path ' + p.id)) : 'No path',
-                    rank: p ? (at < 0 ? 900 : at) : 901,
-                    pathId: p ? p.id : null
+                    it: it,
+                    g: {
+                        key: it.area_id || '',
+                        label: it.area || 'No area',
+                        rank: it.area_id ? (at < 0 ? 900 : at) : 901,
+                        pathId: null
+                    }
                 };
-            }
-            const at = areaOrder.indexOf(it.area_id);
-            return {
-                key: it.area_id || '',
-                label: it.area || 'No area',
-                rank: it.area_id ? (at < 0 ? 900 : at) : 901,
-                pathId: null
-            };
-        };
-        const entries = list.map(function (it) { return { it: it, g: groupOf(it) }; })
-            .sort(function (a, b) { return a.g.rank - b.g.rank; });
+            });
+        }
+        entries.sort(function (a, b) { return a.g.rank - b.g.rank; });
         const sizes = {};
         entries.forEach(function (e) { sizes[e.g.key] = (sizes[e.g.key] || 0) + 1; });
         let lastKey = null;

@@ -36,13 +36,15 @@ body {
    the same grammar as the app's boards. */
 .routine-item {
     display: flex; align-items: center; gap: 8px; padding: 6px 8px;
-    border-radius: 0 var(--r-row) var(--r-row) 0; cursor: pointer; margin-bottom: 2px;
+    border-radius: var(--r-row); cursor: pointer; margin-bottom: 2px;
     background: transparent; border: 0; box-shadow: inset 3px 0 0 transparent;
 }
 .routine-item:hover { background: var(--wash); }
+/* Selected: the row's own colour when it has one (the active routine is green),
+   else the app accent. The bar is an inset shadow, so it follows the radius. */
 .routine-item.selected {
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-    box-shadow: inset 3px 0 0 var(--accent);
+    background: color-mix(in srgb, var(--sec-color, var(--accent)) 16%, var(--bg-color));
+    box-shadow: inset 3px 0 0 var(--sec-color, var(--accent));
 }
 .routine-item .rname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .r-total { font-size: var(--fs-micro); color: var(--muted); white-space: nowrap; }
@@ -63,7 +65,14 @@ body {
     font-family: inherit;
 }
 .btn:hover { background: var(--line-strong); }
-.btn.primary { background: var(--accent); border-color: var(--accent); }
+/* Primary action: the accent as an outline, not a flat fill — the same family as
+   the top bar's ghost "Stop server", but with a full accent hairline: a softened
+   one reads as disabled. A wash on hover, like the app's outlined controls. */
+.btn.primary {
+    background: transparent; color: var(--accent);
+    border-color: var(--accent);
+}
+.btn.primary:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .btn.danger { color: var(--accent-red); border-color: color-mix(in srgb, var(--accent-red) 45%, transparent); }
 .btn.small { padding: 2px 8px 4px; font-size: var(--fs-micro); }
 .btn.small.icon-btn {
@@ -80,6 +89,15 @@ body {
 /* Create buttons moved to the top of their panel: they need air below them,
    not above (the ones still at the bottom, like + Add area, keep margin-top). */
 .panel > .btn.block { margin-top: 0; margin-bottom: 8px; }
+/* The add button of a list that scrolls in its own panel (catalog and paths) stays
+   pinned at the top, so the next row can be added without scrolling back up. The
+   wrapper paints the opaque strip under the button that the rows scroll beneath. */
+.list-sticky {
+    position: sticky; top: 0; z-index: 3;
+    padding-bottom: 8px;
+    background: var(--bg-color);
+}
+.list-sticky .btn.block { margin-top: 0; margin-bottom: 0; }
 /* Unsaved changes: the Save button gets a soft highlight (no size change) */
 .btn.is-dirty {
     border-color: rgba(255, 179, 0, 0.75);
@@ -149,9 +167,6 @@ select {
 .item-row.has-drag > .item-head,
 .item-row.has-drag > .item-foot,
 .item-row.has-drag > .song-list { grid-column: 2; }
-/* The sections list is a flex row: the grip is just another item */
-.section-item.has-drag { padding-left: 4px; }
-.section-item > .drag-handle { margin-right: -2px; }
 /* Rows inside an editor: hairlines and air, never a card inside the block. */
 .exercise {
     background: transparent; border: 0; border-bottom: 1px solid var(--line-soft);
@@ -173,32 +188,76 @@ select {
 
 /* Sections manager */
 /* The list is grouped the way the app's boards show it: a header per group (or
-   "Panels" / "No group") and its sections underneath. */
+   "Panels" / "No group") and its sections underneath. Every row — panel, group or
+   section — shares one anatomy: the 18px lead column (where a group puts its
+   caret), the colour dot, the name, and an action cluster floating over the right
+   end on hover, so the name keeps the whole width. */
 .section-group-head {
-    display: flex; align-items: center; gap: 6px;
-    margin: 12px 0 4px; padding: 0 2px 4px; border-bottom: 1px solid var(--line);
+    position: relative;
+    display: flex; align-items: center; gap: 8px;
+    margin: 0 0 4px; padding: 2px 4px 4px 2px;
+    color: var(--muted); font-size: var(--fs-micro);
+    text-transform: uppercase; letter-spacing: 0.6px;
+    background: var(--row-bg, transparent);
+    --row-bg: transparent;
+}
+.section-group-head.has-actions:hover,
+.section-group-head.has-actions:focus-within { --row-bg: var(--surface); }
+/* Blocks are separated like blocks, not like rows: Panels, then each group. */
+.section-block + .section-block { margin-top: 16px; }
+/* The "User sections" label itself separates the two halves of the tree: no line. */
+.section-list-label {
+    margin: 20px 0 6px; padding: 0 4px 0 2px;
     color: var(--muted); font-size: var(--fs-micro);
     text-transform: uppercase; letter-spacing: 0.6px;
 }
-.section-group-head:first-child { margin-top: 0; }
-.section-group-head .section-dot { width: 8px; height: 8px; }
 .section-group-body { display: flex; flex-direction: column; }
+/* Sections hang under their group: a plain indent (no guide lines, the tab alone
+   reads as the hierarchy). Panels are a top-level block. */
+.section-block:not(.is-panels) > .section-group-body {
+    padding-left: 24px;
+}
 .section-item {
-    display: flex; align-items: center; gap: 8px; padding: 6px 8px;
-    border-radius: 0 var(--r-row) var(--r-row) 0; cursor: pointer; margin-bottom: 2px;
-    background: transparent; border: 0; box-shadow: inset 3px 0 0 transparent;
+    position: relative;
+    display: flex; align-items: center; gap: 8px; padding: 6px 4px 6px 2px;
+    border-radius: var(--r-row); cursor: default; margin-bottom: 2px;
+    background: var(--row-bg, transparent); border: 0;
+    box-shadow: inset 3px 0 0 transparent;
+    --row-bg: transparent;
+    /* A step under the group headers: rows are leaves, groups are the entity. */
+    font-size: var(--fs-label);
 }
-.section-item:hover { background: var(--wash); }
+.section-item:hover, .section-item:focus-within { --row-bg: var(--surface); }
+/* Selected: tinted with the section's own colour (the row sets --sec-color), so it
+   never fights the dot beside it; the bar follows the row's rounded corners. The
+   tint is mixed over the page colour (not transparent) so the hover actions can
+   paint the same colour behind themselves. */
 .section-item.selected {
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-    box-shadow: inset 3px 0 0 var(--accent);
+    --row-bg: color-mix(in srgb, var(--sec-color, var(--accent)) 16%, var(--bg-color));
+    box-shadow: inset 3px 0 0 var(--sec-color, var(--accent));
 }
-/* Row actions stay quiet until the row is hovered or has focus inside it. */
-.section-item > .btn { opacity: 0; transition: opacity 0.12s; }
-.section-item:hover > .btn, .section-item:focus-within > .btn { opacity: 1; }
-.section-item > .drag-handle { opacity: 0.55; transition: opacity 0.12s; }
-.section-item:hover > .drag-handle, .section-item:focus-within > .drag-handle { opacity: 1; }
 .section-item.is-hidden, .item-row.is-hidden { opacity: 0.55; }
+/* The lead column is the caret's column: empty on panels and sections so every dot
+   lines up, the collapse caret on a group header. */
+.row-lead { flex: 0 0 18px; }
+.row-name { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; }
+/* Row actions: quiet until the row is hovered or holds focus, and absolutely placed
+   so they never take width from the name. The gradient fades into the row's own
+   background, covering whatever sits under the buttons. */
+.row-actions {
+    position: absolute; right: 2px; top: 50%; transform: translateY(-50%);
+    display: flex; align-items: center; gap: 2px;
+    padding: 2px 2px 2px 12px; border-radius: var(--r-row);
+    background: linear-gradient(90deg, transparent, var(--row-bg, var(--surface)) 12px);
+    opacity: 0; pointer-events: none; transition: opacity 0.12s;
+}
+.section-item:hover > .row-actions, .section-item:focus-within > .row-actions,
+.section-group-head:hover > .row-actions, .section-group-head:focus-within > .row-actions {
+    opacity: 1; pointer-events: auto;
+}
+/* While the group name is being typed the actions step aside: no button covers the
+   field being edited. */
+.section-group-head > .group-name:focus ~ .row-actions { opacity: 0; pointer-events: none; }
 .item-actions .item-move {
     max-width: 155px; height: 28px; padding: 0 20px 0 6px; font-size: var(--fs-micro);
     /* `background-color`: the shorthand would wipe the chevron the global `select`
@@ -207,13 +266,18 @@ select {
     border-radius: var(--r-row); cursor: pointer;
 }
 .section-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
-.section-item .sname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* "No group" has no colour: the dot is a quiet hollow circle so the column lines up. */
+.section-dot.is-blank { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.section-item .sname {
+    flex: 0 1 auto; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 /* A panel section: its rows live inside a fixed panel, so it has no icon of its own
-   and nothing to hide. */
+   and nothing to hide. Quiet text right after the name, not another pill. */
 .section-panel-tag {
-    flex: 0 0 auto; font-size: var(--fs-nano); font-weight: 700; letter-spacing: 0.08em;
-    text-transform: uppercase; color: var(--muted);
-    border: 1px solid var(--line-strong); border-radius: 999px; padding: 1px 7px;
+    flex: 0 0 auto; margin-left: 2px;
+    font-size: var(--fs-nano); font-weight: 600; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--muted-dim);
 }
 /* Section editor header: title + color + group + actions on a single line */
 .section-head-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 12px; }
@@ -237,23 +301,34 @@ select {
 .section-block.is-drop { outline: 2px dashed var(--accent); outline-offset: 2px; }
 .section-block.is-collapsed > .section-group-body { display: none; }
 .group-toggle {
-    flex: 0 0 auto; width: 16px; height: 22px; padding: 0;
+    flex: 0 0 18px; width: 18px; height: 22px; padding: 0;
     display: inline-flex; align-items: center; justify-content: center;
-    background: transparent; border: 0; cursor: pointer; color: inherit;
+    background: transparent; border: 0; cursor: default; color: inherit;
 }
 .group-toggle::before { content: '\25be'; font-size: var(--fs-body); line-height: 1; text-transform: none; }
 .section-block.is-collapsed .group-toggle::before { content: '\25b8'; }
 .group-toggle:hover { color: var(--text-strong); }
-.group-static { flex: 1 1 auto; }
-.group-count { flex: 0 0 auto; color: var(--muted); font-size: var(--fs-nano); }
-.group-color {
-    flex: 0 0 auto; width: 22px; height: 22px; padding: 0; cursor: pointer;
-    background: var(--surface-sunk); border: 1px solid var(--line-strong); border-radius: var(--r-row);
+.group-static { flex: 0 1 auto; }
+/* "No group" is a group-like header, not a block title: it reads at the group size. */
+.group-static.is-name {
+    font-size: var(--fs-lead); font-weight: 600; text-transform: none;
+    letter-spacing: 0; color: var(--text-strong);
 }
+/* The group colour is a dot like every other marker: the input is painted as a 12px
+   circle, the same size and shape as .section-dot. It gets a picker cursor
+   (crosshair) — rows keep the plain arrow — so it reads as the one colour control. */
+.group-color {
+    flex: 0 0 auto; width: 12px; height: 12px; padding: 0; cursor: crosshair;
+    -webkit-appearance: none; appearance: none;
+    background: transparent; border: 0; border-radius: 50%; overflow: hidden;
+}
+.group-color::-webkit-color-swatch-wrapper { padding: 0; }
+.group-color::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.group-color::-moz-color-swatch { border: 0; border-radius: 50%; }
 .group-name {
-    flex: 1 1 90px; min-width: 0; height: 24px; box-sizing: border-box;
-    background: var(--surface-sunk); color: var(--text-color); border: 1px solid var(--line-strong); border-radius: var(--r-row);
-    padding: 0 8px; font: inherit; font-size: var(--fs-label); text-transform: none; letter-spacing: 0;
+    flex: 1 1 auto; min-width: 0; height: 24px; box-sizing: border-box;
+    background: var(--surface-sunk); color: var(--text-strong); border: 1px solid var(--line-strong); border-radius: var(--r-row);
+    padding: 0 8px; font: inherit; font-size: var(--fs-lead); font-weight: 600; text-transform: none; letter-spacing: 0;
 }
 .section-group-head .btn { padding: 0 6px; height: 22px; line-height: 1; font-size: var(--fs-label); }
 .section-group-head .group-add { padding: 0 5px; }
@@ -271,29 +346,28 @@ select {
 .add-ex .ex-fields { align-items: end; }
 /* Placeholder names ("New Section"...) are shown as "Untitled <kind>" in grey. */
 .is-untitled { color: var(--muted); }
-/* "Add item" row: same two-line grammar as the saved item rows */
-.add-row { border-bottom: 1px dashed var(--line-strong); }
-.add-head { display: grid; grid-template-columns: 170px 190px 1fr; gap: 8px; align-items: center; }
-.add-head--compact { grid-template-columns: 170px 1fr; }
+/* "Add item" row: just the type (plus the widget chooser when that is the type) and
+   the button right beside it. Add creates the item; its own row is the editor. */
+/* The add form is the same band, dashed and unfilled: it reads as "a row to come". */
+.item-row.add-row,
+.item-row.add-row:hover,
+.item-row.add-row:focus-within { background: transparent; }
+.item-row.add-row { border: 1px dashed var(--line-strong); }
+.add-head { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
+.add-head > .add-field { flex: 0 0 170px; }
+#newItemExtra { flex: 0 0 190px; }
 .add-head select { width: 100%; min-width: 0; }
-.add-row .item-foot[hidden] { display: none; }
-/* Submit row of the add form: after every field, right aligned. */
-.add-actions { display: flex; justify-content: flex-end; margin-top: 8px; }
+/* The button shares one control height with the selects beside it, so they sit on
+   the same line instead of the button riding low next to a taller select. */
+.add-head select, .add-head #addItemBtn { height: 30px; box-sizing: border-box; }
+#addItemBtn { padding: 0 10px; }
 /* The row that was just added: lit for a moment so it is not missed. */
 .item-row.is-new { animation: item-new 1.4s ease-out; }
 @keyframes item-new {
     0%, 60% { box-shadow: inset 3px 0 0 var(--accent); background-color: color-mix(in srgb, var(--accent) 12%, var(--surface-sunk)); }
     100% { box-shadow: inset 3px 0 0 transparent; }
 }
-.add-main { flex: 1 1 auto; min-width: 0; display: flex; gap: 8px; align-items: center; }
-.add-main > input[type=text] { flex: 1 1 auto; min-width: 0; }
-.add-main > #newWidgetKey { flex: 0 1 260px; }
-.add-main .mini { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The action is not a flexible item: with a long path the text gives way, not the
-   button (a shrunk flex item wraps its label onto two lines). */
-.add-main > .btn { flex: 0 0 auto; white-space: nowrap; }
 /* (The Sections editor column already gets minmax(0, 1fr) from the shared .layout.) */
-@media (max-width: 760px) { .add-head, .add-head--compact { grid-template-columns: 1fr; }}
 /* Form fields that live next to text inputs: same control as the inputs.
    #sGroup belongs to the section editor, next to the title and subtitle fields.
    #catArea is the Area select of the exercise editor. */
@@ -308,11 +382,27 @@ select {
 /* Section color picker: only as wide as the longest option ("Deep Orange") + arrow,
    plus a little slack for future colors. */
 #sColor { width: 140px; max-width: 100%; align-self: flex-start; }
-.item-row { background: transparent; border: 0; border-bottom: 1px solid var(--line-soft); border-radius: 0; padding: 12px 0; margin-bottom: 0; }
+/* Item rows are a "ghost band": a wash fill with its own radius and no frame, so
+   each item reads as a group without boxing (the inputs keep their own borders). */
+.item-row {
+    background: var(--wash);
+    border: 0;
+    border-radius: var(--r-row);
+    padding: 8px 10px;
+    margin-bottom: 4px;
+}
+.item-row:hover, .item-row:focus-within { background: var(--line-soft); }
+/* The grip centres on the first line of controls: it shares grid row 1 with the
+   item head, so align-self does the alignment whatever the controls' height is. */
+.item-row.has-drag > .drag-handle { align-self: center; margin-top: 0; }
+/* Measured on the real page: box centres match exactly, but the text ink inside the
+   inputs sits 1px below its box centre (font metrics), so the grip takes that pixel
+   back to look centred with the words, not just with the boxes. */
+.item-row.has-drag > .drag-handle { transform: translateY(1px); }
 .item-head { display: grid; grid-template-columns: 108px 150px 1fr; gap: 8px; align-items: center; }
 .item-head input { min-width: 0; }
 .item-head--divider { grid-template-columns: 108px 1fr auto; }
-.item-foot { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.item-foot { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
 .item-foot > input, .item-foot > .item-url { flex: 1; min-width: 0; }
 @media (max-width: 760px) { .item-head { grid-template-columns: 1fr; }}
 .item-kind { font-size: var(--fs-micro); text-transform: uppercase; color: var(--muted); letter-spacing: 0.5px; }
@@ -673,21 +763,26 @@ body.catalog-view .catalog-editor-panel {
    chosen its label is a placeholder. */
 .ex-res-trigger.is-placeholder { color: var(--muted); }
 
+/* Search boxes live in the list column, stacked with its selects: same width and
+   look as the other controls there (they used to be a 240px box in the header). */
+.cat-search { display: flex; }
 .cat-search input {
-    width: 240px; padding: 6px 8px; font-family: inherit; font-size: var(--fs-body);
+    width: 100%; padding: 6px 8px; font-family: inherit; font-size: var(--fs-body);
     background: var(--surface-sunk); color: var(--text-color); border: 1px solid var(--line-strong);
     border-radius: var(--r-row);
 }
 .cat-search input:focus { outline: none; border-color: var(--accent); }
 .cat-item {
     display: flex; flex-direction: column; gap: 2px;
-    padding: 6px 8px; border-radius: 0 var(--r-row) var(--r-row) 0; cursor: pointer;
+    padding: 6px 8px; border-radius: var(--r-row); cursor: pointer;
     box-shadow: inset 3px 0 0 transparent;
 }
 .cat-item:hover { background: var(--wash); }
+/* Selected: same rounded row as the sections list (accent, or --sec-color if the
+   row carries one). */
 .cat-item.selected {
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-    box-shadow: inset 3px 0 0 var(--accent);
+    background: color-mix(in srgb, var(--sec-color, var(--accent)) 16%, var(--bg-color));
+    box-shadow: inset 3px 0 0 var(--sec-color, var(--accent));
 }
 /* Section headers of the catalog list (grouped by area, click to collapse). */
 .cat-group {
@@ -717,7 +812,8 @@ body.catalog-view .catalog-editor-panel {
    the tag is clipped to the column; the full name stays in its tooltip. */
 .cat-tag-path {
     max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    color: var(--accent);
+    /* Neutral like the other tags: the accent is for actions, not for labels. */
+    color: var(--muted);
 }
 .cat-name { font-size: var(--fs-body); }
 .cat-meta { font-size: var(--fs-micro); color: var(--muted); }
@@ -752,13 +848,15 @@ body.catalog-view .catalog-editor-panel {
 .gc-archived-head { margin-top: 18px !important; }
 .gc-item {
     display: flex; align-items: center; gap: 8px; padding: 6px 8px; margin-bottom: 2px;
-    border: 0; border-radius: 0 var(--r-row) var(--r-row) 0; cursor: pointer;
+    border: 0; border-radius: var(--r-row); cursor: pointer;
     box-shadow: inset 3px 0 0 transparent;
 }
 .gc-item:hover { background: var(--wash); }
+/* Selected: tinted with the guitar's own colour (the row sets --sec-color from the
+   same hex as its dot), rounded like the sections list. */
 .gc-item.selected {
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-    box-shadow: inset 3px 0 0 var(--accent);
+    background: color-mix(in srgb, var(--sec-color, var(--accent)) 16%, var(--bg-color));
+    box-shadow: inset 3px 0 0 var(--sec-color, var(--accent));
 }
 .gc-item.is-archived { opacity: 0.66; }
 .gc-item-dot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; }
@@ -846,14 +944,16 @@ body.catalog-view .catalog-editor-panel {
 /* Song list: name, musical summary and how much it has been practised. */
 .sb-item {
     display: flex; align-items: center; gap: 9px; padding: 6px 8px;
-    border: 0; border-radius: 0 var(--r-row) var(--r-row) 0;
+    border: 0; border-radius: var(--r-row);
     background: transparent; margin-bottom: 2px; cursor: pointer;
     box-shadow: inset 3px 0 0 transparent;
 }
 .sb-item:hover { background: var(--wash); }
+/* Selected: tinted with the song's status colour (the row sets --sec-color as its
+   dot does), rounded like the sections list. */
 .sb-item.selected {
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-    box-shadow: inset 3px 0 0 var(--accent);
+    background: color-mix(in srgb, var(--sec-color, var(--accent)) 16%, var(--bg-color));
+    box-shadow: inset 3px 0 0 var(--sec-color, var(--accent));
 }
 .sb-item.is-hidden-song { opacity: 0.6; }
 .sb-item-text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }

@@ -359,7 +359,11 @@
             card.type = 'button';
             card.dataset.toolKey = tool.dataset.key;
             card.appendChild(el('span', 'bd-dot'));
-            card.appendChild(el('span', 'bd-card-name', tool.dataset.label || tool.dataset.key));
+            const toolName = tool.dataset.label || tool.dataset.key;
+            // The name clips with an ellipsis: the card carries the full one as its
+            // tooltip, like the other truncated names in the app.
+            card.title = toolName;
+            card.appendChild(el('span', 'bd-card-name', toolName));
             card.addEventListener('click', function () { pick(tool.dataset.key); });
             grid.appendChild(card);
             holder.appendChild(tool);
@@ -518,6 +522,8 @@
         card.style.setProperty('--s', sec.color || '#ff9800');
         card.setAttribute('aria-expanded', String(open));
         card.appendChild(el('span', 'bd-dot'));
+        // Same as the tool cards: the clipped title stays readable on hover.
+        card.title = sec.title || '';
         card.appendChild(el('span', 'bd-card-name', sec.title));
         const n = count(sec);
         card.appendChild(el('span', 'bd-card-count', n ? String(n) : ''));
