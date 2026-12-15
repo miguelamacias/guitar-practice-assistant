@@ -2976,25 +2976,34 @@
                 }
             } else if (kind === 'metronome') {
                 if (document.getElementById('metronomeBox') && GPH.metronome) {
-                    expandWidget('metronomeBox');
+                    // cfg.auto === false: load tempo and settings but do not start, so
+                    // the slot can be read or tried first and the metronome waits for
+                    // its own Play button.
+                    const auto = !(res.cfg && res.cfg.auto === false);
+                    if (auto) expandWidget('metronomeBox');
                     if (GPH.rhythm) GPH.rhythm.setBpm(bpm || 120);
                     else GPH.metronome.updateBpm(bpm || 120);
                     // Saved signature + pattern of this exercise (may be absent)
                     if (GPH.metronome.applyConfig) GPH.metronome.applyConfig(res.cfg);
                     // The metronome's Play is its own: the drums stay as they are.
-                    if (GPH.metronome.start) GPH.metronome.start();
-                    else GPH.metronome.toggleMetronome();
+                    if (auto) {
+                        if (GPH.metronome.start) GPH.metronome.start();
+                        else GPH.metronome.toggleMetronome();
+                    }
                     markToolUsed('metronome');
                 }
             } else if (kind === 'drums') {
                 if (document.getElementById('drumMachineBox') && GPH.drumMachine) {
-                    expandWidget('drumMachineBox');
+                    const auto = !(res.cfg && res.cfg.auto === false);
+                    if (auto) expandWidget('drumMachineBox');
                     if (GPH.rhythm) GPH.rhythm.setBpm(bpm || 120);
                     else GPH.drumMachine.updateDrumBpm(bpm || 120);
                     // Saved signature + style + grid + swing of this exercise
                     if (GPH.drumMachine.applyConfig) GPH.drumMachine.applyConfig(res.cfg);
-                    if (GPH.drumMachine.start) GPH.drumMachine.start();
-                    else GPH.drumMachine.toggleDrumMachine();
+                    if (auto) {
+                        if (GPH.drumMachine.start) GPH.drumMachine.start();
+                        else GPH.drumMachine.toggleDrumMachine();
+                    }
                     markToolUsed('drums');
                 }
             } else if (kind === 'fretboard') {
@@ -3043,9 +3052,14 @@
                 r.bpm = bpmVal;
                 changed = true;
             }
-            if (cfgVal && !sameCfg(r.cfg, cfgVal)) {
-                r.cfg = cfgVal;
-                changed = true;
+            if (cfgVal) {
+                // The widget only reports its own settings: flags kept on the resource
+                // (`auto`, start on play) have to survive the write.
+                cfgVal = Object.assign({}, r.cfg || {}, cfgVal);
+                if (!sameCfg(r.cfg, cfgVal)) {
+                    r.cfg = cfgVal;
+                    changed = true;
+                }
             }
         });
         if (!changed) return;

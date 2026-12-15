@@ -414,6 +414,13 @@ label.sub-check input { margin: 0; flex: 0 0 auto; }
 /* The widget settings live inside the same row: the wrapper only groups them so
    they can be shown/hidden by kind, it does not create a box of its own. */
 .ex-res-cfgbox { display: contents; }
+/* "Start on play" of a metronome / drum machine resource: the label is the clickable
+   area, so the tiny box needs no margin of its own. */
+.ex-res-auto-wrap {
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+    font-size: var(--fs-label); color: var(--muted); cursor: pointer;
+}
+.ex-res-auto-wrap input { margin: 0; accent-color: var(--accent); }
 /* Theory resource parameters (root / scale / key / mode / quality) */
 .ex-theory { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .ex-th-field { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-label); color: var(--muted); }

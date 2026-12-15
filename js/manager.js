@@ -954,6 +954,21 @@
             cfgBox.appendChild(resSel);
             cfgBox.appendChild(swingSel);
 
+            // "Start on play": a widget resource loads its tempo and settings when the
+            // slot plays. Off, it loads them but nothing starts: the slot can be read
+            // or tried first and the metronome waits for its own Play button.
+            const autoWrap = document.createElement('label');
+            autoWrap.className = 'ex-res-auto-wrap';
+            autoWrap.title = 'Start the metronome / drum machine when the slot plays' +
+                ' (off: load the saved tempo only)';
+            const autoChk = document.createElement('input');
+            autoChk.type = 'checkbox';
+            autoChk.className = 'ex-res-auto';
+            autoChk.checked = !(line._resCfg && line._resCfg.auto === false);
+            autoWrap.appendChild(autoChk);
+            autoWrap.appendChild(document.createTextNode('Start on play'));
+            cfgBox.appendChild(autoWrap);
+
             const thBox = document.createElement('div');
             thBox.className = 'ex-theory';
 
@@ -1414,6 +1429,10 @@
         if (raw.res) cfg.res = parseInt(raw.res, 10);
         if (raw.swing === 'on') cfg.swing = true;
         else if (raw.swing === 'off') cfg.swing = false;
+        // "Start on play" off: the flag is stored only when it is off, so a resource
+        // without it keeps behaving like it always did (it starts).
+        const autoIn = line.querySelector('.ex-res-auto');
+        if (autoIn && !autoIn.checked) cfg.auto = false;
         return cfg;
     }
 
