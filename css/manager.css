@@ -839,7 +839,6 @@ body.catalog-view .catalog-editor-panel {
 .sb-artist-field { flex: 1 1 220px; min-width: 160px; }
 .sb-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .sb-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.sb-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .sb-panel[hidden] { display: none; }
 .sb-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
 .sb-toolbar .mini { margin-left: auto; }

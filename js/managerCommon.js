@@ -92,9 +92,6 @@
         return done;
     }
 
-    // True while any write is in flight or queued.
-    function isSaving() { return saving > 0; }
-
     // Resolves when everything queued so far is written (failed writes included).
     function saved() { return saveChain; }
 
@@ -296,7 +293,7 @@
 
     GPH.mgr = {
         $: $, api: api, toast: toast, notify: notify, bc: bc, setDirty: setDirty,
-        isDirty: isDirty, autosave: autosave, saved: saved, isSaving: isSaving,
+        isDirty: isDirty, autosave: autosave, saved: saved,
         debounce: debounce, isUntitled: isUntitled,
         dragHandle: dragHandle, makeSortable: makeSortable,
         loadMeta: loadMeta, areas: areas, catalog: catalog, paths: paths,

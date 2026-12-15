@@ -153,6 +153,7 @@
             del.className = 'btn small danger path-step-del';
             del.textContent = '\u00d7';
             del.title = 'Remove this step from the path';
+            del.setAttribute('aria-label', del.title);
             del.addEventListener('click', function () { removeStep(s.catalog_exercise_id); });
             row.appendChild(del);
 

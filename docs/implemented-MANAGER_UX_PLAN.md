@@ -1,6 +1,7 @@
 # Manager: usabilidad y rediseño — Documento de diseño
 
-> **Estado:** propuesta pendiente de aprobar. Nada implementado.
+> **Estado:** implementado (F0–F5, 2026-12-15) en `feature/manager-ux`. Pendiente de
+> revisión del usuario en la app y de decidir versión al mergear (propuesta: 1.8.0).
 > **Fecha:** 2026-12-15. **Versión de partida:** 1.7.8 (`main` en `880f1f3`).
 > **Rama:** `feature/manager-ux`, creada desde `main`. No se trabaja en `main`.
 > **Ámbito:** `manager.html`, `css/manager.css`, `js/manager*.js`, y lo mínimo de
@@ -370,7 +371,7 @@ acción primaria; el espaciado y los tamaños salen de los tokens.
 - Sin medir con arnés: es un cambio visual y lo mira el usuario en la app
   (verificado sólo `node --check` de los JS tocados).
 
-### F5 — Remates
+### F5 — Remates · ✅ hecho 2026-12-15
 
 - Repaso de textos y vocabulario (Slot, Exercise, Path, Section, Group, Panel,
   Reminder) y de `title`/`aria-label`.
@@ -382,6 +383,21 @@ acción primaria; el espaciado y los tamaños salen de los tokens.
   debería).
 - Versión: **se decide al mergear** (propuesta: **1.8.0**, es un cambio de UX y
   visual, no un parche).
+
+**Cómo quedó (2026-12-15):**
+
+- Limpieza: fuera `isSaving` (exportado y nunca usado), `.sb-grid-4` (regla sin
+  uso) y el selector `.cat-search` global de paths (ahora `#catPanelCatalog`).
+  Auditadas las 265 clases de `manager.css`: las únicas sin mención literal
+  (`is-learning`… `is-preview`) se construyen por código. `.is-dirty` y
+  `setDirty`/`isDirty` se quedan porque el Songbook los usa.
+- `aria-label` en el borrar de un paso de path (sólo tenía `title`).
+- Vocabulario revisado: Slot / Exercise / Path / Section / Group / Panel /
+  Reminder, sin restos en español; los únicos `Save` que quedan son los de los
+  diálogos (recordatorios, Songbook + su evaluación, Last.fm).
+- `?v=` al día tras cada fase (manager.css 129, managerCommon 13, manager 53,
+  managerExercises 15, managerPaths 9, managerSections 57, managerGuitars 4).
+- Documento renombrado a `docs/implemented-MANAGER_UX_PLAN.md`.
 
 ---
 
@@ -452,4 +468,4 @@ no es visible a simple vista.
 - [x] F2 · Secciones y grupos como árbol — 2026-12-15: lista única con bloque Panels (tag `fixed`, sin drag/flechas), un bloque plegable por grupo (caret, color, nombre, contador, `+` de sección, ↑↓, ✕) y «No group» al final; drag entre grupos con `PUT group_id` + reorder; plegado en `gphSectionsCollapsed`; `#groupList`/`renderGroupList` fuera.
 - [x] F3 · Crear y añadir uniformes — 2026-12-15: `isUntitled` + `Untitled <tipo>` en gris en listas y como placeholder en los editores; foco/select al crear en rutina, sección, grupo, ejercicio, path y canción; nombre vacío no se guarda; alta de items con labels (Tag/Label/URL/Widget/Path/Text) y de slots con Name/Minutes + Enter y foco en la fila nueva; fuera los «New …» de las listas.
 - [x] F4 · Diseño app — 2026-12-15: fuera los `h1` de vista (icono en cada pestaña, barra superior única), `.layout` con hairline y `.panel`/filas sin tarjeta (listas planas con barra de acento en la seleccionada), `h2` de bloque en `--fs-label` versalitas y etiquetas en `--fs-micro`, una primaria por vista (demote de Assign areas / + Add / + Add item / + Add change), acciones de fila al hover/focus, `Saved` con cifras tabulares; buscadores de Songbook y Catálogo a su lista. Pendiente: revisión visual del usuario.
-- [ ] F5 · Remates, docs y merge con `--no-ff` (decisión de versión: propuesta 1.8.0).
+- [x] F5 · Remates y docs — 2026-12-15: limpieza (`isSaving`, `.sb-grid-4`, selector de search de paths), `aria-label` del borrar de paso, vocabulario revisado, `?v=` al día y documento renombrado a `implemented-MANAGER_UX_PLAN.md`. **Pendiente:** revisión visual del usuario y merge `--no-ff` con decisión de versión (propuesta 1.8.0).
