@@ -161,6 +161,13 @@
         return !!dirty;
     }
 
+    // True while any view has its Save button lit: the Manager warns before switching
+    // tabs or closing the overlay, since both would drop the pending edits. Generic
+    // on purpose: every module already routes its dirty state through setDirty.
+    function isDirty() {
+        return !!document.querySelector('.is-dirty');
+    }
+
     // ---- Slot metadata: practice areas and the exercise catalog -----------
     // Loaded once and cached; every view reads the same lists and calls
     // loadMeta(true) after changing them (areas card, catalog CRUD).
@@ -211,6 +218,7 @@
 
     GPH.mgr = {
         $: $, api: api, toast: toast, notify: notify, bc: bc, setDirty: setDirty,
+        isDirty: isDirty,
         dragHandle: dragHandle, makeSortable: makeSortable,
         loadMeta: loadMeta, areas: areas, catalog: catalog, paths: paths,
         areaLabel: areaLabel, catalogById: catalogById, pathById: pathById

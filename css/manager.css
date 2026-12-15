@@ -160,6 +160,17 @@ select {
 .toast.err { background: var(--accent-red); }
 
 /* Sections manager */
+/* The list is grouped the way the app's boards show it: a header per group (or
+   "Panels" / "No group") and its sections underneath. */
+.section-group-head {
+    display: flex; align-items: center; gap: 6px;
+    margin: 12px 0 4px; padding: 0 2px 4px; border-bottom: 1px solid var(--line);
+    color: var(--muted); font-size: var(--fs-micro);
+    text-transform: uppercase; letter-spacing: 0.6px;
+}
+.section-group-head:first-child { margin-top: 0; }
+.section-group-head .section-dot { width: 8px; height: 8px; }
+.section-group-body { display: flex; flex-direction: column; }
 .section-item {
     display: flex; align-items: center; gap: 8px; padding: 5px 8px;
     border-radius: var(--r-row); cursor: pointer; margin-bottom: 4px;
@@ -217,11 +228,18 @@ select {
 .add-item { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
 /* "Add item" row: same two-line grammar as the saved item rows */
 .add-row { border-style: dashed; }
-.add-head { display: grid; grid-template-columns: 170px 190px 1fr auto; gap: 8px; align-items: center; }
-.add-head--compact { grid-template-columns: 170px 1fr auto; }
+.add-head { display: grid; grid-template-columns: 170px 190px 1fr; gap: 8px; align-items: center; }
+.add-head--compact { grid-template-columns: 170px 1fr; }
 .add-head select { width: 100%; min-width: 0; }
-.add-head .item-actions { margin-left: 0; }
 .add-row .item-foot[hidden] { display: none; }
+/* Submit row of the add form: after every field, right aligned. */
+.add-actions { display: flex; justify-content: flex-end; margin-top: 8px; }
+/* The row that was just added: lit for a moment so it is not missed. */
+.item-row.is-new { animation: item-new 1.4s ease-out; }
+@keyframes item-new {
+    0%, 60% { box-shadow: inset 3px 0 0 var(--accent); background-color: color-mix(in srgb, var(--accent) 12%, var(--surface-sunk)); }
+    100% { box-shadow: inset 3px 0 0 transparent; }
+}
 .add-main { flex: 1 1 auto; min-width: 0; display: flex; gap: 8px; align-items: center; }
 .add-main > input[type=text] { flex: 1 1 auto; min-width: 0; }
 .add-main > #newWidgetKey { flex: 0 1 260px; }

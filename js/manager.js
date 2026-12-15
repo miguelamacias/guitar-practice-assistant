@@ -1505,16 +1505,14 @@
         if (!current) return;
         const name = $('newExName').value.trim();
         if (!name) { toast('Enter a slot name', true); return; }
-        const desc = $('newExDesc').value;
         const durMin = $('newExDur').value;
         try {
             await api('POST', '/api/routines/' + current.id + '/exercises',
-                { name: name, description: desc, duration_seconds: toSeconds(durMin) });
+                { name: name, duration_seconds: toSeconds(durMin) });
             $('newExName').value = '';
-            $('newExDesc').value = '';
             $('newExDur').value = '';
             notify();
-            toast('Exercise added');
+            toast('Slot added');
             await saveAllAndReload();
         } catch (e) { toast('Error: ' + e.message, true); }
     }
@@ -1528,7 +1526,7 @@
             try { await saveAll(); } catch (ignore) {}
             await api('DELETE', '/api/exercises/' + eid);
             notify();
-            toast('Exercise deleted');
+            toast('Slot deleted');
             await saveAllAndReload();
         } catch (e) { toast('Error: ' + e.message, true); }
     }

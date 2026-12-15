@@ -72,7 +72,8 @@
             const row = document.createElement('div');
             row.className = 'cat-item path-item' + (p.id === selectedId ? ' selected' : '');
             row.appendChild(span('cat-name', p.name || ''));
-            const bits = [(p.steps || []).length + ' steps'];
+            const nSteps = (p.steps || []).length;
+            const bits = [nSteps ? nSteps + ' step' + (nSteps === 1 ? '' : 's') : 'empty'];
             bits.push(p.slots ? 'in ' + p.slots + ' slot' + (p.slots === 1 ? '' : 's')
                               : 'not used');
             row.appendChild(span('cat-meta', bits.join(' \u00b7 ')));
@@ -242,10 +243,8 @@
         if (!current) return;
         const name = ($('pathName').value || '').trim();
         if (!name) { toast('The name cannot be empty', true); return; }
-        if (!steps.length) {
-            toast('Add at least one step before saving', true);
-            return;
-        }
+        // An empty path is a valid path: it can be named and filled later, and a
+        // slot pointing at it simply falls back to the whole catalog for now.
         try {
             await api('PUT', '/api/paths/' + current.id,
                 { name: name, description: $('pathDesc').value || '' });

@@ -175,7 +175,7 @@ El Manager ya comparte `css/tokens.css` (BOARDS §7, B0), pero conserva una
 El orden es deliberado: F0 se puede entregar sola y ya alivia lo que más duele;
 cada fase deja `main` usable si hay que fusionar por partes.
 
-### F0 — Quick wins (un parche)
+### F0 — Quick wins (un parche) · ✅ hecho 2026-12-15
 
 | Cambio | Ficheros |
 |---|---|
@@ -356,7 +356,7 @@ no es visible a simple vista.
 ## 9. Estado
 
 - [ ] Aprobar las decisiones D1–D7 y crear la rama `feature/manager-ux` desde `main` (`880f1f3`).
-- [ ] F0 · Quick wins.
+- [x] F0 · Quick wins — 2026-12-15: paths vacíos guardables y marcados `(empty)`, alta de items con el botón al final y Enter (fila nueva resaltada), fuera `newExDesc` y textos «Exercise added/deleted», guardia de cambios sin guardar (`GPH.mgr.isDirty()` en el cambio de pestaña y al cerrar el overlay), lista de secciones agrupada (Panels / grupos / No group) con drag y flechas dentro de cada grupo.
 - [ ] F1 · Autoguardado.
 - [ ] F2 · Secciones y grupos como árbol.
 - [ ] F3 · Crear y añadir uniformes.
