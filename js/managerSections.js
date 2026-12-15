@@ -1218,25 +1218,6 @@
             .catch(function () { setKeyStatus('Could not check (offline?)', 'err'); });
     }
 
-    // Each tab borrows the icon its own view already draws in its header: the same
-    // node, cloned, so the seven glyphs have one source of truth (the view title).
-    function paintTabIcons() {
-        const map = { tabRoutines: 'viewRoutines', tabExercises: 'viewExercises',
-                      tabSections: 'viewSections', tabSongbook: 'viewSongbook',
-                      tabGuitars: 'viewGuitars',
-                      tabAbout: 'viewAbout' };
-        Object.keys(map).forEach(function (tabId) {
-            const tab = $(tabId);
-            const view = $(map[tabId]);
-            if (!tab || !view || tab.querySelector('.tab-ico')) return;
-            const icon = view.querySelector('.view-icon');
-            if (!icon) return;
-            const copy = icon.cloneNode(true);
-            copy.setAttribute('class', 'tab-ico');
-            tab.insertBefore(copy, tab.firstChild);
-        });
-    }
-
     function init() {
         if (!$('newSectionBtn')) return;
         colorOptions(COLORS[0]);
@@ -1253,7 +1234,6 @@
         $('tabAbout').addEventListener('click', function () { showView('about'); });
         const tabExercises = $('tabExercises');
         if (tabExercises) tabExercises.addEventListener('click', function () { showView('exercises'); });
-        paintTabIcons();
         // Deep link from the app: the Songbook buttons open the overlay on their
         // own tab (`manager.html?view=songbook`). Unknown values fall back to
         // routines, which is the view the page already shows.

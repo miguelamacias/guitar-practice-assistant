@@ -21,18 +21,56 @@
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png?v=1">
     <link rel="apple-touch-icon" sizes="180x180" href="favicon-180x180.png?v=1">
     <link rel="stylesheet" href="css/tokens.css?v=2">
-    <link rel="stylesheet" href="css/manager.css?v=127">
+    <link rel="stylesheet" href="css/manager.css?v=128">
 </head>
 <body>
 <div class="mgr" id="managerTopbar">
     <div class="topbar">
         <div class="tabs">
-            <button id="tabRoutines" class="tab active">Routines</button>
-            <button id="tabExercises" class="tab">Exercises</button>
-            <button id="tabSections" class="tab">Sections</button>
-            <button id="tabSongbook" class="tab">Songbook</button>
-            <button id="tabGuitars" class="tab">Guitars</button>
-            <button id="tabAbout" class="tab">Settings</button>
+            <button id="tabRoutines" class="tab active"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 6.6l1.6 1.6 2.8-2.9"></path>
+                <path d="M4 12.6l1.6 1.6 2.8-2.9"></path>
+                <path d="M4 18.6l1.6 1.6 2.8-2.9"></path>
+                <path d="M11.6 6.6h8.4M11.6 12.6h8.4M11.6 18.6h8.4"></path>
+            </svg>Routines</button>
+            <button id="tabExercises" class="tab"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 5.6h6.2a2.4 2.4 0 0 1 2.4 2.4v11a2 2 0 0 0-2-2H4z"></path>
+                <path d="M20 5.6h-6.2a2.4 2.4 0 0 0-2.4 2.4v11a2 2 0 0 1 2-2H20z"></path>
+            </svg>Exercises</button>
+            <button id="tabSections" class="tab"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+                <rect x="3.2" y="4.2" width="17.6" height="15.6" rx="2.2"></rect>
+                <path d="M3.2 8.4h17.6"></path>
+                <path d="M6.4 12.3h8.2M6.4 15.7h11.2"></path>
+            </svg>Sections</button>
+            <button id="tabSongbook" class="tab"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 18V6l10-2v12"></path>
+                <circle cx="6.5" cy="18" r="2.5"></circle>
+                <circle cx="16.5" cy="16" r="2.5"></circle>
+            </svg>Songbook</button>
+            <button id="tabGuitars" class="tab"><svg class="tab-ico" viewBox="0 0 64 64" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+                <path d="M29 31.4l.9.9l.2.2s0 .1-.1.1c-.7 1-1.7 2.6-1.5 4.6c.2 2 .7 3.4 1.6 4.4c.7.7 1.5 1 2.2 1.1c-.1 0-.2.1-.3.1c-1.8.7-4.2 1.7-5.1 4.5c-.3 1-.5 2.2-.7 3.4c-.4 2.4-.9 5.1-2.3 6.5c-2 2-4.4 2.9-7.1 2.5c-2.6-.4-5.5-1.9-7.9-4.4c-2.5-2.5-4-5.3-4.4-7.9c-.4-2.7.5-5.1 2.5-7.1c1.4-1.4 3.4-2.1 6.6-2.3c5.9-.4 7.3-3.9 8.2-6.1c.7-1.8.9-2.4 2.7-2.5c1.7-.3 3 .5 4.5 2m1.5-1.6c-1.6-1.6-3.5-3.1-6.4-2.8c-6.7.5-2.3 8.1-10.8 8.7c-3.1.2-5.9.9-8 3C-.1 44 1.6 51.3 7.2 56.8c5.6 5.6 12.9 7.3 18.2 1.9C28.1 56 28.1 51 29 47.9c1.2-3.9 7.5-2.6 7.2-6.9c0-.4-.1-.7-.3-.8c-.8-.8-3 1.1-4.3-.2c-.5-.5-.8-1.4-1-3c-.2-2.4 2.8-4.2 1.7-5.3c-.6-.6-1.2-1.2-1.8-1.9z"></path>
+                <path d="M26.1 50.7c.2-1.2.4-2.3.7-3.4c.9-2.8 3.3-3.8 5.1-4.5c.1 0 .2-.1.3-.1c-.7-.1-1.5-.4-2.2-1.1c-.9-.9-1.4-2.3-1.6-4.4c-.2-2 .9-3.5 1.5-4.6c0 0 0-.1.1-.1l-.2-.2l-.9-.9c-1.5-1.5-2.7-2.3-4.7-2.2c-1.7.1-2 .7-2.7 2.5c-.9 2.3-2.2 5.7-8.2 6.1c-3.2.2-5.2.9-6.6 2.3c-2 2-2.9 4.4-2.5 7.1c.4 2.6 1.9 5.5 4.4 7.9c2.5 2.5 5.3 4 7.9 4.4c2.7.4 5.1-.5 7.1-2.5c1.6-1.3 2.1-4 2.5-6.3"></path>
+                <path d="M19.81 39.223l2.474-2.476l4.951 4.949l-2.474 2.475z"></path>
+                <path d="M15.022 44.03l2.476-2.475l4.949 4.95l-2.476 2.475z"></path>
+                <path d="M12.042 48.178l1.414-1.414l3.889 3.89l-1.415 1.414z"></path>
+                <path d="M28.8 39.7l-4.5-4.5l25.5-24.1l3.1 3.1z"></path>
+                <circle cx="22.6" cy="53.7" r="2.3"></circle>
+                <circle cx="17.1" cy="56.5" r="1.8"></circle>
+                <path d="M54.8 15.9c-5.4 5.4-6.9 6.8-10.2 3.5c-3.3-3.3-1.9-4.8 3.5-10.2C55.3 2 55.2-.1 59.7 4.3c4.4 4.5 2.3 4.4-4.9 11.6"></path>
+                <circle cx="53.8" cy="6.6" r="1.3"></circle>
+                <circle cx="50.3" cy="10.1" r="1.3"></circle>
+                <circle cx="46.9" cy="13.5" r="1.3"></circle>
+                <circle cx="57.4" cy="10.2" r="1.3"></circle>
+                <circle cx="50.5" cy="17.1" r="1.3"></circle>
+            </svg>Guitars</button>
+            <button id="tabAbout" class="tab"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                <path d="M4 7h9M17 7h3"></path>
+                <circle cx="15" cy="7" r="2"></circle>
+                <path d="M4 12h3M11 12h9"></path>
+                <circle cx="9" cy="12" r="2"></circle>
+                <path d="M4 17h9M17 17h3"></path>
+                <circle cx="15" cy="17" r="2"></circle>
+            </svg>Settings</button>
         </div>
         <div class="topbar-actions">
             <span id="mgrSaved" class="mgr-saved" aria-live="polite"></span>
@@ -42,18 +80,6 @@
 </div>
 
 <div class="mgr" id="viewRoutines">
-    <div class="mgr-header">
-        <h1 class="view-title">
-            <svg class="view-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M4 6.6l1.6 1.6 2.8-2.9"></path>
-                <path d="M4 12.6l1.6 1.6 2.8-2.9"></path>
-                <path d="M4 18.6l1.6 1.6 2.8-2.9"></path>
-                <path d="M11.6 6.6h8.4M11.6 12.6h8.4M11.6 18.6h8.4"></path>
-            </svg>
-            <span>Routine Manager</span>
-        </h1>
-    </div>
-
     <div class="layout">
         <div class="panel">
             <h2>Routines</h2>
@@ -92,7 +118,7 @@
                 <h2>Slots <span class="sub" id="exCount"></span></h2>
                 <div id="areaBanner" class="area-banner" hidden>
                     <span id="areaBannerText"></span>
-                    <button id="assignAreasBtn" class="btn small primary" type="button">Assign areas</button>
+                    <button id="assignAreasBtn" class="btn small" type="button">Assign areas</button>
                 </div>
                 <div id="exTotal" class="routine-total">Total: 0 min</div>
                 <div id="exerciseList"></div>
@@ -107,7 +133,7 @@
                             <span class="add-field-label">Minutes</span>
                             <input type="number" id="newExDur" placeholder="min" min="0" step="0.5">
                         </label>
-                        <button id="addExBtn" class="btn primary small">+ Add</button>
+                        <button id="addExBtn" class="btn small">+ Add</button>
                     </div>
                 </div>
             </div>
@@ -116,17 +142,6 @@
 </div>
 
 <div class="mgr view-hidden" id="viewSections">
-    <div class="mgr-header">
-        <h1 class="view-title">
-            <svg class="view-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
-                <rect x="3.2" y="4.2" width="17.6" height="15.6" rx="2.2"></rect>
-                <path d="M3.2 8.4h17.6"></path>
-                <path d="M6.4 12.3h8.2M6.4 15.7h11.2"></path>
-            </svg>
-            <span>Sections</span>
-        </h1>
-    </div>
-
     <div class="layout">
         <div class="panel">
             <h2>Sections</h2>
@@ -211,7 +226,7 @@
                         <!-- The submit sits after every control of the form; Enter in
                              any field adds too. -->
                         <div class="add-actions">
-                            <button id="addItemBtn" class="btn primary small" type="button">+ Add item</button>
+                            <button id="addItemBtn" class="btn small" type="button">+ Add item</button>
                         </div>
                     </div>
                 </div>
@@ -221,20 +236,6 @@
 </div>
 
 <div class="mgr view-hidden" id="viewSongbook">
-    <div class="mgr-header">
-        <h1 class="view-title">
-            <svg class="view-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M9 18V6l10-2v12"></path>
-                <circle cx="6.5" cy="18" r="2.5"></circle>
-                <circle cx="16.5" cy="16" r="2.5"></circle>
-            </svg>
-            <span>Songbook</span>
-        </h1>
-        <div class="cat-search">
-            <input type="search" id="sbSearch" placeholder="Search songs…" autocomplete="off">
-        </div>
-    </div>
-
     <div class="layout">
         <div class="panel catalog-list-panel">
             <h2>Songs <span class="sub" id="sbCount"></span></h2>
@@ -250,6 +251,9 @@
                 <label class="gc-check"><input type="checkbox" id="sbShowHidden"> Show hidden</label>
             </div>
             <div id="sbSongList"></div>
+            <div class="cat-search">
+            <input type="search" id="sbSearch" placeholder="Search songs…" autocomplete="off">
+        </div>
         </div>
 
         <div class="panel catalog-editor-panel">
@@ -522,19 +526,6 @@
 </div>
 
 <div class="mgr view-hidden" id="viewExercises">
-    <div class="mgr-header">
-        <h1 class="view-title">
-            <svg class="view-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M4 5.6h6.2a2.4 2.4 0 0 1 2.4 2.4v11a2 2 0 0 0-2-2H4z"></path>
-                <path d="M20 5.6h-6.2a2.4 2.4 0 0 0-2.4 2.4v11a2 2 0 0 1 2-2H20z"></path>
-            </svg>
-            <span>Exercise Catalog</span>
-        </h1>
-        <div class="cat-search">
-            <input type="search" id="catSearch" placeholder="Search exercises…" autocomplete="off">
-        </div>
-    </div>
-
     <div class="cat-tabs" role="tablist" aria-label="Catalog panels">
         <button id="catTabCatalog" class="cat-tab is-active" type="button"
                 role="tab" aria-selected="true">Catalog</button>
@@ -547,6 +538,9 @@
         <div class="panel catalog-list-panel">
             <h2>Catalog <span class="sub" id="catCount"></span></h2>
             <button id="newCatalogBtn" class="btn primary block" type="button">+ New exercise</button>
+            <div class="cat-search">
+            <input type="search" id="catSearch" placeholder="Search exercises…" autocomplete="off">
+        </div>
             <div class="field">
                 <select id="catSort">
                     <option value="name">Sort: name</option>
@@ -639,29 +633,6 @@
 </div>
 
 <div class="mgr view-hidden" id="viewGuitars">
-    <div class="mgr-header">
-        <h1 class="view-title">
-            <svg class="view-icon" viewBox="0 0 64 64" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
-                <path d="M29 31.4l.9.9l.2.2s0 .1-.1.1c-.7 1-1.7 2.6-1.5 4.6c.2 2 .7 3.4 1.6 4.4c.7.7 1.5 1 2.2 1.1c-.1 0-.2.1-.3.1c-1.8.7-4.2 1.7-5.1 4.5c-.3 1-.5 2.2-.7 3.4c-.4 2.4-.9 5.1-2.3 6.5c-2 2-4.4 2.9-7.1 2.5c-2.6-.4-5.5-1.9-7.9-4.4c-2.5-2.5-4-5.3-4.4-7.9c-.4-2.7.5-5.1 2.5-7.1c1.4-1.4 3.4-2.1 6.6-2.3c5.9-.4 7.3-3.9 8.2-6.1c.7-1.8.9-2.4 2.7-2.5c1.7-.3 3 .5 4.5 2m1.5-1.6c-1.6-1.6-3.5-3.1-6.4-2.8c-6.7.5-2.3 8.1-10.8 8.7c-3.1.2-5.9.9-8 3C-.1 44 1.6 51.3 7.2 56.8c5.6 5.6 12.9 7.3 18.2 1.9C28.1 56 28.1 51 29 47.9c1.2-3.9 7.5-2.6 7.2-6.9c0-.4-.1-.7-.3-.8c-.8-.8-3 1.1-4.3-.2c-.5-.5-.8-1.4-1-3c-.2-2.4 2.8-4.2 1.7-5.3c-.6-.6-1.2-1.2-1.8-1.9z"></path>
-                <path d="M26.1 50.7c.2-1.2.4-2.3.7-3.4c.9-2.8 3.3-3.8 5.1-4.5c.1 0 .2-.1.3-.1c-.7-.1-1.5-.4-2.2-1.1c-.9-.9-1.4-2.3-1.6-4.4c-.2-2 .9-3.5 1.5-4.6c0 0 0-.1.1-.1l-.2-.2l-.9-.9c-1.5-1.5-2.7-2.3-4.7-2.2c-1.7.1-2 .7-2.7 2.5c-.9 2.3-2.2 5.7-8.2 6.1c-3.2.2-5.2.9-6.6 2.3c-2 2-2.9 4.4-2.5 7.1c.4 2.6 1.9 5.5 4.4 7.9c2.5 2.5 5.3 4 7.9 4.4c2.7.4 5.1-.5 7.1-2.5c1.6-1.3 2.1-4 2.5-6.3"></path>
-                <path d="M19.81 39.223l2.474-2.476l4.951 4.949l-2.474 2.475z"></path>
-                <path d="M15.022 44.03l2.476-2.475l4.949 4.95l-2.476 2.475z"></path>
-                <path d="M12.042 48.178l1.414-1.414l3.889 3.89l-1.415 1.414z"></path>
-                <path d="M28.8 39.7l-4.5-4.5l25.5-24.1l3.1 3.1z"></path>
-                <circle cx="22.6" cy="53.7" r="2.3"></circle>
-                <circle cx="17.1" cy="56.5" r="1.8"></circle>
-                <path d="M54.8 15.9c-5.4 5.4-6.9 6.8-10.2 3.5c-3.3-3.3-1.9-4.8 3.5-10.2C55.3 2 55.2-.1 59.7 4.3c4.4 4.5 2.3 4.4-4.9 11.6"></path>
-                <circle cx="53.8" cy="6.6" r="1.3"></circle>
-                <circle cx="50.3" cy="10.1" r="1.3"></circle>
-                <circle cx="46.9" cy="13.5" r="1.3"></circle>
-                <circle cx="57.4" cy="10.2" r="1.3"></circle>
-                <circle cx="50.5" cy="17.1" r="1.3"></circle>
-            </svg>
-            <span>Guitar Maintenance</span>
-        </h1>
-        <span class="gc-header-note">Setup, full sets and partial string changes</span>
-    </div>
-
     <div class="layout">
         <div class="panel">
             <h2>Guitars <span class="sub" id="guitarCount"></span></h2>
@@ -712,7 +683,7 @@
 
                 <div class="gc-history-head">
                     <h2>String changes <span class="sub" id="guitarHistoryCount"></span></h2>
-                    <button id="guitarAddChangeBtn" class="btn primary small" type="button">+ Add change</button>
+                    <button id="guitarAddChangeBtn" class="btn small" type="button">+ Add change</button>
                 </div>
                 <div id="guitarHistory"></div>
                 <div id="guitarHistoryPager" class="gc-pager" hidden>
@@ -726,20 +697,6 @@
 </div>
 
 <div class="mgr view-hidden" id="viewAbout">
-    <div class="mgr-header">
-        <h1 class="view-title">
-            <svg class="view-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-                <path d="M4 7h9M17 7h3"></path>
-                <circle cx="15" cy="7" r="2"></circle>
-                <path d="M4 12h3M11 12h9"></path>
-                <circle cx="9" cy="12" r="2"></circle>
-                <path d="M4 17h9M17 17h3"></path>
-                <circle cx="15" cy="17" r="2"></circle>
-            </svg>
-            <span>Settings</span>
-        </h1>
-    </div>
-
     <div class="about-card">
         <h2>Appearance</h2>
         <div class="field">
@@ -993,8 +950,8 @@
 <script src="js/drumMachine.js?v=19"></script>
 <script src="js/manager.js?v=53"></script>
 <script src="js/managerExercises.js?v=15"></script>
-<script src="js/managerPaths.js?v=7"></script>
-<script src="js/managerSections.js?v=56"></script>
+<script src="js/managerPaths.js?v=8"></script>
+<script src="js/managerSections.js?v=57"></script>
 <script src="js/managerGuitars.js?v=4"></script>
 <script src="js/songMeta.js?v=3"></script>
 <script src="js/chordLines.js?v=3"></script>

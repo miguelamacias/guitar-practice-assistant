@@ -312,7 +312,7 @@ pide el nombre en el mismo gesto y no deja «New …» en la lista.
   lista en gris, blur vacío sin PUT, Enter en el alta de slot (+1 POST y foco en
   la fila nueva), labels de ambos formularios y ninguna lista con `New …`.
 
-### F4 — Diseño: la estética de la app
+### F4 — Diseño: la estética de la app · ✅ hecho 2026-12-15 (lo visual lo revisa el usuario)
 
 Aplicar D6 con el contrato de BOARDS §7:
 
@@ -343,6 +343,32 @@ Aplicar D6 con el contrato de BOARDS §7:
 **Terminada cuando:** captura lado a lado de la app y del Manager se leen como el
 mismo producto; no quedan tarjetas dentro de tarjetas; cada vista tiene una sola
 acción primaria; el espaciado y los tamaños salen de los tokens.
+
+**Cómo quedó (2026-12-15):**
+
+- Chrome único: fuera los seis `.mgr-header` (y `paintTabIcons`); cada pestaña
+  lleva su icono SVG en línea y la barra superior es la única cabecera. Los
+  buscadores de Songbook y Catálogo se movieron al principio de su lista (y
+  `setPanel` de paths ahora busca `#catPanelCatalog .cat-search`, que antes
+  encontraba el de Songbook).
+- Un marco por bloque: `.layout` es rejilla de 320 px + editor con hairline
+  (`border-left`, 24 px de aire); `.panel` sin fondo ni radio; `.item-row`,
+  `.exercise`, `.path-step`, `.gc-hist-row`, `.sb-log-row`, `.reminder-row` pasan
+  de tarjeta a fila con hairline; las listas (`.routine-item`, `.section-item`,
+  `.cat-item`, `.gc-item`, `.sb-item`) son planas: `--wash` en hover y barra de
+  acento de 3 px (inset) en la seleccionada.
+- Tipografía: los `h2` de bloque (`.panel h2`, `.about-card h2`,
+  `.gc-history-head h2`) son `--fs-label` en versalitas mudas; etiquetas de campo
+  en `--fs-micro`.
+- Acciones: una primaria por vista (`+ New routine/section/exercise/path/song`,
+  `Add guitar`, `Add area`); `Assign areas`, `+ Add` (slot), `+ Add item` y
+  `+ Add change` pasan a secundarias. Acciones de fila (`.item-actions`,
+  `.ex-actions`, botones y grip de `.section-item`, borrar de `.path-step`) se
+  revelan al hover o focus de la fila.
+- Feedback: `#mgrSaved` con `font-variant-numeric: tabular-nums`; el anillo de
+  foco de las pestañas sigue en acento; `#managerTopbar` fija el aire con la vista.
+- Sin medir con arnés: es un cambio visual y lo mira el usuario en la app
+  (verificado sólo `node --check` de los JS tocados).
 
 ### F5 — Remates
 
@@ -425,5 +451,5 @@ no es visible a simple vista.
 - [x] F1 · Autoguardado — 2026-12-15: `GPH.mgr.autosave`/`saved`/`debounce`, indicador `Saving…`/`Saved` en la barra superior, sin botones Save en rutinas, catálogo, paths, secciones y guitarras (recordatorios y Songbook conservan su diálogo con Save), `saveAll`/`savePendingQuiet` retirados, acciones estructurales esperan a la cola; medido con CDP en copia temporal (1 `change` → 1 PUT, sobrevive a recargar, fallo de PUT con toast y valor conservado).
 - [x] F2 · Secciones y grupos como árbol — 2026-12-15: lista única con bloque Panels (tag `fixed`, sin drag/flechas), un bloque plegable por grupo (caret, color, nombre, contador, `+` de sección, ↑↓, ✕) y «No group» al final; drag entre grupos con `PUT group_id` + reorder; plegado en `gphSectionsCollapsed`; `#groupList`/`renderGroupList` fuera.
 - [x] F3 · Crear y añadir uniformes — 2026-12-15: `isUntitled` + `Untitled <tipo>` en gris en listas y como placeholder en los editores; foco/select al crear en rutina, sección, grupo, ejercicio, path y canción; nombre vacío no se guarda; alta de items con labels (Tag/Label/URL/Widget/Path/Text) y de slots con Name/Minutes + Enter y foco en la fila nueva; fuera los «New …» de las listas.
-- [ ] F4 · Diseño app.
+- [x] F4 · Diseño app — 2026-12-15: fuera los `h1` de vista (icono en cada pestaña, barra superior única), `.layout` con hairline y `.panel`/filas sin tarjeta (listas planas con barra de acento en la seleccionada), `h2` de bloque en `--fs-label` versalitas y etiquetas en `--fs-micro`, una primaria por vista (demote de Assign areas / + Add / + Add item / + Add change), acciones de fila al hover/focus, `Saved` con cifras tabulares; buscadores de Songbook y Catálogo a su lista. Pendiente: revisión visual del usuario.
 - [ ] F5 · Remates, docs y merge con `--no-ff` (decisión de versión: propuesta 1.8.0).

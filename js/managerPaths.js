@@ -30,7 +30,7 @@
             btn.setAttribute('aria-selected', active ? 'true' : 'false');
         });
         // The search box only filters the catalog list.
-        const search = document.querySelector('.cat-search');
+        const search = document.querySelector('#catPanelCatalog .cat-search');
         if (search) search.hidden = paths;
         if (!keepUrl && window.history && window.history.replaceState) {
             const url = new URL(window.location.href);
