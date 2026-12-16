@@ -725,6 +725,9 @@ body.catalog-view .catalog-editor-panel {
     display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 10px;
 }
 .cat-editor-nav .btn { min-width: 68px; }
+/* The exercise note is written in columns with spaces: same monospace font as
+   the note box in the assistant, so the Manager field lines up with it. */
+#catNote { font-family: var(--font-mono); }
 .cat-tabs {
     display: inline-flex; gap: 4px; padding: 3px; margin: 0 0 12px;
     background: var(--wash); border: 1px solid var(--line);

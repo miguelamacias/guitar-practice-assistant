@@ -187,6 +187,15 @@ note: '<path d="M6.4 4.6h11.3a1.8 1.8 0 0 1 1.8 1.8v7.4l-5.2 5.6H6.4a1.8 1.8 0 0
   `applyNoteToSlots` actualiza todos los slots que apuntan a ese ejercicio. En
   modo plegado se ocultan la caja y el editor. El antiguo `#exNoteBtn` de la
   línea «área · ejercicio» se eliminó (HTML, CSS y JS) al integrarlo en la nota.
+- **Fuente monoespaciada**: la nota se escribe en columnas con espacios, y solo
+  una fuente de ancho fijo las mantiene alineadas. `--font-mono` en
+  `css/tokens.css` (`"Cascadia Mono", "Fira Mono", Consolas, "Courier New",
+  monospace`; `tokens.css?v=3`) se aplica a `.ex-note-preview`, `.ex-note-edit`,
+  `.ex-tip--note .ex-tip-text` y al `#catNote` del Manager (`css/manager.css`).
+  Medido: avance de 8,0 px/carácter; con mono las dos notas reales (2 líneas en
+  columnas) mostraban 1 y 3 espacios de diferencia entre columnas —en Segoe UI
+  coincidían por compensación de anchos—, y desde el editor mono se igualan
+  exactamente.
 - Posición y huella: la nota vive en `.ex-info`, a 4 px de la línea de recurso;
   el espacio libre queda entre la nota y el timer (`#exTimer { margin-top:
   auto }`). **Con nota** (o editando) es una caja de **66 px** (`padding: 3px
@@ -198,11 +207,12 @@ note: '<path d="M6.4 4.6h11.3a1.8 1.8 0 0 1 1.8 1.8v7.4l-5.2 5.6H6.4a1.8 1.8 0 0
   la fila mide 26 px (`is-empty`: `height: auto`, padding `3px 0`,
   `justify-content: center`, `align-items: center`; `renderNote` deja el span
   del texto vacío y CSS lo oculta), porque la mayoría de ejercicios no tienen
-  nota y una caja vacía de 66 px resultaba intrusiva. El icono de la caja lleva `margin-top:
-  4.7px` para que su **tinta** caiga en la misma línea de tapa que el texto
-  (ajustado en pantalla al 125 % de Windows: 2,4 un píxel alto, 3,5 y 3,9 un
-  pelo altos, 4,4 casi y 4,7 clavado; el dibujo del icono, viewBox 24 con trazo
-  1,8, empieza a 2,16 px dentro de sus 14 px). Medido con `ui_probe.mjs` (1400×900, copia temporal):
+  nota y una caja vacía de 66 px resultaba intrusiva. El icono de la caja lleva
+  `margin-top: 3.7px` para que su **tinta** caiga en la misma línea de tapa que
+  el texto (el dibujo del icono, viewBox 24 con trazo 1,8, empieza a 2,16 px
+  dentro de sus 14 px; con la fuente monoespaciada la línea base sube 1 px en
+  la caja de 19,04 px frente a Segoe UI, donde valía 4,7).
+  Medido con `ui_probe.mjs` (1400×900, copia temporal):
   con nota: 66 en reposo, editor abierto, tecleando y al desenfocar (`.ex-info`
   155,34, timer 329, tarjeta 380, sección 423, 33,66 px hasta el timer);
   sin nota: fila de solo icono 640×26 (fondo y borde `rgba(0,0,0,0)`, color

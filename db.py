@@ -23,6 +23,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, unquote, parse_qs, quote
 from datetime import datetime, timedelta, timezone
 
+import media_duration          # header-only media duration (media_duration.py)
+
 HERE = os.path.dirname(os.path.abspath(__file__))          # ...\PracticeAssistant
 ROOT = os.path.dirname(HERE)                                # ...\Guitar Resources
 DB_PATH = os.path.join(HERE, 'practice.db')
@@ -1508,7 +1510,12 @@ COLORS = ['#ff9800', '#2196f3', '#4caf50', '#f44336', '#e91e63',
 
 
 def _scan_folder(path, exts=AUDIO_EXTS):
-    """Every file under `path` (subfolders included) with one of `exts`."""
+    """Every file under `path` (subfolders included) with one of `exts`.
+
+    `dur` is the length in seconds read from the file header (0 when the
+    format is not understood). It is stored with the item's meta, so the
+    listing never touches the files again.
+    """
     songs = []
     try:
         for root, dirs, files in os.walk(path):
@@ -1517,7 +1524,8 @@ def _scan_folder(path, exts=AUDIO_EXTS):
                 if fn.lower().endswith(exts):
                     fp = os.path.join(root, fn)
                     songs.append({'path': fp, 'rel': os.path.relpath(fp, path),
-                                  'title': os.path.splitext(fn)[0]})
+                                  'title': os.path.splitext(fn)[0],
+                                  'dur': media_duration.duration_seconds(fp)})
     except Exception:  # noqa: BLE001
         pass
     return songs
@@ -1547,6 +1555,23 @@ def _is_media_allowed(conn, target):
     return False
 
 
+def _item_media_duration(kind, url):
+    """Duration of a single playable item when it is a local file; 0 otherwise.
+
+    Folders already carry `dur` per child in their meta; a loose song/audio/
+    video row reads its header on the spot (a few hundred bytes, ~1 ms each).
+    YouTube and external URLs are not touched: their length is not local.
+    """
+    if kind not in ('song', 'audio', 'video'):
+        return 0
+    url = (url or '').strip()
+    if not url or url.lower().startswith(('http://', 'https://', 'file://')):
+        return 0
+    if not os.path.isfile(url):
+        return 0
+    return media_duration.duration_seconds(url)
+
+
 def api_sections(conn):
     secs = conn.execute(
         'SELECT id, title, subtitle, accent_color, position, hidden,'
@@ -1565,14 +1590,19 @@ def api_sections(conn):
             'hidden': s['hidden'],
             'group_id': s['group_id'],
             'key': s['key'] or '',
-            'items': [
-                {'id': i['id'], 'kind': i['kind'], 'label': i['label'], 'tag': i['tag'],
-                 'url': i['url'], 'position': i['position'], 'hidden': i['hidden'],
-                 'meta': json.loads(i['meta_json'] or '{}')}
-                for i in items
-            ],
+            'items': [_section_item_dict(i) for i in items],
         })
     return out
+
+
+def _section_item_dict(item):
+    meta = json.loads(item['meta_json'] or '{}')
+    dur = _item_media_duration(item['kind'], item['url'])
+    if dur:
+        meta['dur'] = dur
+    return {'id': item['id'], 'kind': item['kind'], 'label': item['label'],
+            'tag': item['tag'], 'url': item['url'], 'position': item['position'],
+            'hidden': item['hidden'], 'meta': meta}
 
 
 GUITAR_TYPES = ('electric', 'acoustic', 'classical', 'bass', 'twelve', 'other')

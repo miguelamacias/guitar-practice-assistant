@@ -41,6 +41,10 @@
     /* Aliases kept for the blocks that read them. */
     --card-bg: var(--surface);
     --hover-bg: #1d1d1d;
+    /* Monospace stack for the exercise note: the user lines its figures up in
+       columns with spaces, and only a fixed-width font keeps them aligned.
+       Cascadia Mono ships with Windows 11; Fira Mono and Consolas are fallbacks. */
+    --font-mono: "Cascadia Mono", "Fira Mono", Consolas, "Courier New", monospace;
     /* Hover background for list rows (links, folders, widgets) */
     --row-hover: #1d1d1d;
     /* The shipped accent (matches settings.DEFAULTS.accent_color). Both pages

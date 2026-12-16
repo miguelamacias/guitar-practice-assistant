@@ -32,6 +32,27 @@
         return s;
     }
 
+    // Right-aligned length of a playable row: "m:ss", or "h:mm:ss" past an hour.
+    // Rows whose duration is unknown simply get no badge.
+    function durLabel(seconds) {
+        const s = Math.round(Number(seconds) || 0);
+        if (s <= 0) return '';
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const r = s % 60;
+        const mm = h > 0 ? String(m).padStart(2, '0') : String(m);
+        const tail = ':' + String(r).padStart(2, '0');
+        return h > 0 ? h + ':' + mm + tail : mm + tail;
+    }
+    function appendDur(row, seconds) {
+        const text = durLabel(seconds);
+        if (!text) return;
+        const d = document.createElement('span');
+        d.className = 'row-dur';
+        d.textContent = text;
+        row.appendChild(d);
+    }
+
     const SUB_COLLAPSED_KEY = 'gph_subfolder_collapsed';
     function loadSubCollapsed() {
         try { return JSON.parse(localStorage.getItem(SUB_COLLAPSED_KEY) || '{}') || {}; } catch (e) { return {}; }
@@ -157,14 +178,18 @@
             d.dataset.url = '/api/media?path=' + encodeURIComponent(it.url);
             d.dataset.title = itemText(it);
             wireAudioTip(d);
-            d.appendChild(labelNodes(it)); d.appendChild(typeIcon('video')); li.appendChild(d); return li;
+            d.appendChild(labelNodes(it)); d.appendChild(typeIcon('video'));
+            appendDur(d, it.meta && it.meta.dur);
+            li.appendChild(d); return li;
         }
         if (it.kind === 'audio' || it.kind === 'song') {
             const d = document.createElement('div'); d.className = 'audio-trigger has-icon';
             d.dataset.url = (it.kind === 'song') ? ('/api/media?path=' + encodeURIComponent(it.url)) : it.url;
             d.dataset.title = itemText(it);
             wireAudioTip(d);
-            d.appendChild(labelNodes(it)); d.appendChild(typeIcon('music')); li.appendChild(d); return li;
+            d.appendChild(labelNodes(it)); d.appendChild(typeIcon('music'));
+            appendDur(d, it.meta && it.meta.dur);
+            li.appendChild(d); return li;
         }
         if (it.kind === 'folder') {
             const tog = document.createElement('div'); tog.className = 'subfolder-toggle collapsed';
@@ -186,6 +211,7 @@
                     const t = document.createElement('span'); t.className = 'song-icon';
                     t.innerHTML = (GPH.icons && GPH.icons.get) ? GPH.icons.get('music') : '';
                     dd.appendChild(t); dd.appendChild(document.createTextNode(' ' + sng.title));
+                    appendDur(dd, sng.dur);
                     content.appendChild(dd);
                 });
             }
@@ -211,6 +237,7 @@
                     const t = document.createElement('span'); t.className = 'song-icon';
                     t.innerHTML = (GPH.icons && GPH.icons.get) ? GPH.icons.get('video') : '';
                     dd.appendChild(t); dd.appendChild(document.createTextNode(' ' + vid.title));
+                    appendDur(dd, vid.dur);
                     content.appendChild(dd);
                 });
             }

@@ -170,6 +170,16 @@
             color: var(--muted);
         }
 
+        /* Length of a playable row (sections and folder contents), floated to the
+           right edge of the row: quiet, aligned digits, no badge when unknown. */
+        .audio-trigger .row-dur, .video-trigger .row-dur {
+            float: right;
+            margin-left: 10px;
+            color: var(--muted);
+            font-size: var(--fs-label);
+            font-variant-numeric: tabular-nums;
+        }
+
 		
         .list-divider {
             display: flex;
@@ -866,9 +876,9 @@
 /* Free-text variant (routine / exercise description): wraps, keeps the breaks */
 .ex-tip--desc { min-width: 0; max-width: 380px; }
 .ex-tip-text { color: var(--text-soft); white-space: pre-line; overflow-wrap: anywhere; }
-/* Exercise note: same panel, but the runs of spaces are kept (pre-wrap), like
-   the note box, so notes written in columns line up here too. */
-.ex-tip--note .ex-tip-text { white-space: pre-wrap; }
+/* Exercise note: same panel, but the runs of spaces are kept (pre-wrap) and in
+   the note's monospace font, so notes written in columns line up here too. */
+.ex-tip--note .ex-tip-text { white-space: pre-wrap; font-family: var(--font-mono); }
 /* Playback stats (song / backing-track rows): one label and a few dim lines */
 .ex-tip--media { min-width: 260px; max-width: 360px; }
 .ex-tip--media .ex-tip-name { font-weight: 600; margin-bottom: 2px; }
@@ -1193,16 +1203,16 @@
     margin: 0 auto; padding: 3px 10px;
     background: var(--surface); border: 1px solid var(--line-soft);
     border-radius: var(--r-row);
-    cursor: pointer; font-family: inherit; font-size: var(--fs-body);
+    cursor: pointer; font-family: var(--font-mono); font-size: var(--fs-body);
     line-height: 1.4; color: var(--muted); text-align: left;
 }
 /* Cap-aligned with the first text line. The note path inside the 24-unit
-   viewBox (stroke 1.8) starts its ink 2.16px down at 14px; the first text line
-   starts ~10.7px down on the 125% Windows scaling the app is used at (4px
-   border+padding + half-leading + ascent - cap, glyph rasterisation a bit lower
-   than the outline metrics). Tuned on screen: 2.4 a full pixel high, 3.5 and
-   3.9 still a hair high, 4.4 almost, 4.7 lines the icon ink up with the cap. */
-.ex-note-preview-ico { display: inline-flex; flex: none; margin-top: 4.7px; }
+   viewBox (stroke 1.8) starts its ink 2.16px down at 14px. The monospace font
+   (Cascadia Mono: ascent 13 + descent 3) leaves more half-leading than Segoe
+   UI, so the baseline sits 1px higher in the 19.04px line box: with the old
+   Segoe value (4.7px) the icon would hang a pixel low. 3.7px keeps its ink on
+   the cap line. */
+.ex-note-preview-ico { display: inline-flex; flex: none; margin-top: 3.7px; }
 .ex-note-preview-ico .ico { width: 14px; height: 14px; display: block; }
 .ex-note-preview-text {
     /* Takes the whole remaining width: without flex-grow a note of short lines
@@ -1239,7 +1249,7 @@
     box-sizing: border-box;
     background: var(--surface); color: var(--text-color);
     border: 1px solid var(--line-strong); border-radius: var(--r-row);
-    font-family: inherit; font-size: var(--fs-body); line-height: 1.4;
+    font-family: var(--font-mono); font-size: var(--fs-body); line-height: 1.4;
     /* Same 66px slot as the preview (the 3px padding lets three lines fit) and
        scrolls inside: typing never changes the card's height. */
     resize: none; min-height: 66px; overflow-y: auto;
