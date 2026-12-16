@@ -1,8 +1,10 @@
 # Nota del ejercicio en el asistente — Documento de diseño
 
-> **Estado:** implementado en `feature/exercise-note` (2026-12-16). Pendiente de
-> revisión del usuario en la app y de merge a `main` (versión a decidir al
-> mergear; último tag `v1.8.1`).
+> **Estado: cerrado e integrado en `main` (v1.8.2, 2026-12-16).** La nota por
+> ejercicio está en el asistente (caja de 3 líneas con editor en línea, botón de
+> expandir, hover en el panel `.ex-tip` y estado vacío de solo icono) y en la
+> ficha del Manager; el usuario ha revisado la UI en la app. Rama
+> `feature/exercise-note`.
 > **Fecha:** 2026-12-16. **Base:** `main` en `f9ddd9c` (v1.8.1).
 > **Ámbito:** `db.py` (una columna), `server.py` (sin endpoints nuevos),
 > `js/icons.js`, `js/practiceAssistant.js`, `index.html`, `css/styles.css`,
@@ -273,6 +275,7 @@ note: '<path d="M6.4 4.6h11.3a1.8 1.8 0 0 1 1.8 1.8v7.4l-5.2 5.6H6.4a1.8 1.8 0 0
   (contadores intactos, integrity ok); servidor reiniciado y `/api/catalog`
   devuelve `note`; probe CDP sin errores de página, icono inyectado y elementos
   ocultos en reposo.
-- **Pendiente:** revisión visual del usuario (los tres ajustes de espacio, la
-  vista previa, el editor, el icono) y merge a `main` con decisión de versión.
+- **Revisión del usuario:** aprobada en la app (ajustes de espacio, caja, editor
+  y botón de expandir, icono, panel de hover y el caso sin recurso); integrado
+  en `main` con la versión v1.8.2.
 

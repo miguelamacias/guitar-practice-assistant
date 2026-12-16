@@ -131,10 +131,10 @@ un detalle en `practiceHistory.js`.
 
 ## 3. Notas por ejercicio y por paso de path
 
-> **Nota del ejercicio en el asistente:** plan detallado (ajustes de espacio,
-> vista previa + editor en línea, icono de nota) en
-> `docs/pending-EXERCISE_NOTE_PLAN.md`. La nota por paso de path sigue aquí como
-> idea aparte.
+> **Nota del ejercicio en el asistente:** implementada en v1.8.2; plan y notas
+> de cómo quedó (ajustes de espacio, caja con editor en línea, icono, hover) en
+> `docs/implemented-EXERCISE_NOTE_PLAN.md`. La nota por paso de path sigue aquí
+> como idea aparte.
 
 ### Utilidad
 
