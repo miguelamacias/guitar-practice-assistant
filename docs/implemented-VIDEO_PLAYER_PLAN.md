@@ -1,7 +1,9 @@
 # Reproductor de vídeo nativo — Documento de diseño
 
-> **Estado:** implementado en `feature/video-player` (2026-12-16). Pendiente de
-> revisión del usuario en la app y de merge a `main` (versión propuesta: 1.9.0).
+> **Estado: cerrado e integrado en `main` (v1.8.1, 2026-12-16).** El reproductor
+> está en secciones/tableros, Songbook y recursos de ejercicio, y el usuario lo ha
+> revisado en la app: ventana con barra propia, Large y pantalla completa
+> respetando el 16:9, acento de la app.
 > **Fecha:** 2026-12-16. **Base:** `main` en `d92aa2b` (1.8.0 etiquetada en
 > `c922669`).
 > **Ámbito:** reproductor flotante nuevo (secciones, Songbook, recursos de
@@ -136,11 +138,10 @@ español.
   `integrity_check` ok, 4 media / 2 canciones) y después la migración: CHECK de
   `kind` fuera, `role` conservado, índices recreados, filas intactas.
 - `node --check` y `python -m py_compile` de todo lo tocado.
-- **Pendiente de probar por el usuario en la app**: abrir un vídeo desde una
-  sección/carpeta/Songbook/recurso; barra propia (play/pausa, seek con las marcas
-  A/B, tiempos, pantalla completa del modal, Large/Small, clic en la imagen y
-  doble clic); A-B; cierre cruzado con audio y YouTube; y el fallback de códec
-  (necesita un fichero que el navegador no reproduzca, p. ej. un `.avi`).
+- **Revisado por el usuario en la app (2026-12-16)**: barra propia, marcas A/B
+  en el seek, Large/Small respetando el 16:9 en ambos reproductores, pantalla
+  completa y acento de la app. Queda por probar, si acaso, el fallback de códec
+  con un fichero que el navegador no reproduzca (p. ej. un `.avi`).
 
 ## 7. Ficheros
 
