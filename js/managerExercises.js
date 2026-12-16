@@ -474,6 +474,7 @@
             $('catName').placeholder = 'Untitled exercise';
         }
         if ($('catDesc')) $('catDesc').value = current.description || '';
+        if ($('catNote')) $('catNote').value = current.note || '';
         renderAreaSelect();
         renderResources();
         const archBtn = $('archiveCatalogBtn');
@@ -515,6 +516,7 @@
                 if (it) {
                     if ('name' in patch) it.name = patch.name;
                     if ('description' in patch) it.description = patch.description;
+                    if ('note' in patch) it.note = patch.note;
                     if ('area_id' in patch) {
                         it.area_id = patch.area_id || '';
                         it.area = GPH.mgr.areaLabel(it.area_id);
@@ -754,6 +756,7 @@
         // Each field saves itself on change: no Save button in this view.
         bind('catName', saveName, 'change');
         bind('catDesc', function () { saveCatalog({ description: ($('catDesc').value || '') }); }, 'change');
+        bind('catNote', function () { saveCatalog({ note: ($('catNote').value || '') }); }, 'change');
         bind('catArea', function () { saveCatalog({ area_id: $('catArea').value }); }, 'change');
         bind('addAreaBtn', addArea);
         // The resource picker list arrives with the sections: rebuild the editor once

@@ -60,6 +60,9 @@ CREATE TABLE IF NOT EXISTS catalog_exercises (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     name        TEXT NOT NULL DEFAULT '',
     description TEXT NOT NULL DEFAULT '',
+    -- Personal working note ("where I am with it"), unlike `description`, which
+    -- explains the exercise. Shown and edited in the assistant and the Manager.
+    note        TEXT NOT NULL DEFAULT '',
     created_at  TEXT DEFAULT (datetime('now')),
     updated_at  TEXT DEFAULT (datetime('now'))
 );
@@ -961,7 +964,8 @@ def _migrate(conn):
     # Catalog hygiene: archiving instead of deleting, and a classification hint
     # (the area that counts in the statistics is still the slot's).
     add_cols('catalog_exercises', [('archived', 'INTEGER NOT NULL DEFAULT 0'),
-                                   ('area_id', "TEXT NOT NULL DEFAULT ''")])
+                                   ('area_id', "TEXT NOT NULL DEFAULT ''"),
+                                   ('note', "TEXT NOT NULL DEFAULT ''")])
     add_cols('routine_session_items', [
         ('area_id', "TEXT NOT NULL DEFAULT ''"),
         ('catalog_exercise_id',
@@ -2280,27 +2284,29 @@ def _catalog_dict(row):
     keys = row.keys()
     return {'id': row['id'], 'name': row['name'] or '',
             'description': row['description'] or '',
+            'note': (row['note'] or '') if 'note' in keys else '',
             'archived': bool(row['archived']) if 'archived' in keys else False,
             'area_id': (row['area_id'] or '') if 'area_id' in keys else '',
             'created_at': row['created_at'], 'updated_at': row['updated_at']}
 
 
 def _catalog_map(conn, ids):
-    """{id: {id, name, description}} for the given ids (None entries dropped)."""
+    """{id: {id, name, description, note}} for the given ids (None entries dropped)."""
     clean = sorted({int(i) for i in ids if i is not None})
     if not clean:
         return {}
     marks = ','.join('?' * len(clean))
     rows = conn.execute(
-        'SELECT id, name, description FROM catalog_exercises WHERE id IN (' + marks + ')',
-        clean).fetchall()
+        'SELECT id, name, description, note FROM catalog_exercises'
+        ' WHERE id IN (' + marks + ')', clean).fetchall()
     return {r['id']: {'id': r['id'], 'name': r['name'] or '',
-                      'description': r['description'] or ''} for r in rows}
+                      'description': r['description'] or '',
+                      'note': r['note'] or ''} for r in rows}
 
 
 def get_catalog_exercise(conn, cid):
     row = conn.execute(
-        'SELECT id, name, description, archived, area_id, created_at, updated_at'
+        'SELECT id, name, description, note, archived, area_id, created_at, updated_at'
         ' FROM catalog_exercises WHERE id=?', (cid,)).fetchone()
     if row is None:
         return None
@@ -2319,7 +2325,7 @@ def list_catalog(conn, q=''):
     query = (q or '').strip()
     like = '%' + query + '%'
     rows = conn.execute(
-        'SELECT c.id, c.name, c.description, c.archived, c.area_id, c.created_at,'
+        'SELECT c.id, c.name, c.description, c.note, c.archived, c.area_id, c.created_at,'
         ' c.updated_at,'
         ' (SELECT COUNT(*) FROM routine_session_items i'
         '   WHERE i.catalog_exercise_id = c.id AND i.elapsed_seconds > 0) AS practices,'
@@ -2431,7 +2437,10 @@ def _catalog_fields(conn, data):
     desc = str(data.get('description') or '').strip()
     if len(desc) > 2000:
         return None, 'invalid_description'
-    out = {'name': name, 'description': desc}
+    note = str(data.get('note') or '').strip()
+    if len(note) > 1000:
+        return None, 'invalid_note'
+    out = {'name': name, 'description': desc, 'note': note}
     if 'archived' in data:
         out['archived'] = 1 if data.get('archived') else 0
     if 'area_id' in data:
@@ -2450,9 +2459,9 @@ def create_catalog_exercise(conn, data):
         err = validate_song_resources(conn, None, data.get('resources'))
         if err:
             return {'error': err}
-    cur = conn.execute('INSERT INTO catalog_exercises(name, description, archived,'
-                       ' area_id) VALUES(?, ?, ?, ?)',
-                       (fields['name'], fields['description'],
+    cur = conn.execute('INSERT INTO catalog_exercises(name, description, note,'
+                       ' archived, area_id) VALUES(?, ?, ?, ?, ?)',
+                       (fields['name'], fields['description'], fields['note'],
                         fields.get('archived', 0), fields.get('area_id', '')))
     conn.commit()
     cid = cur.lastrowid
@@ -2462,14 +2471,16 @@ def create_catalog_exercise(conn, data):
 
 
 def update_catalog_exercise(conn, cid, data):
-    row = conn.execute('SELECT name, description FROM catalog_exercises WHERE id=?',
-                       (cid,)).fetchone()
+    row = conn.execute(
+        'SELECT name, description, note FROM catalog_exercises WHERE id=?',
+        (cid,)).fetchone()
     if row is None:
         return None
     # Partial update: a client that only sends `resources` (the assistant saves
     # the BPM and the widget settings while practising) keeps the rest as is.
-    merged = {'name': row['name'] or '', 'description': row['description'] or ''}
-    for key in ('name', 'description', 'archived', 'area_id'):
+    merged = {'name': row['name'] or '', 'description': row['description'] or '',
+              'note': row['note'] or ''}
+    for key in ('name', 'description', 'note', 'archived', 'area_id'):
         if key in data:
             merged[key] = data[key]
     fields, err = _catalog_fields(conn, merged)
@@ -2479,13 +2490,13 @@ def update_catalog_exercise(conn, cid, data):
         err = validate_song_resources(conn, cid, data.get('resources'))
         if err:
             return {'error': err}
-    sets = ['name=?', 'description=?', "updated_at=datetime('now')"]
-    args = [fields['name'], fields['description']]
+    sets = ['name=?', 'description=?', 'note=?', "updated_at=datetime('now')"]
+    args = [fields['name'], fields['description'], fields['note']]
     if 'archived' in fields:
-        sets.insert(2, 'archived=?')
+        sets.append('archived=?')
         args.append(fields['archived'])
     if 'area_id' in fields:
-        sets.insert(2, 'area_id=?')
+        sets.append('area_id=?')
         args.append(fields['area_id'])
     args.append(cid)
     conn.execute('UPDATE catalog_exercises SET ' + ', '.join(sets) + ' WHERE id=?', args)

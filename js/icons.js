@@ -26,6 +26,14 @@
         box: '<rect x="4.2" y="4.2" width="15.6" height="15.6" rx="3"/>',
         clock: '<circle cx="12" cy="12" r="8.2"/><path d="M12 7.4V12l3.2 2"/>',
         clipboard: '<rect x="4.8" y="4.6" width="14.4" height="14.6" rx="2.2"/><path d="M9.2 4.6V3.4h5.6v1.2"/><path d="M8.6 10.4h6.8M8.6 13.8h6.8M8.6 17.2h4.2"/>',
+        /* Note: a sheet with the bottom-right corner folded and two lines of text
+           (not a pencil). It marks the personal working note of an exercise. */
+        note: '<path d="M6.4 4.6h11.3a1.8 1.8 0 0 1 1.8 1.8v7.4l-5.2 5.6H6.4a1.8 1.8 0 0 1-1.8-1.8V6.4a1.8 1.8 0 0 1 1.8-1.8z"/>' +
+            '<path d="M19.5 13.8h-3.3a1.9 1.9 0 0 0-1.9 1.9v3.7"/>' +
+            '<path d="M8.3 9.3h6.9"/><path d="M8.3 12.7h4.2"/>',
+        /* Expand: two diagonal arrows pointing out (the note editor's grow toggle). */
+        expand: '<path d="M14.2 9.8l5.3-5.3"/><path d="M15 4.5h4.5V9"/>' +
+            '<path d="M9.8 14.2l-5.3 5.3"/><path d="M9 19.5H4.5V15"/>',
         alert: '<path d="M12 4.4l8.3 14.4H3.7z"/><path d="M12 9.6v4"/><circle cx="12" cy="16.4" r="0.9" fill="currentColor" stroke="none"/>',
         external: '<path d="M13.4 4.6h6v6"/><path d="M19.4 4.6l-8.6 8.6"/><path d="M18.4 14.2V18a1.6 1.6 0 0 1-1.6 1.6H5.8A1.6 1.6 0 0 1 4.2 18V7.2a1.6 1.6 0 0 1 1.6-1.6H9.4"/>',
         video: '<rect x="3" y="6.2" width="18" height="11.6" rx="3.2"/><path d="M10.4 9.6l4.8 2.4-4.8 2.4z" fill="currentColor" stroke="none"/>',

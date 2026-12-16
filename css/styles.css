@@ -866,6 +866,9 @@
 /* Free-text variant (routine / exercise description): wraps, keeps the breaks */
 .ex-tip--desc { min-width: 0; max-width: 380px; }
 .ex-tip-text { color: var(--text-soft); white-space: pre-line; overflow-wrap: anywhere; }
+/* Exercise note: same panel, but the runs of spaces are kept (pre-wrap), like
+   the note box, so notes written in columns line up here too. */
+.ex-tip--note .ex-tip-text { white-space: pre-wrap; }
 /* Playback stats (song / backing-track rows): one label and a few dim lines */
 .ex-tip--media { min-width: 260px; max-width: 360px; }
 .ex-tip--media .ex-tip-name { font-weight: 600; margin-bottom: 2px; }
@@ -1118,7 +1121,7 @@
     text-align: center;
     font-size: var(--fs-body);
     color: var(--muted);
-    margin: 12px 0 0;
+    margin: 2px 0 0;
     min-height: 18px;
     line-height: 1.35;
     white-space: nowrap;
@@ -1126,6 +1129,10 @@
     text-overflow: ellipsis;
 }
 .ex-resource-tag svg { width: 12px; height: 12px; color: var(--muted); vertical-align: -1px; margin-right: 4px; }
+/* No resource: the empty tag takes no space, so the note row (and the timer
+   gap) start right under the description instead of after a blank 18px line
+   that left the note icon floating on its own. */
+.ex-resource-tag:empty { display: none; }
 .ex-sidebar-total {
     margin-top: 6px;
     padding-top: 6px;
@@ -1142,6 +1149,11 @@
     flex-direction: column;
     gap: 12px;
     text-align: center;
+    /* The 1fr grid track takes its automatic minimum from this column's
+       min-content: a long, unwrapped note line widened the column to the whole
+       text (measured: 788 -> 3945 px with a 642-char note) and broke the page.
+       With min-width: 0 the track stays at its share and the note ellipsises. */
+    min-width: 0;
 }
 
 /* Name + description + resource: a tight block, they describe the same thing. */
@@ -1152,9 +1164,9 @@
 }
 
 /* Content under the toolbar: the info block sits right under the header and the
-   action row at the bottom. The free space is split by two auto margins (above
-   the timer and above the buttons), so the timer + bar stay together in the
-   middle and nothing else moves. */
+   action row at the bottom. All the free space sits above the timer
+   (`margin-top: auto`), so the timer + bar group rides just above the buttons
+   and the top gap can hold the exercise note without moving anything else. */
 .exercise-content {
     flex: 1 1 auto;
     display: flex;
@@ -1164,10 +1176,86 @@
     min-height: 0;
 }
 #exTimer { margin-top: auto; }
-.ex-controls { margin-top: auto; }
 .ex-index { font-size: var(--fs-label); color: var(--muted); text-transform: uppercase; letter-spacing: 0.09em; font-variant-numeric: tabular-nums; }
-.ex-title { font-size: var(--fs-display); font-weight: bold; color: var(--accent); margin-top: 12px; }
+.ex-title { font-size: var(--fs-display); font-weight: bold; color: var(--accent); }
 .ex-desc { font-size: var(--fs-title); color: var(--text-soft); min-height: 25px; }
+/* Exercise note: a quiet callout box tucked right under the resource line (the
+   4px gap of .ex-info), left-aligned and up to three lines. With a note (or
+   editing) the box is a fixed 66px slot: three lines are 57.12px and fit in the
+  58px content box, so focus, typing and blur never change the card's height.
+   Without a note it collapses to the note icon alone (is-empty below): most
+   exercises have no note and an empty 66px box was too intrusive. The box is
+   what tells it apart from the centred resource line; the icon is always
+   muted. */
+.ex-note-preview {
+    display: flex; align-items: flex-start; gap: 6px;
+    width: min(640px, 100%); height: 66px; box-sizing: border-box;
+    margin: 0 auto; padding: 3px 10px;
+    background: var(--surface); border: 1px solid var(--line-soft);
+    border-radius: var(--r-row);
+    cursor: pointer; font-family: inherit; font-size: var(--fs-body);
+    line-height: 1.4; color: var(--muted); text-align: left;
+}
+/* Cap-aligned with the first text line. The note path inside the 24-unit
+   viewBox (stroke 1.8) starts its ink 2.16px down at 14px; the first text line
+   starts ~10.7px down on the 125% Windows scaling the app is used at (4px
+   border+padding + half-leading + ascent - cap, glyph rasterisation a bit lower
+   than the outline metrics). Tuned on screen: 2.4 a full pixel high, 3.5 and
+   3.9 still a hair high, 4.4 almost, 4.7 lines the icon ink up with the cap. */
+.ex-note-preview-ico { display: inline-flex; flex: none; margin-top: 4.7px; }
+.ex-note-preview-ico .ico { width: 14px; height: 14px; display: block; }
+.ex-note-preview-text {
+    /* Takes the whole remaining width: without flex-grow a note of short lines
+       sized the span to its longest line (measured: 29px), and the clamp put
+       the ellipsis inside that width, cutting the 3rd line to "lin…". */
+    flex: 1 1 auto;
+    min-width: 0; overflow: hidden; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+    /* The note is written one line per figure: keep the line breaks and the
+       runs of spaces too (pre-wrap, not pre-line: the spaces are used to line
+       up columns). Long lines still wrap thanks to overflow-wrap: anywhere. */
+    white-space: pre-wrap;
+}
+/* No note: just the note icon (18px, a bit larger than the 14px inside the
+   box), centred like the title / description / resource lines above it. No
+   "Add note" text, no border, no hover fill: the colour just brightens. */
+.ex-note-preview.is-empty {
+    height: auto; padding: 3px 0;
+    justify-content: center; align-items: center;
+    background: transparent; border-color: transparent;
+    color: var(--muted-dim);
+}
+.ex-note-preview.is-empty .ex-note-preview-ico { margin-top: 0; }
+.ex-note-preview.is-empty .ex-note-preview-ico .ico { width: 18px; height: 18px; }
+.ex-note-preview.is-empty .ex-note-preview-text { display: none; }
+.ex-note-preview:hover { border-color: var(--line); color: var(--text-soft); }
+.ex-note-preview.is-empty:hover { border-color: transparent; color: var(--muted); }
+.ex-note-wrap {
+    position: relative; width: min(640px, 100%);
+    margin: 0 auto;
+}
+.ex-note-edit {
+    display: block; width: 100%; margin: 0; padding: 3px 30px 3px 10px;
+    box-sizing: border-box;
+    background: var(--surface); color: var(--text-color);
+    border: 1px solid var(--line-strong); border-radius: var(--r-row);
+    font-family: inherit; font-size: var(--fs-body); line-height: 1.4;
+    /* Same 66px slot as the preview (the 3px padding lets three lines fit) and
+       scrolls inside: typing never changes the card's height. */
+    resize: none; min-height: 66px; overflow-y: auto;
+}
+.ex-note-edit.is-expanded { min-height: 200px; max-height: 320px; }
+.ex-note-edit:focus { outline: none; border-color: var(--accent); }
+.ex-note-expand {
+    position: absolute; top: 4px; right: 4px; z-index: 1;
+    width: 22px; height: 22px; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: transparent; border: 0; border-radius: var(--r-row);
+    color: var(--muted-dim); cursor: pointer;
+}
+.ex-note-expand .ico { width: 14px; height: 14px; display: block; }
+.ex-note-expand:hover { color: var(--text-strong); background: var(--line); }
+.ex-note-expand.is-on { color: var(--accent); }
 /* `hidden` wins over any layout rule (the UA style alone loses to display:flex). */
 [hidden] { display: none !important; }
 
@@ -3464,7 +3552,9 @@ body.manager-open { overflow: hidden; }
 .practice-assistant-section.is-folded .ex-area-pick,
 .practice-assistant-section.is-folded .ex-area-caret,
 .practice-assistant-section.is-folded .ex-sep,
-.practice-assistant-section.is-folded .ex-resource-tag { display: none; }
+.practice-assistant-section.is-folded .ex-resource-tag,
+.practice-assistant-section.is-folded .ex-note-preview,
+.practice-assistant-section.is-folded .ex-note-wrap { display: none; }
 /* The card caps the name at 60vw; in the strip the ellipsis is the row's job. */
 .practice-assistant-section.is-folded .ex-main { max-width: none; min-width: 0; }
 .practice-assistant-section.is-folded .ex-timer { font-size: var(--fs-readout); }
