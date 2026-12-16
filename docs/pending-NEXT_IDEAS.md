@@ -131,6 +131,11 @@ un detalle en `practiceHistory.js`.
 
 ## 3. Notas por ejercicio y por paso de path
 
+> **Nota del ejercicio en el asistente:** plan detallado (ajustes de espacio,
+> vista previa + editor en línea, icono de nota) en
+> `docs/pending-EXERCISE_NOTE_PLAN.md`. La nota por paso de path sigue aquí como
+> idea aparte.
+
 ### Utilidad
 
 El «en qué estaba trabajando» pegado a la cosa que practicas: «90 bpm, se me va el

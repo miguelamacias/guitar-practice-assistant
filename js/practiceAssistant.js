@@ -778,7 +778,8 @@
             area_id: cat.area_id || '',
             area: cat.area || '',
             catalog_exercise_id: cat.id,
-            catalog_exercise: { id: cat.id, name: cat.name || '', description: cat.description || '' },
+            catalog_exercise: { id: cat.id, name: cat.name || '',
+                                description: cat.description || '', note: cat.note || '' },
             catalog_path_id: null,
             catalog_path: null,
             recursos: cat.resources || [],
@@ -1439,6 +1440,60 @@
             // The name is the thing you aim at: same action as the caret next to it.
             const mainName = document.getElementById('exMain');
             if (mainName) mainName.addEventListener('click', function () { openCatalogMenu(freeMode || extraMode ? 'add' : null); });
+            // Exercise note: the note line (icon + text, or just the icon when the
+            // exercise has no note yet) opens the editor; typing saves with a
+            // debounce and closing (blur, Esc, Ctrl+Enter) saves at once.
+            const notePrev = document.getElementById('exNotePreview');
+            if (notePrev) {
+                const noteIco = document.getElementById('exNotePreviewIco');
+                if (noteIco) noteIco.innerHTML = GPH.icons.get('note');
+                notePrev.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    openNoteEditor();
+                });
+                // Hover: the whole note in the app's own panel (the same one as
+                // exMain's description), never the native title. It opens the
+                // editor on click, so focus must not pop the hint.
+                wireTip(notePrev, currentNoteTip, { focusable: false, focus: false });
+            }
+            const noteEdit = document.getElementById('exNoteEdit');
+            if (noteEdit) {
+                noteEdit.addEventListener('input', function () {
+                    autoGrowNote(noteEdit);
+                    if (noteSaveTimer) clearTimeout(noteSaveTimer);
+                    noteSaveTimer = setTimeout(function () { noteSaveTimer = 0; saveNoteNow(); }, 600);
+                });
+                noteEdit.addEventListener('blur', function (e) {
+                    const to = e.relatedTarget;
+                    // A click on our own note controls keeps the editor open; anything else closes.
+                    if (to && (to.id === 'exNotePreview' || to.id === 'exNoteExpand')) return;
+                    closeNoteEditor();
+                });
+                noteEdit.addEventListener('keydown', function (e) {
+                    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeNoteEditor(); }
+                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); closeNoteEditor(); }
+                });
+            }
+            // Corner button inside the editor: expands it (320px) so long notes
+            // have room; compact it stays at 66-72px and never moves the timer.
+            const noteExpand = document.getElementById('exNoteExpand');
+            if (noteExpand) {
+                noteExpand.innerHTML = GPH.icons.get('expand');
+                noteExpand.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    noteExpanded = !noteExpanded;
+                    const ed = document.getElementById('exNoteEdit');
+                    if (ed) {
+                        ed.classList.toggle('is-expanded', noteExpanded);
+                        autoGrowNote(ed);
+                        ed.focus();
+                        try { ed.setSelectionRange(ed.value.length, ed.value.length); } catch (err) { /* noop */ }
+                    }
+                    syncNoteExpand();
+                });
+            }
             const catalogMenu = document.getElementById('exCatalogMenu');
             if (catalogMenu) catalogMenu.addEventListener('keydown', catalogMenuKeys);
             // A click outside (menu or caret) closes it, like the Manager pickers.
@@ -1690,11 +1745,144 @@
         return cat && cat.description ? String(cat.description).trim() : '';
     }
 
+    // ---- Exercise note --------------------------------------------------------
+    // The personal note of the catalog exercise ("where I am with it"): one
+    // preview line under the info block, and the editor takes its place while
+    // writing. It saves with the same partial PUT the assistant already uses for
+    // resources and BPM; the note is live text, never snapshotted in sessions.
+    let noteEditing = false;
+    let noteEditingId = null;
+    let noteOriginal = '';
+    let noteSaveTimer = 0;
+    let noteExpanded = false;
+
+    function slotNoteText(ex) {
+        const cat = slotExercise(ex);
+        return cat && cat.note ? String(cat.note).trim() : '';
+    }
+
+    function noteCatalog(ex) {
+        // Free practice is about the material, not the catalog: there is no note.
+        return freeMode ? null : slotExercise(ex);
+    }
+
+    function applyNoteToSlots(cid, value) {
+        const touch = function (item) {
+            if (item && item.catalog_exercise && item.catalog_exercise.id === cid) {
+                item.catalog_exercise.note = value;
+            }
+        };
+        (rActiva().ejercicios || []).forEach(touch);
+        extraItems.forEach(touch);
+        if (freeSession) (freeSession.ejercicios || []).forEach(touch);
+    }
+
+    // Compact the editor has a fixed height (66px, CSS) and scrolls inside, so
+    // typing never changes the card's height; only expanded it follows the text
+    // (200-320px).
+    function autoGrowNote(ed) {
+        if (!ed) return;
+        if (!noteExpanded) { ed.style.height = ''; return; }
+        ed.style.height = 'auto';
+        ed.style.height = Math.min(320, ed.scrollHeight) + 'px';
+    }
+
+    function syncNoteExpand() {
+        const btn = document.getElementById('exNoteExpand');
+        if (!btn) return;
+        btn.classList.toggle('is-on', noteExpanded);
+        btn.setAttribute('aria-pressed', noteExpanded ? 'true' : 'false');
+        btn.title = noteExpanded ? 'Collapse' : 'Expand';
+        btn.setAttribute('aria-label', noteExpanded ? 'Collapse note' : 'Expand note');
+    }
+
+    function renderNote(ex) {
+        const cat = noteCatalog(ex);
+        const note = slotNoteText(ex);
+        const prev = document.getElementById('exNotePreview');
+        const prevText = document.getElementById('exNotePreviewText');
+        const wrap = document.getElementById('exNoteWrap');
+        if (prev) {
+            // The box belongs to catalog exercises only; the editor takes its
+            // place while writing. Without a note only the icon shows (CSS).
+            prev.hidden = !cat || noteEditing;
+            prev.classList.toggle('is-empty', !note);
+            // The note keeps its line breaks (one line per figure); CSS clamps
+            // the preview to three lines and ellipsises the rest. With no note
+            // the span stays empty and CSS shows only the note icon. The whole
+            // note lives in the hover panel (currentNoteTip), not in a title.
+            if (prevText) prevText.textContent = note;
+            prev.setAttribute('aria-label', note ? 'Edit note' : 'Add note');
+        }
+        if (wrap) wrap.hidden = !noteEditing;
+    }
+
+    function openNoteEditor() {
+        const ex = itemAt(currentExerciseIndex);
+        const cat = noteCatalog(ex);
+        const ed = document.getElementById('exNoteEdit');
+        const wrap = document.getElementById('exNoteWrap');
+        if (!cat || !ed || !wrap) return;
+        noteEditing = true;
+        noteEditingId = cat.id;
+        noteOriginal = String(cat.note || '');
+        hideTip();   // the box is about to hide: drop its hover panel
+        noteExpanded = false;
+        ed.classList.remove('is-expanded');
+        syncNoteExpand();
+        ed.value = noteOriginal;
+        wrap.hidden = false;
+        renderNote(ex);
+        autoGrowNote(ed);
+        ed.focus();
+        try { ed.setSelectionRange(ed.value.length, ed.value.length); } catch (e) { /* noop */ }
+    }
+
+    function saveNoteNow() {
+        if (noteSaveTimer) { clearTimeout(noteSaveTimer); noteSaveTimer = 0; }
+        const ed = document.getElementById('exNoteEdit');
+        if (!ed || !noteEditingId) return;
+        const cid = noteEditingId;
+        const value = String(ed.value || '').trim().slice(0, 1000);
+        if (value === noteOriginal.trim()) return;
+        noteOriginal = value;
+        applyNoteToSlots(cid, value);
+        fetch('/api/catalog/' + cid, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ note: value })
+        }).catch(function () { /* the next edit retries; the text stays on screen */ });
+    }
+
+    function closeNoteEditor() {
+        if (!noteEditing) return;
+        saveNoteNow();
+        noteEditing = false;
+        noteEditingId = null;
+        noteOriginal = '';
+        noteExpanded = false;
+        const ed = document.getElementById('exNoteEdit');
+        if (ed) ed.classList.remove('is-expanded');
+        syncNoteExpand();
+        const wrap = document.getElementById('exNoteWrap');
+        if (wrap) wrap.hidden = true;
+        renderNote(itemAt(currentExerciseIndex));
+    }
+
     // Panel for the exercise on screen. Null when the slot has no exercise: the
     // line already shows the slot text itself, so a copy on hover adds nothing.
     function currentExerciseDescTip() {
         const ex = rActiva().ejercicios[currentExerciseIndex];
         return slotExercise(ex) ? buildDescTip(slotDescText(ex)) : null;
+    }
+
+    // Hover on the note box: the whole note in the same dark panel as the
+    // exercise description. `ex-tip--note` keeps the runs of spaces (pre-wrap)
+    // like the box does, for notes written in columns. No note, no panel.
+    function currentNoteTip() {
+        const tip = buildDescTip(slotNoteText(itemAt(currentExerciseIndex)));
+        if (tip) tip.classList.add('ex-tip--note');
+        return tip;
     }
 
     // The routine description lives only in the database: hover / focus on the
@@ -1772,6 +1960,11 @@
             }
         }
         if (chgBtn && !freeMode) chgBtn.removeAttribute('hidden');
+        // The note editor belongs to the exercise it was opened on: changing
+        // exercise saves and closes it, and the new one shows its own note.
+        const noteCat = noteCatalog(ex);
+        if (noteEditing && (!noteCat || noteCat.id !== noteEditingId)) closeNoteEditor();
+        renderNote(ex);
         updateChangeLock();
     }
 
@@ -2128,7 +2321,8 @@
                 const found = cat || picked;
                 if (found) {
                     ex.catalog_exercise = { id: found.id, name: found.name,
-                                            description: found.description || '' };
+                                            description: found.description || '',
+                                            note: found.note || '' };
                     // Read the live resources, not a stale catalog cache: a
                     // Manager edit must be visible in the running session too.
                     ex.recursos = found.resources || [];
