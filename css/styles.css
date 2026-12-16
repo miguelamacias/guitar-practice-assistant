@@ -133,7 +133,7 @@
 
         .link-item { margin-bottom: 2px; }
 
-        .link-item a, .audio-trigger {
+        .link-item a, .audio-trigger, .video-trigger {
             display: block;
             color: var(--text-color);
             text-decoration: none;
@@ -146,7 +146,7 @@
         }
 
         /* Flat rows: the surface lights up, nothing slides (style contract §7.5). */
-        .link-item a:hover, .audio-trigger:hover {
+        .link-item a:hover, .audio-trigger:hover, .video-trigger:hover {
             background-color: var(--surface);
         }
 
@@ -156,7 +156,7 @@
 
         /* The tag keeps the case it was typed in: "Am" is a minor chord, not "AM".
            Without the caps it needs a touch more size to sit with the row text. */
-        .link-item a span.tag, .audio-trigger span.tag {
+        .link-item a span.tag, .audio-trigger span.tag, .video-trigger span.tag {
             font-weight: 600;
             font-size: var(--fs-body);
             letter-spacing: 0.09em;
@@ -384,16 +384,19 @@
         }
 
         /* Songs inside folders: thinner rows with light spacing */
-        .subfolder-content .audio-trigger {
+        .subfolder-content .audio-trigger,
+        .subfolder-content .video-trigger {
             margin-bottom: 6px;
             padding: 7px 12px;
             font-size: var(--fs-body);
             line-height: 1.35;
         }
-        .subfolder-content .audio-trigger:last-child {
+        .subfolder-content .audio-trigger:last-child,
+        .subfolder-content .video-trigger:last-child {
             margin-bottom: 2px;
         }
-        .subfolder-content .audio-trigger:hover {
+        .subfolder-content .audio-trigger:hover,
+        .subfolder-content .video-trigger:hover {
             transform: none;
         }
 
@@ -412,15 +415,15 @@
             white-space: nowrap;
         }
 
-        /* Reproductor Flotante de YouTube */
+        /* Reproductor Flotante de YouTube (400px de ancho, imagen 16:9; el alto
+           sale del contenido y al agrandar crece el alto, no se deforma el vídeo). */
         .youtube-modal {
             position: fixed;
             bottom: 80px;
             right: 20px;
             width: 400px;
-            height: 265px;
             background: #000;
-            border: 2px solid var(--accent-red);
+            border: 2px solid var(--accent);
             border-radius: var(--r-card);
             box-shadow: 0 10px 25px rgba(0,0,0,0.8);
             z-index: 1100;
@@ -458,7 +461,7 @@
         .youtube-close-btn {
             background: transparent;
             border: none;
-            color: #ff5555;
+            color: var(--accent);
             font-size: var(--fs-title);
             cursor: pointer;
             font-weight: bold;
@@ -470,10 +473,149 @@
         }
         .youtube-modal iframe {
             width: 100%;
-            flex: 1 1 auto;
-            min-height: 0;
+            aspect-ratio: 16 / 9;
+            display: block;
+            flex: 0 0 auto;
             border: none;
         }
+        /* Large: un cuarto de pantalla. El alto lo pide el 16:9 del iframe, así que
+           la ventana crece hacia arriba sin estrechar el vídeo. */
+        .youtube-modal.is-large { width: 50vw; }
+
+        /* Reproductor de vídeo local: misma anchura que el modal de YouTube (400px),
+           imagen 16:9 (como el iframe de YouTube) y barra propia al estilo de la
+           barra de audio: play, tiempos, seek con marcas A/B, loop, A-B y pantalla
+           completa. El alto es el que pide el contenido. */
+        .video-modal {
+            position: fixed;
+            bottom: 80px;
+            right: 20px;
+            width: 400px;
+            background: #000;
+            border: 2px solid var(--accent);
+            border-radius: var(--r-card);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.8);
+            z-index: 1100;
+            display: none;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .video-modal.is-open { display: flex; }
+        /* Large: un cuarto de pantalla. El alto no se fija: lo pide el 16:9 del
+           vídeo, así que la ventana crece hacia arriba sin estrechar la imagen. */
+        .video-modal.is-large { width: 50vw; }
+        /* Pantalla completa: la imagen ocupa todo y la cabecera y la barra flotan
+           encima (si no, la barra recortaría altura y saldrían bandas laterales). */
+        .video-modal:fullscreen {
+            width: 100vw;
+            height: 100vh;
+            right: auto;
+            bottom: auto;
+            border: 0;
+            border-radius: 0;
+            justify-content: space-between;
+        }
+        .video-modal:fullscreen .video-body {
+            position: absolute;
+            inset: 0;
+            flex: none;
+            aspect-ratio: auto;
+        }
+        .video-modal:fullscreen .video-header,
+        .video-modal:fullscreen .video-bar {
+            position: relative;
+            z-index: 2;
+            background: rgba(20, 20, 24, 0.82);
+        }
+        .video-modal:fullscreen .video-header { border-bottom-color: transparent; }
+        .video-modal:fullscreen .video-bar { border-top-color: transparent; }
+        .video-header {
+            background: var(--surface-field);
+            padding: 5px 8px 5px 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            font-size: var(--fs-body);
+            color: var(--text-strong);
+            border-bottom: 1px solid var(--line-strong);
+            flex-shrink: 0;
+        }
+        #vpTitle {
+            flex: 1 1 auto;
+            min-width: 0;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+        .video-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+        .vp-close-btn {
+            background: transparent;
+            border: none;
+            color: var(--accent);
+            cursor: pointer;
+            padding: 2px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex: 0 0 auto;
+        }
+        .vp-close-btn .ico { width: 16px; height: 16px; }
+        .video-body {
+            position: relative;
+            flex: 0 0 auto;
+            aspect-ratio: 16 / 9;
+            min-height: 0;
+            display: flex;
+        }
+        .video-modal video {
+            width: 100%;
+            height: 100%;
+            min-height: 0;
+            border: none;
+            background: #000;
+            object-fit: contain;
+            cursor: pointer;
+        }
+        /* Barra propia del vídeo: una sola fila con las piezas de la barra de audio
+           (.ap-*) un poco más apretadas para caber en los 400px de la ventana. El
+           seek es lo único flexible; el chip de rango solo ocupa sitio cuando hay
+           rango. Mute y velocidad quedan en el menú del navegador (clic derecho). */
+        .video-bar {
+            background: var(--surface-field);
+            border-top: 1px solid var(--line-strong);
+            padding: 4px 6px 5px;
+            display: flex;
+            align-items: center;
+            gap: 3px;
+            flex-shrink: 0;
+        }
+        .video-bar .ap-play { width: 30px; height: 30px; flex: 0 0 30px; }
+        .video-bar .ap-play::before {
+            border-left-width: 9.5px; border-top-width: 6.5px; border-bottom-width: 6.5px;
+        }
+        .video-bar .ap-play::after { width: 10px; height: 13px; background-size: 10px 13px; }
+        .video-bar .ap-time { min-width: 0; font-size: var(--fs-micro); }
+        .video-bar .ap-seek-wrap { flex: 1 1 auto; min-width: 60px; }
+        .video-bar .ap-icon-btn { width: 26px; height: 26px; }
+        .video-bar .ap-icon-btn .ico { width: 16px; height: 16px; }
+        .video-bar .ap-ab { width: 22px; height: 24px; font-size: var(--fs-micro); }
+        .video-bar .ap-range-tag { min-width: 0; padding: 2px 6px; font-size: var(--fs-micro); }
+        .video-bar .ap-range-tag.is-off { display: none; }
+        .video-fallback {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            background: rgba(0, 0, 0, 0.86);
+            color: var(--text-strong);
+            font-size: var(--fs-body);
+            text-align: center;
+        }
+        .video-fallback[hidden] { display: none; }
 		
 		/* The assistant names itself once, as a quiet label: out with the accent
 		   header and the card-hover of the old layout. The fold lives only in
@@ -1661,7 +1803,7 @@
     border-radius: var(--r-row);
     border: 1px solid var(--line-strong);
     overflow: hidden;
-    background: linear-gradient(145deg, rgba(255, 63, 52, 0.22), var(--surface-sunk) 70%) center / cover no-repeat #1d1d22;
+    background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 22%, transparent), var(--surface-sunk) 70%) center / cover no-repeat #1d1d22;
 }
 .audio-cover::after {
     content: '';
@@ -1695,7 +1837,7 @@
     padding: 0;
     border: 0;
     border-radius: 50%;
-    background: var(--accent-red);
+    background: var(--accent);
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -1731,7 +1873,7 @@
     display: flex;
     align-items: center;
 }
-.ap-seek { width: 100%; accent-color: var(--accent-red); cursor: pointer; }
+.ap-seek { width: 100%; accent-color: var(--accent); cursor: pointer; }
 /* A/B ticks on the progress bar (visual only; the buttons do the marking).
    --p is 0..1 set by JS; the 8px/16px account for the native thumb travel. */
 .ap-seek-mark {
@@ -1785,9 +1927,9 @@
 }
 .ap-icon-btn .ico { width: 17px; height: 17px; }
 .ap-icon-btn:hover:not(:disabled) { color: var(--text-strong); background: var(--line); }
-.ap-icon-btn.is-on { color: var(--accent-red); }
+.ap-icon-btn.is-on { color: var(--accent); }
 .ap-icon-btn:disabled { opacity: 0.35; cursor: default; }
-.ap-close { color: #ff6b6b; }
+.ap-close { color: var(--accent); }
 
 /* A / B practice-loop marks: the two halves of one pill (A | B), tinted
    individually when set. The shared edge is a single 1px line. */
@@ -1811,7 +1953,7 @@
 .ap-ab-group .ap-ab:hover:not(:disabled),
 .ap-ab-group .ap-ab:focus-visible { position: relative; z-index: 1; }
 .ap-ab:hover:not(:disabled) { color: var(--text-strong); border-color: var(--line-strong); }
-.ap-ab.is-set { background: var(--accent-red); border-color: var(--accent-red); color: var(--text-strong); }
+.ap-ab.is-set { background: var(--accent); border-color: var(--accent); color: var(--text-strong); }
 .ap-ab:disabled { opacity: 0.35; cursor: default; }
 
 /* Active range, clickable to clear both marks. It reserves its slot even with
@@ -1829,7 +1971,7 @@
 .ap-range-tag.is-off { visibility: hidden; }
 /* Stored range that is not looping yet / range engaged. */
 .ap-range-tag.is-on { color: var(--accent-orange); border-color: rgba(255, 170, 60, 0.5); }
-.ap-range-tag:hover { color: var(--text-strong); border-color: var(--accent-red); }
+.ap-range-tag:hover { color: var(--text-strong); border-color: var(--accent); }
 
 .ap-scrobble {
     width: 26px; height: 26px; flex: 0 0 auto;
@@ -1932,6 +2074,7 @@ body.reminder-modal-open { overflow: hidden; }
 body.has-player { padding-bottom: 84px; }
 body.has-player .ex-timer-float { bottom: 78px; }
 body.has-player .youtube-modal { bottom: 78px; }
+body.has-player .video-modal { bottom: 78px; }
 
 @media (max-width: 700px) {
     .audio-panel { gap: 8px; height: 60px; padding: 0 10px; }
@@ -3171,23 +3314,29 @@ body.manager-open { overflow: hidden; }
 .bd-body { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--bd-line); }
 /* Songs inside a folder: the same tight rows and the same bands as the board (a
    folder has no dividers, so the alternation runs straight from its first song). */
-.subfolder-content > .audio-trigger {
+.subfolder-content > .audio-trigger,
+.subfolder-content > .video-trigger {
     margin-bottom: 0;
     padding: 3px 10px;
     font-size: var(--fs-body);
 }
-.subfolder-content > .audio-trigger:last-child { margin-bottom: 0; }
-.subfolder-content > .audio-trigger.is-zebra {
+.subfolder-content > .audio-trigger:last-child,
+.subfolder-content > .video-trigger:last-child { margin-bottom: 0; }
+.subfolder-content > .audio-trigger.is-zebra,
+.subfolder-content > .video-trigger.is-zebra {
     background: var(--wash);
     border-radius: var(--r-row);
 }
-.subfolder-content > .audio-trigger .song-icon { vertical-align: -0.1em; margin-right: 3px; }
-.subfolder-content > .audio-trigger .song-icon .ico { width: 1em; height: 1em; }
+.subfolder-content > .audio-trigger .song-icon,
+.subfolder-content > .video-trigger .song-icon { vertical-align: -0.1em; margin-right: 3px; }
+.subfolder-content > .audio-trigger .song-icon .ico,
+.subfolder-content > .video-trigger .song-icon .ico { width: 1em; height: 1em; }
 /* Tighter rows in a board: it reads as a list of tracks, not as a stack of cards. */
 .bd-body .link-item { margin-bottom: 0; }
 .bd-body .link-list { margin-top: 6px; }
 .bd-body .link-item a,
-.bd-body .audio-trigger { padding: 3px 10px; }
+.bd-body .audio-trigger,
+.bd-body .video-trigger { padding: 3px 10px; }
 .bd-body .link-item > .subfolder-toggle { padding: 4px 10px; }
 /* The hover badge rides the row text: `-0.2em` leaves its centre 4.8px above the
    baseline, half-way between the old `-0.1em` (6.4px, too high) and `middle`
@@ -3209,9 +3358,11 @@ body.manager-open { overflow: hidden; }
    look like the band disappearing. Same neutral tone in a board and under a panel. */
 .bd-body .link-item a:hover,
 .bd-body .audio-trigger:hover,
+.bd-body .video-trigger:hover,
 .bd-body .subfolder-toggle:hover,
 .panel-extras .link-item a:hover,
 .panel-extras .audio-trigger:hover,
+.panel-extras .video-trigger:hover,
 .panel-extras .subfolder-toggle:hover {
     background-color: var(--line-soft);
 }

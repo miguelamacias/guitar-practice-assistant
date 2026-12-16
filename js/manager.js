@@ -752,6 +752,12 @@
                     out.push({ kind: 'audio', url: it.url, label: sectionItemLabel(prefix, it, 'Audio') });
                 } else if (it.kind === 'song') {
                     out.push({ kind: 'audio', url: '/api/media?path=' + encodeURIComponent(it.url), label: sectionItemLabel(prefix, it, 'Song') });
+                } else if (it.kind === 'video') {
+                    out.push({ kind: 'video', url: '/api/media?path=' + encodeURIComponent(it.url), label: sectionItemLabel(prefix, it, 'Video') });
+                } else if (it.kind === 'video_folder') {
+                    ((it.meta && it.meta.videos) || []).forEach(function (v) {
+                        out.push({ kind: 'video', url: '/api/media?path=' + encodeURIComponent(v.path), label: prefix + v.title });
+                    });
                 } else if (it.kind === 'file') {
                     // Local files (a PDF of figures, a chart): the assistant opens them
                     // with the system app when the exercise starts.
@@ -779,6 +785,8 @@
                 if (it.kind === 'youtube') out.push({ kind: 'youtube', url: it.url, label: sectionItemLabel(prefix, it, 'YouTube video') });
                 else if (it.kind === 'audio') out.push({ kind: 'audio', url: it.url, label: sectionItemLabel(prefix, it, 'Audio') });
                 else if (it.kind === 'song') out.push({ kind: 'audio', url: '/api/media?path=' + encodeURIComponent(it.url), label: sectionItemLabel(prefix, it, 'Song') });
+                else if (it.kind === 'video') out.push({ kind: 'video', url: '/api/media?path=' + encodeURIComponent(it.url), label: sectionItemLabel(prefix, it, 'Video') });
+                else if (it.kind === 'video_folder') { ((it.meta && it.meta.videos) || []).forEach(function (v) { out.push({ kind: 'video', url: '/api/media?path=' + encodeURIComponent(v.path), label: prefix + v.title }); }); }
                 else if (it.kind === 'external') out.push({ kind: 'external', url: it.url, label: sectionItemLabel(prefix, it, it.url) });
                 else if (it.kind === 'file') out.push({ kind: 'file', url: it.url, label: sectionItemLabel(prefix, it, it.url) });
                 else if (it.kind === 'folder') { ((it.meta && it.meta.songs) || []).forEach(function (s) { out.push({ kind: 'audio', url: '/api/media?path=' + encodeURIComponent(s.path), label: prefix + s.title }); }); }

@@ -17,7 +17,7 @@
         { hex: '#cddc39', name: 'Lime', text: '#000' }
     ];
     const COLORS = COLOR_DEFS.map(function (c) { return c.hex; });
-    const KIND_LABELS = { youtube: 'YouTube', external: 'External', audio: 'Web audio', divider: 'Divider', folder: 'Local folder', song: 'Local song', file: 'Local file', widget: 'Widget' };
+    const KIND_LABELS = { youtube: 'YouTube', external: 'External', audio: 'Web audio', divider: 'Divider', folder: 'Audio folder', song: 'Local song', file: 'Local file', video: 'Local video', video_folder: 'Video folder', widget: 'Widget' };
     // Sections that belong to a fixed panel: their rows render inside it, so they get
     // a `panel` chip instead of an icon; the eye shows or hides the whole panel.
     const PANEL_NAMES = { theory: 'Theory', songbook: 'Songbook', rhythm: 'Rhythm', tools: 'Tools',
@@ -692,14 +692,18 @@
         }
         const songInputs = row.querySelectorAll('input[data-path]');
         if (songInputs.length) {
-            const existing = (it.meta && it.meta.songs) || [];
+            // An audio folder edits `songs`, a video folder edits `videos`.
+            const key = it.kind === 'video_folder' ? 'videos' : 'songs';
+            const existing = (it.meta && it.meta[key]) || [];
             const relMap = {};
             existing.forEach(function (s) { relMap[s.path] = s.rel; });
-            const songs = [];
+            const entries = [];
             songInputs.forEach(function (inp) {
-                songs.push({ path: inp.dataset.path, rel: relMap[inp.dataset.path] || '', title: inp.value });
+                entries.push({ path: inp.dataset.path, rel: relMap[inp.dataset.path] || '', title: inp.value });
             });
-            meta = Object.assign({}, meta || it.meta || {}, { songs: songs });
+            const patch = {};
+            patch[key] = entries;
+            meta = Object.assign({}, meta || it.meta || {}, patch);
         }
         return meta;
     }
@@ -856,7 +860,8 @@
         row.appendChild(head);
 
         let urlCtl = null;
-        if (it.kind === 'folder' || it.kind === 'song' || it.kind === 'file' || it.kind === 'widget') {
+        if (it.kind === 'folder' || it.kind === 'song' || it.kind === 'file' || it.kind === 'video'
+            || it.kind === 'video_folder' || it.kind === 'widget') {
             urlCtl = document.createElement('div'); urlCtl.className = 'item-url';
             if (it.kind === 'widget') {
                 // "Widget: Notes" instead of the raw "widget: notes" key.
@@ -875,7 +880,7 @@
         }
 
         const actions = document.createElement('div'); actions.className = 'item-actions';
-        if (it.kind === 'folder') {
+        if (it.kind === 'folder' || it.kind === 'video_folder') {
             actions.appendChild(mkBtn('', 'Rescan folder', null, function () { refreshFolder(it.id); }, 'reset'));
         }
         const up = mkBtn('↑', 'Move up', null, function () { moveItem(idx, -1); }); up.disabled = idx === 0;
@@ -928,16 +933,19 @@
             row.appendChild(foot);
         }
 
-        if (it.kind === 'folder') {
-            const songs = (it.meta && it.meta.songs) || [];
+        if (it.kind === 'folder' || it.kind === 'video_folder') {
+            // An audio folder lists `songs`, a video folder `videos`; both rows are
+            // editable titles with a preview of the file.
+            const isVideos = it.kind === 'video_folder';
+            const entries = (it.meta && (isVideos ? it.meta.videos : it.meta.songs)) || [];
             const sl = document.createElement('div'); sl.className = 'song-list';
             const top = document.createElement('div'); top.className = 'song-line';
             const cnt = document.createElement('div'); cnt.className = 'mini';
-            cnt.textContent = songs.length + ' songs'; top.appendChild(cnt);
+            cnt.textContent = entries.length + (isVideos ? ' videos' : ' songs'); top.appendChild(cnt);
             sl.appendChild(top);
 
             const scroll = document.createElement('div'); scroll.className = 'song-scroll';
-            songs.forEach(function (sng) {
+            entries.forEach(function (sng) {
                 const ln = document.createElement('div'); ln.className = 'song-line';
                 const inp = document.createElement('input'); inp.type = 'text';
                 inp.value = sng.title || ''; inp.dataset.path = sng.path; ln.appendChild(inp);
@@ -1026,10 +1034,14 @@
     // the server reads for songs) or null when cancelled.
     async function choosePath(kind) {
         try {
-            const endpoint = kind === 'folder' ? '/api/dialog/folder' : '/api/dialog/file';
-            // Only a Local song is expected to be audio: a Local file can be a PDF,
-            // a chart or a spreadsheet, and the audio filter would hide it.
-            const r = await api('POST', endpoint, kind === 'song' ? { audio: true } : {});
+            const endpoint = (kind === 'folder' || kind === 'video_folder')
+                ? '/api/dialog/folder' : '/api/dialog/file';
+            // Only a Local song is expected to be audio and only a Local video to be
+            // video: a Local file can be a PDF, a chart or a spreadsheet, and those
+            // filters would hide it.
+            const payload = kind === 'song' ? { audio: true }
+                : (kind === 'video' ? { video: true } : {});
+            const r = await api('POST', endpoint, payload);
             if (!r || !r.path) { toast('Cancelled'); return null; }
             return r;
         } catch (e) { toast('Error: ' + e.message, true); return null; }
@@ -1084,7 +1096,8 @@
                 if (!sel || !sel.value) { toast('Pick a widget first', true); return; }
                 body.url = sel.value;
                 body.label = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent : '';
-            } else if (kind === 'folder' || kind === 'song' || kind === 'file') {
+            } else if (kind === 'folder' || kind === 'song' || kind === 'file'
+                       || kind === 'video' || kind === 'video_folder') {
                 // The path comes from the native dialog; the label (and the tag, from
                 // the ID3 tags the server reads) arrive filled in, and stay editable
                 // in the row.

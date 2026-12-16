@@ -61,7 +61,10 @@ ID3_BACKUP_RE = re.compile(r'-(\d{8}-\d{6}-\d{6})\.bak$', re.I)
 # associates with it, so anything executable or scripted stays out of the list: a
 # stray local page could otherwise ask the server to launch anything it liked.
 OPEN_EXTS = ('.pdf', '.gp', '.gpx', '.gp3', '.gp4', '.gp5', '.musicxml', '.mxl',
-             '.txt', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.xlsx')
+             '.txt', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.xlsx',
+             # Video: a codec the browser cannot play falls back to the system app.
+             '.mp4', '.m4v', '.webm', '.mov', '.mkv', '.avi', '.ogv', '.wmv',
+             '.mpg', '.mpeg')
 
 
 def _sandbox_mode():
@@ -242,12 +245,12 @@ def _song_payload(d):
         },
     }
 
-def pick_dialog(mode, audio_only=False):
+def pick_dialog(mode, audio_only=False, video_only=False):
     """Native file/folder dialog.
 
     `audio_only` puts the audio filter first: only a Local song is expected to be
     audio. A Local file can be a PDF, a chart or a spreadsheet, and an audio-first
-    filter hides exactly those.
+    filter hides exactly those. `video_only` does the same for a Local video.
     """
     if mode == 'folder':
         code = (
@@ -262,6 +265,15 @@ def pick_dialog(mode, audio_only=False):
             "r=tk.Tk(); r.withdraw(); r.attributes('-topmost', True)\n"
             "p=filedialog.askopenfilename(title='Select file', "
             "filetypes=[('Audio','*.mp3 *.m4a *.wav *.ogg *.flac'),('All files','*.*')])\n"
+            "print(p or '')\n"
+        )
+    elif video_only:
+        code = (
+            "import tkinter as tk\nfrom tkinter import filedialog\n"
+            "r=tk.Tk(); r.withdraw(); r.attributes('-topmost', True)\n"
+            "p=filedialog.askopenfilename(title='Select video', "
+            "filetypes=[('Video','*.mp4 *.m4v *.webm *.mov *.mkv *.avi *.ogv"
+            " *.wmv *.mpg *.mpeg'),('All files','*.*')])\n"
             "print(p or '')\n"
         )
     else:
@@ -952,10 +964,11 @@ class Handler(SimpleHTTPRequestHandler):
             if path == '/api/dialog/folder' and method == 'POST':
                 return self._send_json({'path': pick_dialog('folder')})
             if path == '/api/dialog/file' and method == 'POST':
-                # Only a Local song asks for the audio filter; a Local file may be a
-                # PDF or a chart and the audio filter would hide it.
+                # Only a Local song asks for the audio filter and only a Local video
+                # for the video one; a Local file may be a PDF or a chart and those
+                # filters would hide it.
                 return self._send_json(_dialog_file_payload(
-                    pick_dialog('file', bool(data.get('audio')))))
+                    pick_dialog('file', bool(data.get('audio')), bool(data.get('video')))))
             if path == '/api/open' and method == 'POST':
                 return self._open_path(conn, data)
 

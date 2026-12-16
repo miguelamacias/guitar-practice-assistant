@@ -1,9 +1,10 @@
-# Siguientes ideas: copia completa, práctica fuera de la app, notas por ejercicio y búsqueda global
+# Siguientes ideas: copia completa, práctica fuera de la app, notas por ejercicio, búsqueda global y uso desde la tablet
 
 > **Estado:** ideas sin implementar. Nada de esto está aprobado ni tiene fecha.
-> **Fecha:** 2026-12-15. **Base:** `main` en `c922669` (v1.8.0).
+> **Fecha:** 2026-12-15. **Base:** `main` en `c922669` (v1.8.0). El §5 (tablet) se
+> apuntó el 2026-12-16, tras probar la app desde otro dispositivo.
 > **Origen:** repaso de huecos reales al cerrar la rama `feature/manager-ux`:
-> qué le falta a la app que no sea cosmético. Lo descartado está en §5.
+> qué le falta a la app que no sea cosmético. Lo descartado está en §6.
 
 Convención de idioma: UI, código, comentarios y commits en inglés; este documento
 en español.
@@ -202,7 +203,90 @@ Medio: todo front-end en la primera fase; el endpoint, solo si hace falta despu�
 
 ---
 
-## 5. Descartado a propósito
+## 5. Uso desde otro dispositivo (tablet)
+
+### Estado
+
+Probado el 2026-12-16: el loop principal (asistente, timer, secciones, widgets)
+funciona bien en la tablet y la interfaz de escritorio se ve cómoda en su pantalla.
+No se usa a diario: la guitarra y el ampli están junto al PC, así que la app se
+queda en el PC. Queda apuntado por si vuelven las ganas.
+
+### Receta que funciona (para probarlo otro día)
+
+El servidor escucha solo en `127.0.0.1:8001` (`server.py`, `main()`), no hay login y
+el docroot es la carpeta padre, así que la URL remota es
+`http://<IP-del-PC>:<puerto>/PracticeAssistant/index.html`. Se llega con un
+`portproxy` a **un puerto externo distinto** más una regla de firewall (PowerShell
+como administrador):
+
+```powershell
+netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=8002 connectaddress=127.0.0.1 connectport=8001
+New-NetFirewallRule -DisplayName "Guitar Practice Hub (LAN)" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8002 -Profile Any -RemoteAddress LocalSubnet
+```
+
+- **Trampa**: con el mismo puerto (`0.0.0.0:8001` → `127.0.0.1:8001`) el proxy se
+  reenvía a sí mismo (bucle, la conexión «termina de forma inesperada») e impide que
+  Python reserve su 8001: se pierde también `localhost`. Con puerto externo
+  distinto (8002) no pasa.
+- `-Profile Any` porque la Wi-Fi de casa estaba en perfil Público;
+  `-RemoteAddress LocalSubnet` limita la regla a la red local.
+- Deshacer:
+  `netsh interface portproxy delete v4tov4 listenaddress=0.0.0.0 listenport=8002` y
+  `Remove-NetFirewallRule -DisplayName "Guitar Practice Hub (LAN)"`.
+- En la tablet: navegador y `http://<IP-del-PC>:8002/PracticeAssistant/index.html`,
+  misma Wi-Fi (sin red de invitados ni aislamiento de clientes).
+- **Seguridad**: sin autenticación, cualquier dispositivo de la LAN puede leer y
+  escribir la API, descargar ficheros servidos (incluido `practice.db` por
+  `/api/media`, hallazgo nº 1 de `docs/AUDIT_2026-12-02.md`) y llamar a
+  `/api/shutdown` o `/api/open`. Solo para pruebas puntuales en casa; nunca a
+  Internet.
+
+### Qué funciona y qué no en remoto
+
+- Funciona: asistente y timer, secciones y widgets (metrónomo y batería son Web
+  Audio en el cliente), audio y PDFs (los sirve el host), Songbook, estadísticas y
+  Manager.
+- Se nota raro: los ficheros locales (`kind: 'file'`: PDF, `.gp`, `.xlsx`) se abren
+  en el PC, porque `POST /api/open` hace `os.startfile` y `winflash` en la máquina
+  del servidor; los botones Browse (`/api/dialog/file` y `/api/dialog/folder`)
+  abren el diálogo Tk también en el PC.
+- `localStorage` es de cada navegador (pestaña activa del Manager, plegados,
+  tooltip de última rutina); la sesión en curso sí se recupera con
+  `GET /api/sessions/active`.
+
+### Idea: detectar cliente local o remoto y cambiar el comportamiento
+
+Se puede, con matices:
+
+- Señales en el servidor: `self.client_address` (hoy sin usar en `server.py`) y la
+  cabecera `Host`. En el cliente: `location.hostname`.
+- **Con `portproxy` la IP no sirve**: el proxy conecta desde 127.0.0.1, así que
+  todos los clientes llegan como 127.0.0.1. La IP solo distingue si el servidor
+  escucha en la LAN directamente (`0.0.0.0`). La cabecera `Host` sí distingue en
+  los dos montajes (`localhost:8001` en el PC, `192.168.1.52:8002` en la tablet).
+- Regla propuesta: local = `client_address` loopback **y** hostname del `Host` en
+  `localhost` / `127.0.0.1` / `[::1]` (el `Host` es falsificable, pero aquí sirve
+  para elegir comportamiento, no como control de acceso).
+- Si es remoto: `/api/open` no abre nada en el host y devuelve
+  `{ok: true, remote: true, url: '/api/media?path=…'}`; el frontend abre esa URL en
+  pestaña nueva (PDF, imágenes y texto ya se sirven `inline`; los `.gp` y `.xlsx` se
+  descargan en la tablet). Los diálogos responden error y el Manager saca un toast
+  en vez de abrir Tk en el PC; opcionalmente `/api/shutdown` solo desde local.
+- Puntos de llamada: `js/sections.js::openLocalFile`, `js/songbook.js::openResource`
+  y `js/practiceAssistant.js::openLocalFile`; diálogos:
+  `js/managerSections.js::choosePath` y `js/managerSongbook.js::pickFile`. Servidor:
+  `Handler`, `_open_path`, `/api/dialog/*` y `/api/shutdown`.
+- Alternativa mínima: solo cliente (`location.hostname` en esos tres sitios), sin
+  tocar el servidor; el PDF se abriría en pestaña igual, pero `/api/open` seguiría
+  disponible para clientes remotos.
+- Decisiones abiertas: servidor o cliente; si `/api/open` devuelve URL o 403 en
+  remoto; qué hacer con los diálogos (toast o botón deshabilitado); si restringir
+  `/api/shutdown`.
+
+---
+
+## 6. Descartado a propósito
 
 - **Objetivos y «racha en peligro»**: la guitarra es un hobby, no una obligación;
   solo diseñarlo estresaba. Las estadísticas actuales (racha, adherencia, días
@@ -212,7 +296,8 @@ Medio: todo front-end en la primera fase; el endpoint, solo si hace falta despu�
   dentro de la rutina; de ahí salió `8x5 practical` desde `8x5 holistic`). El resto
   se configura en segundos o es demasiado específico para que la copia compense.
 - **Fuera de alcance estructural** (no es que falte, es que no toca): nube y
-  multidispositivo, editor de tablaturas por compases, A-B o seek dentro de
+  sincronización multidispositivo (usar la app desde otro equipo de la misma Wi-Fi
+  es otra cosa: ver §5), editor de tablaturas por compases, A-B o seek dentro de
   YouTube, subida de ficheros al servidor.
 
 

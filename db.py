@@ -405,8 +405,9 @@ CREATE TABLE IF NOT EXISTS songbook_songs (
 CREATE TABLE IF NOT EXISTS songbook_media (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     song_id INTEGER NOT NULL REFERENCES songbook_songs(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL DEFAULT 'audio'
-        CHECK (kind IN ('audio', 'youtube', 'external', 'file')),
+    -- No CHECK: the valid kinds live in SONGBOOK_MEDIA_KINDS (code), so a new
+    -- kind does not need the table rebuilt.
+    kind TEXT NOT NULL DEFAULT 'audio',
     role TEXT NOT NULL DEFAULT 'backing'
         CHECK (role IN ('backing', 'reference', 'chart', 'other')),
     url TEXT NOT NULL DEFAULT '',
@@ -690,6 +691,59 @@ def _migrate_songbook_section_kinds(conn):
     conn.execute(
         'CREATE INDEX IF NOT EXISTS idx_songbook_sections_song'
         ' ON songbook_sections(song_id, position, id)'
+    )
+    conn.commit()
+    return True
+
+
+def _migrate_songbook_media_kind_free(conn):
+    """`songbook_media.kind` loses its CHECK: any kind is accepted now.
+
+    SQLite cannot drop a CHECK, so the table is rebuilt with the same columns
+    and rows (1:1), and its two indexes are recreated. The valid kinds live in
+    `SONGBOOK_MEDIA_KINDS` (code), so adding one never rebuilds the table again.
+    Idempotent: nothing happens once the stored SQL has no CHECK on `kind`.
+    """
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='songbook_media'"
+    ).fetchone()
+    # `init_db` uses a plain connection here: rows are tuples, not sqlite3.Row.
+    sql = (row[0] if row else '') or ''
+    if not sql or 'CHECK (kind IN' not in sql:
+        return False
+    conn.execute(
+        'CREATE TABLE songbook_media_new ('
+        ' id INTEGER PRIMARY KEY AUTOINCREMENT,'
+        ' song_id INTEGER NOT NULL REFERENCES songbook_songs(id) ON DELETE CASCADE,'
+        " kind TEXT NOT NULL DEFAULT 'audio',"
+        " role TEXT NOT NULL DEFAULT 'backing'"
+        " CHECK (role IN ('backing', 'reference', 'chart', 'other')),"
+        " url TEXT NOT NULL DEFAULT '',"
+        " label TEXT NOT NULL DEFAULT '',"
+        ' duration_seconds INTEGER NOT NULL DEFAULT 0,'
+        ' offset_seconds REAL NOT NULL DEFAULT 0,'
+        ' is_primary INTEGER NOT NULL DEFAULT 0 CHECK (is_primary IN (0, 1)),'
+        ' position INTEGER NOT NULL DEFAULT 0,'
+        " meta_json TEXT NOT NULL DEFAULT ''"
+        ')'
+    )
+    conn.execute(
+        'INSERT INTO songbook_media_new'
+        ' (id, song_id, kind, role, url, label, duration_seconds, offset_seconds,'
+        '  is_primary, position, meta_json)'
+        ' SELECT id, song_id, kind, role, url, label, duration_seconds,'
+        '  offset_seconds, is_primary, position, meta_json FROM songbook_media'
+    )
+    conn.execute('DROP TABLE songbook_media')
+    conn.execute('ALTER TABLE songbook_media_new RENAME TO songbook_media')
+    conn.execute(
+        'CREATE INDEX IF NOT EXISTS idx_songbook_media_song'
+        ' ON songbook_media(song_id, position, id)'
+    )
+    conn.execute(
+        'CREATE UNIQUE INDEX IF NOT EXISTS ux_songbook_media_primary'
+        ' ON songbook_media(song_id)'
+        " WHERE role = 'backing' AND is_primary = 1"
     )
     conn.commit()
     return True
@@ -981,6 +1035,7 @@ def _migrate(conn):
     _migrate_songbook_chart_modes(conn)
     _migrate_songbook_status_preview(conn)
     _migrate_songbook_drop_columns(conn)
+    _migrate_songbook_media_kind_free(conn)
     # fretboard_cell_stats: `mode` joins the unique key so each mode keeps its own
     # timings (the grade uses a different speed scale per mode). Old rows -> ''.
     ccols = [r[1] for r in conn.execute('PRAGMA table_info(fretboard_cell_stats)').fetchall()]
@@ -1049,7 +1104,7 @@ def _resource_labels(conn):
         text = base if (not tag or base.startswith(tag)) else (tag + ' - ' + base)
         full_text = ((r['sec_title'] + ': ') if r['sec_title'] else '') + text
         keys = [url]
-        if r['kind'] == 'song':
+        if r['kind'] in ('song', 'video'):
             # Same encoding the panel uses (encodeURIComponent) for /api/media.
             keys.append('/api/media?path=' + quote(url, safe="!'()*"))
         for key in keys:
@@ -1440,17 +1495,22 @@ WIDGETS = [
     {'key': 'guitars', 'name': 'Guitar Maintenance'},
 ]
 AUDIO_EXTS = ('.mp3', '.m4a', '.wav', '.ogg', '.flac')
+# Video files a folder lists and a "Local video" item may pick. The browser plays
+# what its codecs allow; the player shows "Can't play this file" for the rest.
+VIDEO_EXTS = ('.mp4', '.m4v', '.webm', '.mov', '.mkv', '.avi', '.ogv',
+              '.wmv', '.mpg', '.mpeg')
 COLORS = ['#ff9800', '#2196f3', '#4caf50', '#f44336', '#e91e63',
           '#9c27b0', '#009688', '#3f51b5', '#ffc107', '#00bcd4']
 
 
-def _scan_folder(path):
+def _scan_folder(path, exts=AUDIO_EXTS):
+    """Every file under `path` (subfolders included) with one of `exts`."""
     songs = []
     try:
         for root, dirs, files in os.walk(path):
             dirs.sort()
             for fn in sorted(files):
-                if fn.lower().endswith(AUDIO_EXTS):
+                if fn.lower().endswith(exts):
                     fp = os.path.join(root, fn)
                     songs.append({'path': fp, 'rel': os.path.relpath(fp, path),
                                   'title': os.path.splitext(fn)[0]})
@@ -1472,11 +1532,11 @@ def _is_media_allowed(conn, target):
         url = (r['url'] or '').strip()
         if not url:
             continue
-        if r['kind'] == 'folder':
+        if r['kind'] in ('folder', 'video_folder'):
             fp = os.path.abspath(url)
             if ap == fp or ap.startswith(fp + os.sep):
                 return True
-        elif r['kind'] in ('song', 'audio'):
+        elif r['kind'] in ('song', 'audio', 'video'):
             if not url.lower().startswith(('http://', 'https://', 'file://')):
                 if ap == os.path.abspath(url):
                     return True
@@ -1961,6 +2021,8 @@ def create_section_item(conn, sid, data):
     meta = data.get('meta') or {}
     if kind == 'folder' and url:
         meta['songs'] = _scan_folder(url)
+    elif kind == 'video_folder' and url:
+        meta['videos'] = _scan_folder(url, VIDEO_EXTS)
     pos = conn.execute(
         'SELECT COALESCE(MAX(position), -1) + 1 FROM section_items WHERE section_id=?', (sid,)
     ).fetchone()[0]
@@ -1996,6 +2058,10 @@ def update_item(conn, iid, data):
     elif kind == 'folder' and url and url != row['url']:
         conn.execute('UPDATE section_items SET meta_json=? WHERE id=?',
                      (json.dumps({'songs': _scan_folder(url)}, ensure_ascii=False), iid))
+    elif kind == 'video_folder' and url and url != row['url']:
+        conn.execute('UPDATE section_items SET meta_json=? WHERE id=?',
+                     (json.dumps({'videos': _scan_folder(url, VIDEO_EXTS)},
+                                 ensure_ascii=False), iid))
     conn.commit()
     return {'updated': iid}
 
@@ -2055,18 +2121,22 @@ def move_item(conn, iid, section_id, position=None):
 
 def refresh_item_folder(conn, iid):
     row = conn.execute('SELECT kind, url, meta_json FROM section_items WHERE id=?', (iid,)).fetchone()
-    if row is None or row['kind'] != 'folder':
+    if row is None or row['kind'] not in ('folder', 'video_folder'):
         return None
-    old = json.loads(row['meta_json'] or '{}').get('songs', [])
+    # An audio folder lists `songs`, a video folder lists `videos`; both keep
+    # the custom titles the user gave to each entry.
+    key, exts = (('songs', AUDIO_EXTS) if row['kind'] == 'folder'
+                 else ('videos', VIDEO_EXTS))
+    old = json.loads(row['meta_json'] or '{}').get(key, [])
     titles = {s.get('path'): s.get('title') for s in old}
-    new = _scan_folder(row['url'] or '')
+    new = _scan_folder(row['url'] or '', exts)
     for s in new:
         if titles.get(s['path']):
             s['title'] = titles[s['path']]
     conn.execute('UPDATE section_items SET meta_json=? WHERE id=?',
-                 (json.dumps({'songs': new}, ensure_ascii=False), iid))
+                 (json.dumps({key: new}, ensure_ascii=False), iid))
     conn.commit()
-    return {'songs': new}
+    return {key: new}
 
 
 # ------------------------- Areas + exercise catalog -------------------------
@@ -3081,7 +3151,7 @@ def _media_ref_variants(kind, ref):
         path = (parse_qs(parsed.query).get('path') or [''])[0]
         if path and path not in refs:
             refs.append(path)
-    elif kind == 'audio' and not ref.startswith('/api/media') and not ref.lower().startswith(
+    elif kind in ('audio', 'video') and not ref.startswith('/api/media') and not ref.lower().startswith(
             ('http://', 'https://')):
         full = '/api/media?path=' + quote(ref, safe="!'()*")
         if full not in refs:
@@ -3099,9 +3169,9 @@ def _media_ref_variants(kind, ref):
 
 
 def get_media_stats(conn, kind, ref):
-    """Read-only aggregate for one track (audio path or YouTube video id)."""
+    """Read-only aggregate for one track (audio or video path, YouTube video id)."""
     kind = str(kind or '').strip().lower()
-    if kind not in ('audio', 'youtube'):
+    if kind not in ('audio', 'youtube', 'video'):
         return {'error': 'bad_kind'}
     ref = str(ref or '').strip()[:1000]
     if not ref:
@@ -3149,9 +3219,9 @@ def get_media_stats(conn, kind, ref):
 
 
 def add_media_play(conn, data):
-    """One playback of a local track or a YouTube video (idempotent by play_uid)."""
+    """One playback of a local track/video or a YouTube video (idempotent by play_uid)."""
     kind = str(data.get('kind') or '').strip().lower()
-    if kind not in ('audio', 'youtube'):
+    if kind not in ('audio', 'youtube', 'video'):
         return {'error': 'bad_data'}
     play_uid = str(data.get('play_uid') or '').strip()[:64] or uuid.uuid4().hex
     pos = data.get('item_position')
@@ -4206,7 +4276,7 @@ def get_settings_prefix(conn, prefix):
 
 SONGBOOK_STATUSES = ('preview', 'learning', 'polishing', 'performance_ready')
 SONGBOOK_CHART_MODES = ('lyrics', 'chords', 'free')
-SONGBOOK_MEDIA_KINDS = ('audio', 'youtube', 'external', 'file')
+SONGBOOK_MEDIA_KINDS = ('audio', 'youtube', 'external', 'file', 'video')
 SONGBOOK_MEDIA_ROLES = ('backing', 'reference', 'chart', 'other')
 SONGBOOK_SECTION_KINDS = ('intro', 'verse', 'pre_chorus', 'chorus', 'solo',
                           'bridge', 'outro', 'custom')
