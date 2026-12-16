@@ -140,8 +140,9 @@ español.
 - `node --check` y `python -m py_compile` de todo lo tocado.
 - **Revisado por el usuario en la app (2026-12-16)**: barra propia, marcas A/B
   en el seek, Large/Small respetando el 16:9 en ambos reproductores, pantalla
-  completa y acento de la app. Queda por probar, si acaso, el fallback de códec
-  con un fichero que el navegador no reproduzca (p. ej. un `.avi`).
+  completa y acento de la app. Fallback de códec probado con un `.avi` antiguo:
+  el navegador no lo reproduce, sale «Can't play this file» y «Open with system
+  app» lo abre con la aplicación asociada del sistema.
 
 ## 7. Ficheros
 
