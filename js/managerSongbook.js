@@ -17,7 +17,7 @@
         performance_ready: '#7bd88f'
     };
     const MEDIA_KINDS = [['audio', 'Audio'], ['youtube', 'YouTube'],
-        ['external', 'External'], ['file', 'File']];
+        ['external', 'External'], ['file', 'File'], ['video', 'Video']];
     const MEDIA_ROLES = [['backing', 'Backing'], ['reference', 'Reference'],
         ['chart', 'Chart'], ['other', 'Other']];
     const SECTION_KINDS = [['intro', 'Intro'], ['verse', 'Verse'],
@@ -33,6 +33,7 @@
     };
     const PANELS = ['details', 'theory', 'media', 'structure', 'chart', 'tools', 'logs'];
     const AUDIO_EXT = /\.(mp3|m4a|wav|ogg|flac)$/i;
+    const VIDEO_EXT = /\.(mp4|m4v|webm|mov|mkv|avi|ogv|wmv|mpg|mpeg)$/i;
 
     let songs = [];
     let selectedId = null;
@@ -623,7 +624,7 @@
         browse.textContent = 'Choose\u2026';
         browse.title = 'Pick a local file';
         browse.addEventListener('click', function () {
-            pickFile(kind.value === 'audio').then(function (picked) {
+            pickFile(kind.value === 'audio', kind.value === 'video').then(function (picked) {
                 if (!picked) return;
                 url.value = '/api/media?path=' + encodeURIComponent(picked.path);
                 if (!label.value.trim()) {
@@ -746,9 +747,11 @@
         if (target && !media.url) target.focus();
     }
 
-    async function pickFile(audioOnly) {
-        // Only an audio row wants the audio filter: a chart row may be a PDF or a .gp.
-        const r = await api('POST', '/api/dialog/file', { audio: !!audioOnly });
+    async function pickFile(audioOnly, videoOnly) {
+        // Only an audio row wants the audio filter and only a video one the video
+        // filter: a chart row may be a PDF or a .gp.
+        const r = await api('POST', '/api/dialog/file',
+            { audio: !!audioOnly, video: !!videoOnly });
         if (!r || !r.path) return null;
         return r;
     }
@@ -1560,9 +1563,10 @@
             pickFile().then(function (picked) {
                 if (!picked) return;
                 const isAudio = AUDIO_EXT.test(picked.path || '');
+                const isVideo = !isAudio && VIDEO_EXT.test(picked.path || '');
                 addMediaRow({
-                    kind: isAudio ? 'audio' : 'file',
-                    role: isAudio ? 'backing' : 'chart',
+                    kind: isAudio ? 'audio' : (isVideo ? 'video' : 'file'),
+                    role: isAudio ? 'backing' : (isVideo ? 'reference' : 'chart'),
                     url: '/api/media?path=' + encodeURIComponent(picked.path),
                     label: picked.title
                         ? picked.title + (picked.artist ? ' \u2014 ' + picked.artist : '')

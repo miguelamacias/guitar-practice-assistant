@@ -1255,6 +1255,10 @@
     // `media_plays` keeps one row per playback. The row only needs a media URL:
     // local songs come from `/api/media?path=...`; the player stores the inner
     // path as `ref`, so the same value is sent to the read-only stats endpoint.
+    // Local videos are tracked with kind 'video', the same way the audio bar
+    // tracks its local tracks: the play stat and the tooltip use the extension.
+    const VIDEO_URL_RE = /\.(mp4|m4v|webm|mov|mkv|avi|ogv|wmv|mpg|mpeg)$/i;
+
     function mediaTargetOf(url) {
         if (!url) return null;
         const yt = (GPH.players && GPH.players.getYouTubeId &&
@@ -1265,10 +1269,11 @@
             const u = new URL(url, window.location.href);
             if (u.pathname === '/api/media' || u.pathname.endsWith('/api/media')) {
                 const path = u.searchParams.get('path') || '';
-                return path ? { kind: 'audio', ref: path } : null;
+                if (!path) return null;
+                return { kind: VIDEO_URL_RE.test(path) ? 'video' : 'audio', ref: path };
             }
         } catch (e) { /* not a URL: fall through to the raw value */ }
-        return { kind: 'audio', ref: url };
+        return { kind: VIDEO_URL_RE.test(url) ? 'video' : 'audio', ref: url };
     }
 
     function fmtMediaSeconds(seconds) {
@@ -2263,6 +2268,10 @@
             if (GPH.players && GPH.players.closeYouTube) {
                 GPH.players.closeYouTube();
             }
+            // The local video window follows the same rule.
+            if (GPH.videoPlayer && GPH.videoPlayer.close) {
+                GPH.videoPlayer.close();
+            }
             // The metronome and drum machine belong to the exercise too: stop
             // them so the next resource starts from its own preset.
             if (GPH.metronome && GPH.metronome.stop) GPH.metronome.stop();
@@ -2390,7 +2399,8 @@
         if (live) return live;
         return res.label ||
             (k === 'youtube' ? 'YouTube video' : k === 'fretboard' ? 'Fretboard Trainer'
-                : k === 'theory' ? 'Theory' : k === 'file' ? 'File' : 'Audio');
+                : k === 'theory' ? 'Theory' : k === 'file' ? 'File'
+                    : k === 'video' ? 'Video' : 'Audio');
     }
 
     // Tag of the exercise card: the first resource plus "+N" when there are more.
@@ -2808,6 +2818,7 @@
     function stopCurrentExerciseResource() {
         if (GPH.players && GPH.players.closeAudio) GPH.players.closeAudio();
         if (GPH.players && GPH.players.closeYouTube) GPH.players.closeYouTube();
+        if (GPH.videoPlayer && GPH.videoPlayer.close) GPH.videoPlayer.close();
         if (GPH.metronome && GPH.metronome.stop) GPH.metronome.stop();
         if (GPH.drumMachine && GPH.drumMachine.stop) GPH.drumMachine.stop();
         resourceAudioActive = false;
@@ -2915,6 +2926,13 @@
                     markToolUsed('youtube');
                     return;
                 }
+                if (media.kind === 'video') {
+                    if (audioState.used || !media.url) return;
+                    if (!GPH.videoPlayer || !GPH.videoPlayer.open) return;
+                    audioState.used = true;
+                    GPH.videoPlayer.open(media.url, media.label || detail.song.title);
+                    return;
+                }
                 if (audioState.used) return;
                 audioState.used = true;
                 if (GPH.players && GPH.players.playAudio) {
@@ -2973,6 +2991,13 @@
                             ex.nombre || 'Video', url);
                         markToolUsed('youtube');
                     }
+                }
+            } else if (kind === 'video') {
+                if (audioState.used || !url) return;
+                audioState.used = true;
+                if (GPH.videoPlayer && GPH.videoPlayer.open) {
+                    GPH.videoPlayer.open(url, res.label_short || res.label ||
+                        ex.nombre || 'Video');
                 }
             } else if (kind === 'metronome') {
                 if (document.getElementById('metronomeBox') && GPH.metronome) {
@@ -3093,6 +3118,10 @@
             if (url && GPH.players && GPH.players.getYouTubeId) {
                 const id = GPH.players.getYouTubeId(url);
                 if (id) GPH.players.openYouTube(id, liveLabel(url) || r.finish_label || 'Video', url);
+            }
+        } else if (kind === 'video') {
+            if (url && GPH.videoPlayer && GPH.videoPlayer.open) {
+                GPH.videoPlayer.open(url, liveLabel(url) || r.finish_label || 'Video');
             }
         } else if (kind === 'external') {
             if (url) window.open(url, '_blank');

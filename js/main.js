@@ -37,6 +37,8 @@
 
         const ytClose = $('ytCloseBtn');
         if (ytClose) ytClose.addEventListener('click', GPH.players.closeYouTube);
+        const ytSize = $('ytSize');
+        if (ytSize) ytSize.addEventListener('click', GPH.players.toggleYouTubeSize);
         const closeAudio = $('closeAudioBtn');
         if (closeAudio) closeAudio.addEventListener('click', GPH.players.closeAudio);
     }

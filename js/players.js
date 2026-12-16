@@ -812,6 +812,8 @@
     }
 
     function playAudio(url, title) {
+        // One floating player at a time: the video window yields to the audio bar.
+        if (GPH.videoPlayer && GPH.videoPlayer.close) GPH.videoPlayer.close();
         finalizeMedia('switch');
         closeYouTube();
         closeId3Editor();
@@ -856,6 +858,7 @@
     }
 
     function openYouTube(videoId, title, originalUrl) {
+        if (GPH.videoPlayer && GPH.videoPlayer.close) GPH.videoPlayer.close();
         finalizeMedia('switch');
         trackTitleToken++;
         closeId3Editor();
@@ -874,6 +877,9 @@
         externalLink.href = originalUrl || ('https://www.youtube.com/watch?v=' + videoId);
         iframe.src = 'https://www.youtube.com/embed/' + videoId + '?autoplay=1';
         titleSpan.textContent = title;
+        // Every video opens at the default size.
+        modal.classList.remove('is-large');
+        syncYouTubeSize();
         modal.classList.add('is-open');
         trackStart('youtube', videoId, title, false);
     }
@@ -885,7 +891,30 @@
         // An empty `src` resolves to the current page and can reload the app
         // inside the iframe; removing it unloads the video for real.
         if (iframe) iframe.removeAttribute('src');
-        if (modal) modal.classList.remove('is-open');
+        if (modal) {
+            modal.classList.remove('is-open');
+            modal.classList.remove('is-large');
+        }
+        syncYouTubeSize();
+    }
+
+    // Large/Small toggle of the YouTube modal, the same gesture as the local
+    // video: the window grows in height (the iframe is 16:9), never sideways.
+    function syncYouTubeSize() {
+        const modal = document.getElementById('youtubeModal');
+        const btn = document.getElementById('ytSize');
+        if (!modal || !btn) return;
+        const large = modal.classList.contains('is-large');
+        btn.classList.toggle('is-on', large);
+        btn.setAttribute('aria-pressed', large ? 'true' : 'false');
+        btn.title = large ? 'Small window' : 'Large window (a quarter of the screen)';
+    }
+
+    function toggleYouTubeSize() {
+        const modal = document.getElementById('youtubeModal');
+        if (!modal) return;
+        modal.classList.toggle('is-large');
+        syncYouTubeSize();
     }
 
     function getYouTubeId(url) {
@@ -1267,9 +1296,13 @@
         playAudio: playAudio,
         openYouTube: openYouTube,
         closeYouTube: closeYouTube,
+        toggleYouTubeSize: toggleYouTubeSize,
         getYouTubeId: getYouTubeId,
         closeAudio: closeAudio,
         setContext: setContext,
+        // Live session context (session_id, item_position, catalog_exercise_id):
+        // the video player tracks its plays with the same context the audio does.
+        context: function () { return playContext; },
         songbook: {
             load: songbookLoad,
             play: songbookPlay,

@@ -150,6 +150,15 @@
             });
             li.appendChild(a); return li;
         }
+        if (it.kind === 'video') {
+            // A local video opens in the floating video player (js/videoPlayer.js),
+            // the way an audio row feeds the audio bar.
+            const d = document.createElement('div'); d.className = 'video-trigger has-icon';
+            d.dataset.url = '/api/media?path=' + encodeURIComponent(it.url);
+            d.dataset.title = itemText(it);
+            wireAudioTip(d);
+            d.appendChild(labelNodes(it)); d.appendChild(typeIcon('video')); li.appendChild(d); return li;
+        }
         if (it.kind === 'audio' || it.kind === 'song') {
             const d = document.createElement('div'); d.className = 'audio-trigger has-icon';
             d.dataset.url = (it.kind === 'song') ? ('/api/media?path=' + encodeURIComponent(it.url)) : it.url;
@@ -177,6 +186,31 @@
                     const t = document.createElement('span'); t.className = 'song-icon';
                     t.innerHTML = (GPH.icons && GPH.icons.get) ? GPH.icons.get('music') : '';
                     dd.appendChild(t); dd.appendChild(document.createTextNode(' ' + sng.title));
+                    content.appendChild(dd);
+                });
+            }
+            li.appendChild(tog); li.appendChild(content); return li;
+        }
+        if (it.kind === 'video_folder') {
+            // Same anatomy as an audio folder: its videos, subfolders included, and
+            // the same tight bands. Each row opens the floating video player.
+            const tog = document.createElement('div'); tog.className = 'subfolder-toggle collapsed';
+            const sp = document.createElement('span'); sp.appendChild(labelNodes(it)); tog.appendChild(sp);
+            const content = document.createElement('div'); content.className = 'subfolder-content collapsed';
+            applySubState(tog, content, 'folder-' + it.id, loadSubCollapsed());
+            const videos = (it.meta && it.meta.videos) || [];
+            if (!videos.length) {
+                const e = document.createElement('div'); e.className = 'song-empty'; e.textContent = 'No videos in folder.'; content.appendChild(e);
+            } else {
+                videos.forEach(function (vid, idx) {
+                    const dd = document.createElement('div');
+                    dd.className = 'video-trigger' + (idx % 2 === 0 ? ' is-zebra' : '');
+                    dd.dataset.url = '/api/media?path=' + encodeURIComponent(vid.path);
+                    dd.dataset.title = vid.title;
+                    wireAudioTip(dd);
+                    const t = document.createElement('span'); t.className = 'song-icon';
+                    t.innerHTML = (GPH.icons && GPH.icons.get) ? GPH.icons.get('video') : '';
+                    dd.appendChild(t); dd.appendChild(document.createTextNode(' ' + vid.title));
                     content.appendChild(dd);
                 });
             }

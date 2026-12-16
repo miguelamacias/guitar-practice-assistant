@@ -22,7 +22,7 @@
         } catch (e) { /* private mode: the CSS default is the shipped one */ }
     </script>
     <link rel="stylesheet" href="css/tokens.css?v=2">
-    <link rel="stylesheet" href="css/styles.css?v=278">
+    <link rel="stylesheet" href="css/styles.css?v=284">
 
     <!-- App modules (classic scripts, in dependency order) -->
     <!-- Debug dry-run + sandbox badge (?debug=1). Must load before the other modules
@@ -31,14 +31,15 @@
     <script defer src="js/stats.js?v=1"></script>
     <script defer src="js/audioEngine.js?v=12"></script>
     <script defer src="js/vendor/signalsmith-stretch/SignalsmithStretch.js?v=1"></script>
-    <script defer src="js/players.js?v=24"></script>
+    <script defer src="js/players.js?v=26"></script>
+    <script defer src="js/videoPlayer.js?v=3"></script>
     <script defer src="js/scrobbler.js?v=3"></script>
     <script defer src="js/icons.js?v=17"></script>
     <script defer src="js/ui.js?v=4"></script>
     <script defer src="js/rhythm.js?v=3"></script>
     <script defer src="js/metronome.js?v=13"></script>
     <script defer src="js/drumMachine.js?v=19"></script>
-    <script defer src="js/practiceAssistant.js?v=132"></script>
+    <script defer src="js/practiceAssistant.js?v=133"></script>
     <script defer src="js/api.js?v=3"></script>
     <script defer src="js/settings.js?v=10"></script>
     <script defer src="js/prefs.js?v=1"></script>
@@ -50,12 +51,12 @@
     <script defer src="js/fretboardBoard.js?v=3"></script>
     <script defer src="js/fretboard.js?v=19"></script>
     <script defer src="js/theory.js?v=28"></script>
-    <script defer src="js/sections.js?v=62"></script>
+    <script defer src="js/sections.js?v=63"></script>
     <script defer src="js/boards.js?v=39"></script>
     <script defer src="js/practiceHistory.js?v=8"></script>
     <script defer src="js/chordLines.js?v=3"></script>
-    <script defer src="js/songbook.js?v=56"></script>
-    <script defer src="js/main.js?v=44"></script>
+    <script defer src="js/songbook.js?v=57"></script>
+    <script defer src="js/main.js?v=45"></script>
 </head>
 <body>
 
@@ -379,6 +380,9 @@
 <!-- Floating YouTube player -->
 <div id="youtubeModal" class="youtube-modal">
     <div class="youtube-header">
+        <button id="ytSize" class="ap-icon-btn" type="button" title="Large window (a quarter of the screen)" aria-label="Toggle large window" aria-pressed="false">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 4.5h-5v5"></path><path d="M4.5 4.5l6.2 6.2"></path><path d="M14.5 19.5h5v-5"></path><path d="M19.5 19.5l-6.2-6.2"></path></svg>
+        </button>
         <span id="ytModalTitle">Youtube Video</span>
         <div>
             <a id="ytExternalLink" class="yt-external" href="#" target="_blank" title="Open in YouTube" aria-label="Open in YouTube">
@@ -390,6 +394,53 @@
         </div>
     </div>
     <iframe id="ytIframe" src="" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+</div>
+
+<!-- Floating native video player: the same 400px-wide window as the YouTube one
+     (16:9 picture), with a one-line bar in the audio bar's style: play, times,
+     seek with the A/B marks, loop, A-B loop and full screen. Mute and speed are
+     left to the browser's own video menu (right click). The header keeps the
+     Large toggle (a quarter of the screen) on the left and close on the right. -->
+<div id="videoModal" class="video-modal" role="dialog" aria-label="Video player">
+    <div class="video-header">
+        <button id="vpSize" class="ap-icon-btn" type="button" title="Large window (a quarter of the screen)" aria-label="Toggle large window" aria-pressed="false">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 4.5h-5v5"></path><path d="M4.5 4.5l6.2 6.2"></path><path d="M14.5 19.5h5v-5"></path><path d="M19.5 19.5l-6.2-6.2"></path></svg>
+        </button>
+        <span id="vpTitle">Video</span>
+        <div class="video-actions">
+            <button id="vpClose" class="vp-close-btn" type="button" title="Close" aria-label="Close">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+            </button>
+        </div>
+    </div>
+    <div class="video-body">
+        <video id="videoEl" playsinline preload="metadata"></video>
+        <div id="vpFallback" class="video-fallback" hidden>
+            <span>Can't play this file</span>
+            <button id="vpOpenSystem" class="btn small" type="button">Open with system app</button>
+        </div>
+    </div>
+    <div class="video-bar">
+        <button id="vpPlay" class="ap-play" type="button" title="Play/Pause" aria-label="Play/Pause" disabled></button>
+        <span id="vpCurrent" class="ap-time">0:00</span>
+        <div class="ap-seek-wrap">
+            <input id="vpSeek" class="ap-seek" type="range" min="0" max="1000" value="0" aria-label="Seek" disabled>
+            <span id="vpMarkAView" class="ap-seek-mark is-a" aria-hidden="true" hidden></span>
+            <span id="vpMarkBView" class="ap-seek-mark is-b" aria-hidden="true" hidden></span>
+        </div>
+        <span id="vpTime" class="ap-time">0:00</span>
+        <button id="vpLoop" class="ap-icon-btn" type="button" title="Loop: off" aria-label="Loop" aria-pressed="false" disabled>
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8.5A6 6 0 0 0 6.5 10.5"></path><path d="M17 4.5v4h-4"></path><path d="M7 15.5A6 6 0 0 0 17.5 13.5"></path><path d="M7 19.5v-4h4"></path></svg>
+        </button>
+        <span class="ap-ab-group">
+            <button id="vpMarkA" class="ap-ab" type="button" title="Set loop start (A)" aria-label="Set loop start A" disabled>A</button>
+            <button id="vpMarkB" class="ap-ab" type="button" title="Set loop end (B)" aria-label="Set loop end B" disabled>B</button>
+        </span>
+        <button id="vpRange" class="ap-range-tag is-off" type="button" title="A-B loop: click to turn it on/off" aria-label="Toggle A-B loop" aria-pressed="false" disabled></button>
+        <button id="vpFull" class="ap-icon-btn" type="button" title="Full screen" aria-label="Full screen" aria-pressed="false" disabled>
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4.5H4.5V9"></path><path d="M15 4.5h4.5V9"></path><path d="M9 19.5H4.5V15"></path><path d="M15 19.5h4.5V15"></path></svg>
+        </button>
+    </div>
 </div>
 
 <!-- MP3 player: fixed bar across the bottom. It only exists while a track is

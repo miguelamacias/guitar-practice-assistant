@@ -306,7 +306,9 @@
 
     function mediaTitle(media) {
         if (!media) return '';
-        return media.label || (media.kind === 'youtube' ? 'YouTube reference' : 'Backing track');
+        if (media.kind === 'youtube') return media.label || 'YouTube reference';
+        if (media.kind === 'video') return media.label || 'Video';
+        return media.label || 'Backing track';
     }
 
     function isLocalAudio(media) {
@@ -475,6 +477,18 @@
         }
         if (media.kind === 'external') {
             window.open(media.url, '_blank', 'noopener');
+            return;
+        }
+        if (media.kind === 'video') {
+            // Local video: the floating video player, same as a video row of a section.
+            mediaId = media.id;
+            if (GPH.videoPlayer && GPH.videoPlayer.open) {
+                GPH.videoPlayer.open(media.url, mediaTitle(media));
+            } else {
+                say('The video player is not available');
+                return;
+            }
+            render();
             return;
         }
         if (media.kind === 'youtube') {
