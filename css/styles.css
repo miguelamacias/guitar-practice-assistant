@@ -1382,31 +1382,55 @@
     line-height: 1; font-variant-numeric: tabular-nums;
 }
 
-/* Floating copy of the assistant countdown, bottom-right (the audio player and
-   the YouTube panel live at bottom: 80px, so the strip below them stays free).
-   pointer-events is disabled so it can never steal a click from the content. */
+/* Floating copy of the assistant countdown, bottom-left: the video and YouTube
+   panels live bottom-right and the audio player is a full-width bar, so the
+   left corner stays free. Its left edge sits at 14px, the audio panel's own
+   padding, so it lines up with the cover edit button (and the ID3 editor). It
+   is anchored by its bottom edge, so it grows upwards and never drops onto the
+   player when that opens (`body.has-player` lifts it anyway). pointer-events
+   is disabled so it can never steal a click from the content. */
 .ex-timer-float {
     position: fixed;
-    right: 8px;
+    left: 14px;
     bottom: 18px;
     z-index: 1050;
     display: none;
     align-items: center;
-    gap: 8px;
-    padding: 8px 14px 8px 12px;
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    border-radius: 11px;
-    /* Opaque on purpose: the right column's border must not show through the
-       pill (that made it look glued to the column edge). */
+    gap: 11px;
+    padding: 11px 14px;
+    border-radius: 14px;
+    /* Opaque on purpose: whatever scrolls behind must not show through the
+       pill. */
     background: rgba(14, 14, 14, 0.96);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
     pointer-events: none;
     font-family: monospace;
+    --timer-fill: 0;             /* elapsed fraction of the exercise, set from JS */
 }
 .ex-timer-float.is-visible { display: flex; }
-.ex-timer-float-icon { width: 20px; height: 20px; flex: 0 0 auto; color: var(--accent); }
+/* The border is the time bar: a conic gradient masked to a 2px ring, so the
+   elapsed part of the exercise colours the edge around the pill. */
+.ex-timer-float::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 2px;
+    background: conic-gradient(var(--accent) calc(var(--timer-fill) * 1turn),
+                rgba(255, 255, 255, 0.22) 0);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+}
+.ex-timer-float.is-done::before {
+    background: conic-gradient(var(--accent-green) calc(var(--timer-fill) * 1turn),
+                rgba(255, 255, 255, 0.22) 0);
+}
+.ex-timer-float-icon { width: 28px; height: 28px; flex: 0 0 auto; color: var(--accent); }
 .ex-timer-float-value {
-    font-size: var(--fs-display);
+    font-size: calc(var(--fs-readout) * 1.1);
     font-weight: bold;
     line-height: 1;
     color: var(--text-strong);
@@ -1414,7 +1438,7 @@
     min-width: 4.2ch;            /* keeps the pill from resizing as digits change */
 }
 @media (max-width: 600px) {
-    .ex-timer-float { right: 8px; bottom: 12px; padding: 7px 12px 7px 10px; }
+    .ex-timer-float { left: 8px; bottom: 12px; padding: 7px 12px 7px 10px; }
     .ex-timer-float-value { font-size: var(--fs-display); }
 }
 

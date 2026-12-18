@@ -687,6 +687,10 @@
             '<th>done / skip / part</th><th>Status</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
     }
 
+    // Wording of the detail row. `timed` / `untimed` only say whether half of
+    // the countdown was consumed, so "no timer" read wrong on a manual close
+    // with the timer running. `completed_by` says what really closed the item;
+    // rows written before it existed (empty value) keep the state wording.
     const STATE_LABEL = {
         timed: 'done · timer',
         untimed: 'done · no timer',
@@ -695,6 +699,13 @@
         // Practised after the routine: real time, but not one of its exercises.
         extra: 'extra practice'
     };
+
+    function stateLabel(it) {
+        const done = it.state === 'timed' || it.state === 'untimed';
+        if (done && it.completed_by === 'timer') return 'done · timer';
+        if (done && it.completed_by === 'manual') return 'done · manual';
+        return STATE_LABEL[it.state] || it.state;
+    }
 
     function bpmText(start, end) {
         const from = start || end || 0;
@@ -838,7 +849,7 @@
             const extraText = (exName ? '\u2014 ' : '\u00b7 ') + bits.join(' \u00b7 ');
             const tip = tipAttr(it);
             return '<li class="hist-detail-item is-' + esc(it.state) + '"' + tip + '>' +
-                '<span class="hist-detail-state">' + esc(STATE_LABEL[it.state] || it.state) + '</span>' +
+                '<span class="hist-detail-state">' + esc(stateLabel(it)) + '</span>' +
                 '<span class="hist-detail-name">' + esc(it.name) + '</span>' +
                 '<span class="hist-detail-extra">' + esc(extraText) + '</span>' +
                 '<span class="hist-detail-time">' + fmtDur(real) + ' / ' + fmtDur(plan) +

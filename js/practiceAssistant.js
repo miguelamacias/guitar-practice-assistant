@@ -2830,9 +2830,14 @@
 
     function updateProgressBar() {
         const progressBar = document.getElementById('exProgressBar');
+        const pill = document.getElementById('exTimerFloat');
         if (!exerciseTimeTotal || exerciseTimeTotal <= 0) {
             progressBar.style.width = '0%';
             progressBar.classList.remove('is-done');
+            if (pill) {
+                pill.style.setProperty('--timer-fill', '0');
+                pill.classList.remove('is-done');
+            }
             return;
         }
 
@@ -2841,10 +2846,16 @@
 
         progressBar.style.width = percentage + '%';
 
-        if (isExerciseFinished || percentage >= 100) {
+        const finished = isExerciseFinished || percentage >= 100;
+        if (finished) {
             progressBar.classList.add('is-done');
         } else {
             progressBar.classList.remove('is-done');
+        }
+        // The floating pill paints the same fraction around its border.
+        if (pill) {
+            pill.style.setProperty('--timer-fill', (percentage / 100).toFixed(4));
+            pill.classList.toggle('is-done', finished);
         }
     }
 

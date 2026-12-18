@@ -23,7 +23,7 @@ usa internamente y qué sólo se está registrando**.
 | Grupo | Visible | Usada | Solo registrada |
 |---|---|---|---|
 | Sesión | `resume_count`, `abandon_reason` | — | `tz_offset_min` |
-| Item de sesión | contadores, BPM metro/drums, herramientas, `tool_cfg`; `area_label` como fallback | `area_label` (fallback) | `bpm_target`, `completed_by`, `catalog_path_id` |
+| Item de sesión | contadores, BPM metro/drums, herramientas, `tool_cfg`, `completed_by` (etiqueta del detalle); `area_label` como fallback | `area_label` (fallback) | `bpm_target`, `catalog_path_id` |
 | Material | — | — | `exercises.created_at` |
 | Fretboard | `mode`, `score`, `best_streak`, `avg_ms`, `played_at`, heatmap y tablas por celda | `hits`/`misses` (accuracy), `normalized` (media global), `avg`/`count` | `duration_seconds`, contexto `session_id`/`item_position`/`catalog_exercise_id`, intentos crudos |
 | Reproducción | plays, tiempo escuchado, último play, loops, A-B y completados en el hover de pistas | — | `practice_events` |
@@ -56,7 +56,7 @@ sesiones y Activity. No forman parte de esta instrumentación nueva.
 | `area_label` | Etiqueta del área en el momento de practicar. | **Visible (fallback)** | Sólo se usa si el área ya no existe y no hay etiqueta viva; el nombre actual gana. |
 | `catalog_path_id` | Path al que pertenecía el slot en ese momento. | **Solo registrada** | Sin lector actual. Futuro: avance por path, “material nuevo vs practicado”. |
 | `bpm_target` | BPM guardado en el recurso de metronome/drums (preset/último usado). | **Solo registrada** | **No es un objetivo**: esa funcionalidad no existe. Se retiró su etiqueta del detalle. Futuro: comparar preset vs BPM alcanzado. |
-| `completed_by` | Cómo se cerró: `timer`, `manual` o `skip`. | **Solo registrada** | Se retiró el chip porque el estado ya muestra `DONE · TIMER` / `DONE · NO TIMER` / `SKIPPED`. Futuro: estudio de cierres manuales frente a timer. |
+| `completed_by` | Cómo se cerró: `timer`, `manual` o `skip`. | **Visible** | Etiqueta de la fila del detalle: `DONE · TIMER` (contador), `DONE · MANUAL` (marcado a mano) o `SKIPPED`. Las filas anteriores a la instrumentación (sin valor) conservan `DONE · TIMER` / `DONE · NO TIMER` según el estado. |
 
 El detalle de sesión mantiene **una sola línea por ejercicio**. Toda la
 telemetría anterior aparece al pasar el ratón (o al enfocar con teclado) en el
@@ -122,6 +122,8 @@ popup oscuro de la app, un grupo por línea.
 
 - Cada ejercicio sigue en **una sola línea** (estado, nombre, catálogo/área y
   tiempo).
+- La etiqueta de estado dice cómo se cerró: `DONE · TIMER` (contador),
+  `DONE · MANUAL` (marcado a mano), `SKIPPED`, `NOT REACHED` o `EXTRA PRACTICE`.
 - Al pasar el ratón o enfocar, el popup oscuro de la app muestra la telemetría
   agrupada por líneas: contadores, BPM del metrónomo, BPM de drums,
   herramientas sin BPM propio y ajustes.
@@ -172,7 +174,6 @@ popup oscuro de la app, un grupo por línea.
 | `tz_offset_min` | Agrupar por fecha local de forma estable ante DST o cambio de zona. |
 | `catalog_path_id` del item + `exercises.created_at` | Avance por path, material nuevo frente a ya practicado. |
 | `bpm_target` | Comparar el BPM preset del recurso con el BPM realmente alcanzado. **No es un objetivo de usuario.** |
-| `completed_by` | Distinguir cierres por timer, manuales y skips en informes de adherencia. |
 | Contexto de `fretboard_stats` (`session_id`, `item_position`, `catalog_exercise_id`) | Saber qué ejercicio/sesión produjo cada ronda del trainer. |
 | `fretboard_cell_attempts` | Evolución por celda/día, puntos débiles y series temporales. |
 | `media_plays` | El hover ya muestra el agregado por pista. Pendiente: tiempo escuchando frente a tiempo tocando, “trouble spots” y comparación por ejercicio. |
@@ -200,8 +201,10 @@ pantalla.
   Recent runs es la mejor racha de esa ronda; en By mode es la máxima de ese
   modo; el KPI Best streak es la máxima global.
 - **BPM inicio → fin**: BPM del metrónomo/drums al entrar y al salir del item.
-- **completed_by**: se guarda, pero no se pinta; el estado `DONE · TIMER` /
-  `DONE · NO TIMER` / `SKIPPED` ya resume el resultado.
+- **completed_by**: es la etiqueta del detalle. `DONE · TIMER` si lo cerró el
+  contador, `DONE · MANUAL` si se marcó a mano, `SKIPPED` en los saltados; las
+  filas antiguas sin `completed_by` usan `DONE · TIMER` / `DONE · NO TIMER`
+  según el estado (mitad del temporizador consumida o no).
 - **Activity**: color por tiempo (`real_seconds`), no por sesiones.
 - **real_seconds**: reloj de los ejercicios (Play activo, pausas fuera), no el
   wall clock.
