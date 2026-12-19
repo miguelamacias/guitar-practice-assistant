@@ -22,7 +22,7 @@
         } catch (e) { /* private mode: the CSS default is the shipped one */ }
     </script>
     <link rel="stylesheet" href="css/tokens.css?v=3">
-    <link rel="stylesheet" href="css/styles.css?v=320">
+    <link rel="stylesheet" href="css/styles.css?v=325">
 
     <!-- App modules (classic scripts, in dependency order) -->
     <!-- Debug dry-run + sandbox badge (?debug=1). Must load before the other modules
@@ -31,8 +31,8 @@
     <script defer src="js/stats.js?v=1"></script>
     <script defer src="js/audioEngine.js?v=12"></script>
     <script defer src="js/vendor/signalsmith-stretch/SignalsmithStretch.js?v=1"></script>
-    <script defer src="js/players.js?v=26"></script>
-    <script defer src="js/videoPlayer.js?v=3"></script>
+    <script defer src="js/players.js?v=27"></script>
+    <script defer src="js/videoPlayer.js?v=4"></script>
     <script defer src="js/scrobbler.js?v=3"></script>
     <script defer src="js/icons.js?v=20"></script>
     <script defer src="js/ui.js?v=4"></script>
@@ -41,7 +41,7 @@
     <script defer src="js/drumMachine.js?v=19"></script>
     <script defer src="js/practiceAssistant.js?v=143"></script>
     <script defer src="js/api.js?v=3"></script>
-    <script defer src="js/settings.js?v=10"></script>
+    <script defer src="js/settings.js?v=12"></script>
     <script defer src="js/prefs.js?v=1"></script>
     <script defer src="js/chords.js?v=6"></script>
     <script defer src="js/chordDiagrams.js?v=9"></script>
@@ -51,28 +51,18 @@
     <script defer src="js/fretboardBoard.js?v=3"></script>
     <script defer src="js/fretboard.js?v=19"></script>
     <script defer src="js/theory.js?v=28"></script>
-    <script defer src="js/sections.js?v=64"></script>
-    <script defer src="js/boards.js?v=39"></script>
+    <script defer src="js/chordAnalyzer.js?v=5"></script>
+    <script defer src="js/sections.js?v=65"></script>
+    <script defer src="js/boards.js?v=41"></script>
     <script defer src="js/practiceHistory.js?v=15"></script>
     <script defer src="js/chordLines.js?v=3"></script>
     <script defer src="js/songbook.js?v=57"></script>
-    <script defer src="js/main.js?v=45"></script>
+    <script defer src="js/main.js?v=47"></script>
 </head>
 <body>
 
 <div class="container">
     <header class="main-header">
-        <a id="manageBtn" class="manage-link" href="manager.html" target="_blank">
-            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-                <path d="M4 7h9M17 7h3"></path>
-                <circle cx="15" cy="7" r="2"></circle>
-                <path d="M4 12h3M11 12h9"></path>
-                <circle cx="9" cy="12" r="2"></circle>
-                <path d="M4 17h9M17 17h3"></path>
-                <circle cx="15" cy="17" r="2"></circle>
-            </svg>
-            Manage
-        </a>
         <h1>
             <svg class="ico-logo" viewBox="0 0 24 24" aria-hidden="true">
                 <g transform="translate(12 12) scale(1.15) translate(-12 -12)">
@@ -82,6 +72,21 @@
             </svg>
             <span>Guitar Practice Hub</span>
         </h1>
+        <!-- Top right: the version (painted from js/settings.js) and the Manager link. -->
+        <div class="header-right">
+            <span id="appVersion" class="app-version"></span>
+            <a id="manageBtn" class="manage-link" href="manager.html" target="_blank">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                    <path d="M4 7h9M17 7h3"></path>
+                    <circle cx="15" cy="7" r="2"></circle>
+                    <path d="M4 12h3M11 12h9"></path>
+                    <circle cx="9" cy="12" r="2"></circle>
+                    <path d="M4 17h9M17 17h3"></path>
+                    <circle cx="15" cy="17" r="2"></circle>
+                </svg>
+                Manage
+            </a>
+        </div>
     </header>
 
     <div class="grid-layout">
@@ -278,6 +283,19 @@
                     <div class="theory-board"></div>
                     <div class="theory-legend"></div>
                     <div class="theory-msg"></div>
+                </div>
+                <div class="panel-tool" id="sub-fretboard-analyzer" data-key="analyzer"
+                     data-label="Chord Analyzer">
+                    <div class="ca-widget" id="chordAnalyzerPanel">
+                        <div class="ca-controls">
+                            <button type="button" class="metro-btn ca-clear">Clear</button>
+                            <button type="button" class="metro-btn ca-play">Play</button>
+                            <label class="ca-opt"><input type="checkbox" class="ca-intervals"> Intervals</label>
+                            <span class="ca-hint">Click notes on the fretboard</span>
+                        </div>
+                        <div class="ca-board"></div>
+                        <div class="ca-result"></div>
+                    </div>
                 </div>
                 <div class="panel-tool" id="sub-fretboard-chords" data-key="chords"
                      data-label="Chords in Key">

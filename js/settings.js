@@ -1,8 +1,13 @@
 // Ajustes compartidos (app + gestor): /api/settings + utilidades comunes.
-// Expone: GPH.settings { DEFAULTS, get, getOr, set, isOn, applyAccent, loadAccent }
+// Expone: GPH.settings { VERSION, DEFAULTS, get, getOr, set, isOn, applyAccent, loadAccent }
 //         GPH.util     { toRgb, normalizeHex, parseCsvInts }
 (function (GPH) {
     'use strict';
+
+    // The one place the app version lives: the app header (#appVersion, painted by
+    // js/main.js) and the About box of the Manager (#aboutVersion) read it from here,
+    // so a release bumps this line only.
+    const VERSION = '1.8.5';
 
     // Factory defaults (the values the DB had when they were set).
     const DEFAULTS = {
@@ -20,6 +25,7 @@
         fretboard_theory_enabled: '1',
         fretboard_chords_enabled: '1',
         fretboard_chord_diagrams_enabled: '1',
+        fretboard_analyzer_enabled: '1',
         fretboard_color: '#607d8b',
         fretboard_strings: '1,2,3,4,5,6',
         fretboard_frets: '12',
@@ -147,6 +153,6 @@
         return Math.max(40, Math.min(240, Math.round(60000 / avg)));
     }
 
-    GPH.settings = { DEFAULTS: DEFAULTS, get: get, getOr: getOr, set: set, isOn: isOn, applyAccent: applyAccent, loadAccent: loadAccent };
+    GPH.settings = { VERSION: VERSION, DEFAULTS: DEFAULTS, get: get, getOr: getOr, set: set, isOn: isOn, applyAccent: applyAccent, loadAccent: loadAccent };
     GPH.util = { toRgb: toRgb, normalizeHex: normalizeHex, parseCsvInts: parseCsvInts, tapBpm: tapBpm };
 })(window.GPH = window.GPH || {});

@@ -246,7 +246,7 @@
     }
 
     // The Theory panel: its own section in the Manager decides whether it is shown
-    // (see js/boards.js); here it just gets its colour, its fretboard and the four
+    // (see js/boards.js); here it just gets its colour, its fretboard and the five
     // tools, each with its own switch.
     function loadFretboardFixed() {
         const sec = document.getElementById('fretboardSection');
@@ -257,7 +257,8 @@
             { setting: 'fretboard_trainer_enabled', elId: 'sub-fretboard-trainer' },
             { setting: 'fretboard_theory_enabled', elId: 'sub-fretboard-theory' },
             { setting: 'fretboard_chords_enabled', elId: 'sub-fretboard-chords' },
-            { setting: 'fretboard_chord_diagrams_enabled', elId: 'sub-fretboard-chord-diagrams' }
+            { setting: 'fretboard_chord_diagrams_enabled', elId: 'sub-fretboard-chord-diagrams' },
+            { setting: 'fretboard_analyzer_enabled', elId: 'sub-fretboard-analyzer' }
         ];
         Promise.all(['fretboard_strings', 'fretboard_frets', 'fretboard_color'].map(S.getOr)).then(function (res) {
             const enabled = U.parseCsvInts(res[0], 1, 6, [1, 2, 3, 4, 5, 6]);
@@ -285,6 +286,7 @@
             if (GPH.theory) GPH.theory.init(sec);
             if (GPH.chords && GPH.chords.mount) GPH.chords.mount(sec);
             if (GPH.chordDiagrams && GPH.chordDiagrams.mount) GPH.chordDiagrams.mount(sec);
+            if (GPH.chordAnalyzer && GPH.chordAnalyzer.mount) GPH.chordAnalyzer.mount(sec);
         }).catch(function () {});
     }
 
@@ -320,9 +322,17 @@
         }).catch(function () {});
     }
 
+    // The header shows the version from js/settings.js: the same constant the
+    // Manager's About box reads, so a release bumps one line.
+    function paintVersion() {
+        const span = document.getElementById('appVersion');
+        if (span && GPH.settings && GPH.settings.VERSION) span.textContent = 'v' + GPH.settings.VERSION;
+    }
+
     async function initApp() {
         // Wired before any await: the Manager overlay (and the History shortcut)
         // must work from the first frame, not only once the data has loaded.
+        paintVersion();
         wireManagerOverlay();
         // The accent, the assistant state and the sections are independent, so
         // the three go out together: the colour lands first (it is the one that

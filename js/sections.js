@@ -391,11 +391,34 @@
         if (GPH.fretboard && GPH.fretboard.mount) GPH.fretboard.mount(el, meta);
     }
 
+    // The row of the track currently loaded in a player lights up in the lists:
+    // loose audio/video/YouTube rows and the songs inside a folder use the same
+    // `.audio-trigger` / `.video-trigger` / YouTube anchor, matched by their
+    // `data-url` (or by the YouTube video id, so youtu.be and watch?v= match alike).
+    function syncPlaying() {
+        const pb = (GPH.players && GPH.players.currentPlayback) ? GPH.players.currentPlayback() : null;
+        const videoUrl = (GPH.videoPlayer && GPH.videoPlayer.isOpen && GPH.videoPlayer.isOpen()
+            && GPH.videoPlayer.currentUrl) ? GPH.videoPlayer.currentUrl() : '';
+        const audioUrl = (pb && pb.kind === 'audio') ? pb.url : '';
+        const ytId = (pb && pb.kind === 'youtube') ? pb.id : '';
+        document.querySelectorAll('.audio-trigger[data-url], .video-trigger[data-url], a[data-url]')
+            .forEach(function (row) {
+                let on = false;
+                if (row.classList.contains('audio-trigger')) on = !!audioUrl && row.dataset.url === audioUrl;
+                else if (row.classList.contains('video-trigger')) on = !!videoUrl && row.dataset.url === videoUrl;
+                else if (ytId && GPH.players && GPH.players.getYouTubeId) {
+                    on = GPH.players.getYouTubeId(row.dataset.url) === ytId;
+                }
+                row.classList.toggle('is-playing', on);
+            });
+    }
+
     GPH.sections = {
         renderSectionList: renderSectionList,
         saveCollapsed: saveCollapsed,
         saveSubfolder: saveSubfolder,
         mountFretboard: mountFretboard,
-        applyCollapsedStates: applyCollapsedStates
+        applyCollapsedStates: applyCollapsedStates,
+        syncPlaying: syncPlaying
     };
 })(window.GPH = window.GPH || {});

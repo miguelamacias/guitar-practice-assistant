@@ -91,10 +91,10 @@ de iconos** arriba y **un board abierto** debajo. Ya no existen el botón
 - [ ] Los cinco paneles van **sin tarjeta propia ni título dentro**: el tablero ya es
   la superficie y el icono de la tira ya los nombra. No debe verse un marco ni un
   `h2` repetido dentro del board.
-- [ ] **Theory** muestra **cuatro cabeceras**: *Fretboard Trainer*, *Scales &
-  Chords*, *Chords in Key* y *Chord Diagrams*. Se abre **una a la vez** y su
-  cuerpo aparece a todo el ancho debajo; la activa se distingue por el resaltado
-  (no lleva flecha: son pestañas, no desplegables).
+- [ ] **Theory** muestra **cinco cabeceras**: *Fretboard Trainer*, *Scales &
+  Chords*, *Chord Analyzer*, *Chords in Key* y *Chord Diagrams*. Se abre **una a la
+  vez** y su cuerpo aparece a todo el ancho debajo; la activa se distingue por el
+  resaltado (no lleva flecha: son pestañas, no desplegables).
 - [ ] No hay barras grises de subcarpeta ni cajas dentro de cajas: la herramienta
   abierta se apoya directamente en el tablero.
 - [ ] **Fretboard Trainer**: el mástil y el juego responden; el botón de empezar
@@ -107,11 +107,17 @@ de iconos** arriba y **un board abierto** debajo. Ya no existen el botón
   nada; al cambiarlo de tonalidad/modo, los diagramas se actualizan solos. Si un
   acorde no tiene imagen, su tarjeta muestra un guion. El botón **Chord Diagrams**
   sigue disponible para buscar por root/calidad a mano.
+- [ ] **Chord Analyzer**: marcar notas en el mástil (clic alterna; **una nota por
+  cuerda**: pulsar otro traste de la misma cuerda sustituye a la anterior; suena
+  cada nota) lista los **posibles acordes** (el mejor primero, con `no 3` / slash
+  `C/E` cuando toca); al elegir uno se marcan su raíz y su fórmula (`1 3 5 b7`), y
+  con *Intervals* los puntos muestran intervalos en vez de notas. **Clear** vacía,
+  **Play** arpegia lo marcado.
 - [ ] Con un ejercicio que tenga un recurso de Theory, el botón del recurso abre
   el board de Theory **en esa herramienta concreta**.
 - [ ] Cierra y reabre el board de Theory: se recuerda qué herramienta estaba
   abierta (también tras F5).
-- [ ] En **Manager > Sections > Theory**, apaga una de las cuatro herramientas
+- [ ] En **Manager > Sections > Theory**, apaga una de las cinco herramientas
   (*Tools shown in the panel*): su cabecera desaparece y, si era la abierta, la
   sustituye otra; nunca queda un cuerpo vacío.
 - [ ] **Songbook**: la lista de canciones, filtros y el workspace funcionan igual
@@ -234,7 +240,7 @@ ya no existe; aquí también está el log de sesiones).
   que pinta el panel, así que cualquier color vale). El punto de la lista usa ese mismo
   color. En *Rhythm* ese color pinta el metrónomo y la batería (BPM, dots, jugadas);
   *Tools* usa la **paleta**, porque su color es el de su propia sección.
-- [ ] Seleccionar *Theory* muestra el bloque con las cuatro herramientas y el mástil
+- [ ] Seleccionar *Theory* muestra el bloque con las cinco herramientas y el mástil
   (cuerdas y trastes); apagar una herramienta la quita del panel al volver a la app.
 - [ ] Arrastrar por el asa reordena; `↑` `↓` también. F5: el orden se mantiene,
   tanto en la lista como en el board de su grupo.

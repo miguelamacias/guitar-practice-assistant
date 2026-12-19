@@ -1848,12 +1848,27 @@
 /* Injected song items (used to be set with inline style) */
 .song-empty { color: var(--muted-dim); padding: 10px; font-size: var(--fs-body); }
 
-/* "Manage" button in the header: a flat ghost control, not a bordered chip. */
+/* Right end of the header: the app version and the "Manage" link, pinned to the top
+   right corner. Manage is a flat ghost control, not a bordered chip. */
 .main-header { position: relative; }
-.manage-link {
+.header-right {
     position: absolute;
     top: 0;
     right: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+/* The version is a quiet mark: it reads, it does not call for attention. */
+.app-version {
+    color: var(--muted-dim);
+    font-size: var(--fs-micro);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.3px;
+    user-select: none;
+}
+.app-version:empty { display: none; }
+.manage-link {
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -2539,6 +2554,46 @@ body.manager-open { overflow: hidden; }
 .th-chip:hover { background: var(--line-strong); }
 .th-chip.active { border-color: var(--sec-color, var(--accent)); box-shadow: inset 0 0 0 1px var(--sec-color, var(--accent)); }
 .theory-board { margin: 4px 0; }
+
+/* ---- Chord Analyzer (Theory): mark notes, read the possible chords ---- */
+.ca-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.ca-opt { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-label); color: var(--text-soft); }
+.ca-hint { font-size: var(--fs-micro); color: var(--muted); }
+.ca-board .fb2 { max-width: none; margin: 8px 0 2px; }
+.ca-board .fb2-board { height: 200px; }
+.ca-dot {
+    position: absolute; width: 22px; height: 22px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: var(--fs-micro); font-weight: 700; color: #101010;
+    background: var(--text-color);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.65), 0 0 6px rgba(0, 0, 0, 0.5);
+}
+.ca-dot span { line-height: 1; pointer-events: none; }
+.ca-dot.is-root {
+    background: var(--sec-color, var(--accent)); color: var(--text-strong);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 0 10px var(--sec-color, var(--accent));
+}
+.ca-result { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 170px; }
+.ca-selected { font-size: var(--fs-label); color: var(--muted); }
+.ca-empty { font-size: var(--fs-body); color: var(--muted); padding: 6px 0; }
+.ca-sub { font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
+.ca-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.ca-choice {
+    background: var(--hover-bg); color: var(--text-color); border: 1px solid var(--line-strong);
+    padding: 4px 10px; border-radius: var(--r-row); cursor: pointer;
+    font-family: inherit; font-size: var(--fs-body); font-weight: 600;
+}
+.ca-choice:hover { background: var(--line-strong); color: var(--text-strong); }
+.ca-choice.is-on {
+    background: var(--sec-color, var(--accent)); border-color: var(--sec-color, var(--accent));
+    color: var(--surface-sunk);
+}
+.ca-detail { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.ca-chord-name { font-size: var(--fs-title); font-weight: 800; color: var(--sec-color, var(--accent)); }
+.ca-formula { font-family: var(--font-mono); font-size: var(--fs-body); color: var(--text-color); }
+.ca-tones { font-size: var(--fs-body); color: var(--text-soft); }
+.ca-pos { font-size: var(--fs-label); color: var(--muted); }
+.ca-warn { font-size: var(--fs-label); color: var(--accent-orange); line-height: 1.4; }
 .th-dot { position: absolute; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: var(--fs-micro); font-weight: 700; color: #101010; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.65), 0 0 6px rgba(0, 0, 0, 0.5); }
 .th-dot b { font-size: var(--fs-micro); line-height: 1; pointer-events: none; font-weight: 700; }
 .th-dot.d0 { background: var(--deg-0); color: var(--text-strong); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 0 10px var(--deg-0); }
@@ -3513,6 +3568,27 @@ body.manager-open { overflow: hidden; }
 .panel-extras .video-trigger:hover,
 .panel-extras .subfolder-toggle:hover {
     background-color: var(--line-soft);
+}
+/* Current playback: the row of the track loaded in the audio bar, the video
+   window or the YouTube modal lights up in the colour of its section, over the
+   zebra band; hover on that row deepens the tint instead of turning it grey. */
+.bd-body .audio-trigger.is-playing,
+.bd-body .video-trigger.is-playing,
+.bd-body .link-item a.is-playing,
+.panel-extras .audio-trigger.is-playing,
+.panel-extras .video-trigger.is-playing,
+.panel-extras .link-item a.is-playing {
+    background-color: color-mix(in srgb, var(--s, var(--sec-color, var(--accent))) 20%, transparent);
+    box-shadow: inset 3px 0 0 var(--s, var(--sec-color, var(--accent)));
+    color: var(--text-strong);
+}
+.bd-body .audio-trigger.is-playing:hover,
+.bd-body .video-trigger.is-playing:hover,
+.bd-body .link-item a.is-playing:hover,
+.panel-extras .audio-trigger.is-playing:hover,
+.panel-extras .video-trigger.is-playing:hover,
+.panel-extras .link-item a.is-playing:hover {
+    background-color: color-mix(in srgb, var(--s, var(--sec-color, var(--accent))) 32%, transparent);
 }
 /* Widgets keep their natural width instead of stretching (D18). */
 .bd-tile { max-width: var(--bd-widget-max); }

@@ -271,7 +271,7 @@
         if (node && holder && holder.color) node.style.setProperty('--sec-color', holder.color);
     }
 
-    // ---- Theory panel: its four tools as headers, one open at a time ----------
+    // ---- Theory panel: its five tools as headers, one open at a time ----------
     // The panel used to nest a card list with one collapsible row per tool; now the
     // tools are board headers (same grammar as a group) and the open one shows its
     // body at full width. The tool wrappers keep their old ids: the settings and
@@ -580,7 +580,37 @@
         saveUi();
     }
 
-    function paint() {
+    // A folder keeps its own inner scroll (a long list scrolls inside its box). The
+    // board is rebuilt on every paint and a folder comes and goes with its
+    // subsection, so each folder's offset lives here (by its sub-key): read before
+    // the wipe and put back whenever the folder is back in the document.
+    const folderOffsets = {};
+
+    function saveFolderScrolls() {
+        document.querySelectorAll('.subfolder-toggle[data-sub-key]').forEach(function (tog) {
+            const box = tog.nextElementSibling;
+            if (box && box.classList.contains('subfolder-content')) {
+                folderOffsets[tog.dataset.subKey] = box.scrollTop;
+            }
+        });
+    }
+
+    function restoreFolderScrolls() {
+        document.querySelectorAll('.subfolder-toggle[data-sub-key]').forEach(function (tog) {
+            const wanted = folderOffsets[tog.dataset.subKey];
+            if (!wanted) return;
+            const box = tog.nextElementSibling;
+            if (!box || !box.classList.contains('subfolder-content')) return;
+            box.scrollTop = wanted;
+            // A box attached a moment ago may still clamp: force layout and retry.
+            if (Math.abs(box.scrollTop - wanted) > 1) {
+                void box.scrollHeight;
+                box.scrollTop = wanted;
+            }
+        });
+    }
+
+    function paintBoard() {
         if (!strip || !content) return;
         renderStrip();
         content.innerHTML = '';
@@ -613,6 +643,16 @@
             if (loaded) forgetBoard();
         }
         paintStripState();
+    }
+
+    // One paint, then what can only be done once the board is back in the document:
+    // the inner scroll of the rebuilt folders and the highlight of the loaded track
+    // (a body is built detached, so the queries would not see its rows there).
+    function paint() {
+        saveFolderScrolls();
+        paintBoard();
+        restoreFolderScrolls();
+        if (GPH.sections && GPH.sections.syncPlaying) GPH.sections.syncPlaying();
     }
 
     function render(list, groupList) {

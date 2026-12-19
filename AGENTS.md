@@ -8,7 +8,7 @@ negotiated.)
 ## Workflows (on demand, `.clinerules/workflows/`)
 
 - `release.md` — close a branch and publish: commits, plan doc `pending-` → `implemented-`,
-  version bump (About box in `manager.html`; ask first), push branch, merge `--no-ff` to
+  version bump (`VERSION` in `js/settings.js`; ask first), push branch, merge `--no-ff` to
   `main`, annotated tag `vX.Y.Z — YYYY-MM-DD`, push `main` + tag, verify with `git ls-remote`.
 - `db-migrate.md` — schema/data changes: permission first, verified backup
   (`python scripts/db_migrate.py backup <tag>`), test on a temporary copy, then

@@ -8,7 +8,9 @@ empujado.
 
 - **Versión**: antes de commitear o mergear en `main`, preguntar con opciones
   concretas: no cambiar / patch / minor / major. La versión vive solo en
-  `manager.html`: `<h2>About <span class="about-version">vX.Y.Z</span></h2>`.
+  `js/settings.js`: `const VERSION = 'X.Y.Z';`. La cabecera de la app
+  (`#appVersion`, la pinta `js/main.js`) y el About del Manager (`#aboutVersion`,
+  lo pinta `js/manager.js`) la leen de ahí.
 - **Sin Git por iniciativa propia**: solo cuando el usuario lo ha pedido.
 - No incluir archivos ajenos (p. ej. un doc pendiente sin relación): commit
   aparte o preguntar.
@@ -29,7 +31,7 @@ empujado.
    «**Estado: cerrado e integrado en `main` (vX.Y.Z, YYYY-MM-DD).** …»; pasar a
    «revisado/probado por el usuario» lo que haya confirmado y buscar referencias
    sueltas a `pending-`.
-4. **Bump de versión** (si toca): editar solo el About de `manager.html`. Commit
+4. **Bump de versión** (si toca): editar solo `VERSION` en `js/settings.js`. Commit
    propio del cierre, p. ej. `Close the <topic> plan: implemented, and version
    X.Y.Z`.
 5. **Empujar la rama**: `git push -u origin <rama>` (mirar `$LASTEXITCODE` y

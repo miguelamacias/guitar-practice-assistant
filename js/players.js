@@ -36,6 +36,11 @@
     let mediaSeeked = false;
     let trackTitleToken = 0;
 
+    // What the players have loaded right now, so the section lists can light up
+    // the row of the current track (the audio bar's URL as given, or the YouTube id).
+    let currentAudioUrl = '';
+    let currentYouTubeId = '';
+
     function setContext(ctx) {
         playContext = {
             session_id: (ctx && ctx.session_id != null) ? ctx.session_id : null,
@@ -811,6 +816,20 @@
         syncAB();
     }
 
+    // What the players have loaded right now, for the rows that highlight the
+    // current playback: { kind: 'audio', url } (the same `data-url` the section rows
+    // carry) or { kind: 'youtube', id } (the 11-char video id); null while idle.
+    function currentPlayback() {
+        if (currentYouTubeId) return { kind: 'youtube', id: currentYouTubeId };
+        if (currentAudioUrl) return { kind: 'audio', url: currentAudioUrl };
+        return null;
+    }
+
+    // The row of the loaded track lights up in the section lists (js/sections.js).
+    function syncPlayingRows() {
+        if (GPH.sections && GPH.sections.syncPlaying) GPH.sections.syncPlaying();
+    }
+
     function playAudio(url, title) {
         // One floating player at a time: the video window yields to the audio bar.
         if (GPH.videoPlayer && GPH.videoPlayer.close) GPH.videoPlayer.close();
@@ -837,6 +856,7 @@
         stopABLoop();
         player.loop = false;
         player.src = url;
+        currentAudioUrl = url;
         applySpeed();
         currentFallbackTitle = title || '';
         setPlayerTitle(currentFallbackTitle);
@@ -855,6 +875,7 @@
         syncAB();      // A/B buttons enable once the track is loaded
         restoreAudioFx();
         setTimeout(updateMarquee, 30);
+        syncPlayingRows();
     }
 
     function openYouTube(videoId, title, originalUrl) {
@@ -868,6 +889,8 @@
         const apanel = document.getElementById('audioPanel');
         if (apanel) apanel.classList.remove('is-open');
         document.body.classList.remove('has-player');
+        currentAudioUrl = '';
+        currentYouTubeId = videoId;
 
         const modal = document.getElementById('youtubeModal');
         const iframe = document.getElementById('ytIframe');
@@ -882,6 +905,7 @@
         syncYouTubeSize();
         modal.classList.add('is-open');
         trackStart('youtube', videoId, title, false);
+        syncPlayingRows();
     }
 
     function closeYouTube() {
@@ -896,6 +920,8 @@
             modal.classList.remove('is-large');
         }
         syncYouTubeSize();
+        currentYouTubeId = '';
+        syncPlayingRows();
     }
 
     // Large/Small toggle of the YouTube modal, the same gesture as the local
@@ -939,6 +965,7 @@
         loopOverride = false;
         resetABState();
         trackKey = '';
+        currentAudioUrl = '';
         clearCover();
         syncLoopButton();
         if (GPH.scrobbler && GPH.scrobbler.stop) GPH.scrobbler.stop();
@@ -953,6 +980,7 @@
         const pb = document.getElementById('apPlay'); if (pb) pb.classList.remove('is-playing');
         syncEffectControls();
         syncId3Button();
+        syncPlayingRows();
     }
 
     // ---- Keyboard seek ------------------------------------------------------
@@ -1298,6 +1326,7 @@
         closeYouTube: closeYouTube,
         toggleYouTubeSize: toggleYouTubeSize,
         getYouTubeId: getYouTubeId,
+        currentPlayback: currentPlayback,
         closeAudio: closeAudio,
         setContext: setContext,
         // Live session context (session_id, item_position, catalog_exercise_id):

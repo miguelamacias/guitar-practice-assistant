@@ -1554,13 +1554,14 @@
         const audio = $('audioCloseOnChange');
         if (audio) audio.addEventListener('change', function () { putSetting('audio_close_on_change', this.checked ? '1' : '0'); });
     }
-    // The four Theory tools keep their own settings; their checkboxes live in the
+    // The five Theory tools keep their own settings; their checkboxes live in the
     // editor of the Theory panel section (see js/managerSections.js), not in Settings.
     const THEORY_TOOL_KEYS = {
         'fbTrainerEnabled': 'fretboard_trainer_enabled',
         'fbTheoryEnabled': 'fretboard_theory_enabled',
         'fbChordsEnabled': 'fretboard_chords_enabled',
-        'fbChordDiagramsEnabled': 'fretboard_chord_diagrams_enabled'
+        'fbChordDiagramsEnabled': 'fretboard_chord_diagrams_enabled',
+        'fbAnalyzerEnabled': 'fretboard_analyzer_enabled'
     };
     function loadTheoryTools() {
         Object.keys(THEORY_TOOL_KEYS).forEach(function (id) {
@@ -1960,7 +1961,15 @@
         }).catch(function () { /* noop */ });
     }
 
+    // The About box shows the version from js/settings.js: the same constant the app
+    // header paints, so a release bumps one line.
+    function paintVersion() {
+        const span = $('aboutVersion');
+        if (span && GPH.settings && GPH.settings.VERSION) span.textContent = 'v' + GPH.settings.VERSION;
+    }
+
     function init() {
+        paintVersion();
         bindDebugSetting();
         bindExports();
         bindFretboardSettings();

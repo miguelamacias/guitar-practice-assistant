@@ -178,6 +178,7 @@
                         <div class="sub-title">Tools shown in the panel</div>
                         <label class="sub-check"><input type="checkbox" id="fbTrainerEnabled" checked> Fretboard Trainer — find notes on the fretboard</label>
                         <label class="sub-check"><input type="checkbox" id="fbTheoryEnabled" checked> Scales &amp; chords</label>
+                        <label class="sub-check"><input type="checkbox" id="fbAnalyzerEnabled" checked> Chord Analyzer — name chords from the notes on the fretboard</label>
                         <label class="sub-check"><input type="checkbox" id="fbChordsEnabled" checked> Chords in Key</label>
                         <label class="sub-check"><input type="checkbox" id="fbChordDiagramsEnabled" checked> Chord Diagrams</label>
                     </div>
@@ -915,21 +916,28 @@
     </div>
 
     <div class="about-card">
-        <h2>About <span class="about-version">v1.8.5</span></h2>
-        <p>A personal practice companion to organize your daily guitar routine. It combines a step-by-step practice assistant with a countdown timer, a metronome, a drum machine and your backing tracks &amp; resources — all in one place.</p>
+        <h2>About <span id="aboutVersion" class="about-version"></span></h2>
+        <p><b>Guitar Practice Hub</b> is a personal practice companion to organize your daily guitar routine: step-by-step sessions, a songbook with chord charts and backing tracks, theory tools on the fretboard, rhythm tools, and the stats of everything you play — all in one place.</p>
         <ul class="about-list">
-            <li><b>Practice Assistant</b> — guided routine with a per-exercise timer, progress bar, and an end-of-time chime + flash.</li>
-            <li><b>Sections</b> — tools, rhythm, backing tracks and notes, fully editable from this Manager.</li>
-            <li><b>Widgets</b> — metronome, drum machine, chord transposer, quick notes, delay calculator, guitar maintenance (setup + string change log) and a fretboard trainer (identify / locate notes). Scale views include CAGED and 3NPS; major modes use parent-major patterns, and harmonic/melodic minor use the relative-major anchor (A minor root is P6).</li>
+            <li><b>Practice Assistant</b> — guided sessions from the exercise catalog, with slots, per-exercise resources (audio, video, YouTube, song), a per-exercise timer, progress bar, exercise note, and an end-of-time chime + flash.</li>
+            <li><b>Board</b> — one icon strip and one open board: the fixed panels below plus your own sections and groups (audio, folders, files, videos, widgets), fully editable from this Manager.</li>
+            <li><b>Songbook</b> — chord charts (lyrics with chords over them, or Only chords), concert vs shapes key and capo, structure with a timeline, several backing tracks plus references, a daily evaluation log, and a song usable as a study or backing resource in an exercise.</li>
+            <li><b>Theory</b> — Fretboard Trainer (identify / locate notes), Scales &amp; Chords (CAGED and 3NPS; major modes use parent-major patterns, harmonic/melodic minor the relative-major anchor), Chord Analyzer (mark notes on the fretboard and read the possible chords), Chords in Key and Chord Diagrams.</li>
+            <li><b>Rhythm</b> — metronome and drum machine sharing one tempo and time signature (tap tempo, subdivisions, accent, styles and presets).</li>
+            <li><b>Tools</b> — quick notes, delay calculator, Song Info (BPM &amp; key), transposer and guitar maintenance (setup + string change log).</li>
+            <li><b>Players</b> — floating audio bar (cover, ID3 tag editor, speed and pitch, loop, A-B loop, marks), floating video window and YouTube modal; marks, speed, pitch and Last.fm scrobbling are kept per track.</li>
+            <li><b>Stats</b> — practice history with KPIs, charts, heat grid and session log, broken down by area and routine.</li>
         </ul>
     </div>
 
     <div class="about-card">
         <h2>Technologies</h2>
         <ul class="about-list">
-            <li><b>Frontend</b>: HTML5, CSS3 and vanilla JavaScript (no frameworks). All sound is synthesized with the Web Audio API.</li>
-            <li><b>Backend</b>: Python (standard library <code>http.server</code>) exposing a small local REST API.</li>
-            <li><b>Database</b>: SQLite (routines, sections, items and settings).</li>
+            <li><b>Frontend</b>: HTML5, CSS3 and vanilla JavaScript (no frameworks).</li>
+            <li><b>Sound</b>: local and remote files play through the browser's audio element; metronome, drums and chimes are synthesized with the Web Audio API, and pitch shifting runs on the vendored Signalsmith Stretch worklet.</li>
+            <li><b>Backend</b>: Python (standard library <code>http.server</code>) exposing a small local REST API and serving your media files.</li>
+            <li><b>Database</b>: SQLite (routines, catalog, sections, songbook, stats and settings).</li>
+            <li><b>Integrations</b>: FreqBlog (BPM &amp; key), Last.fm scrobbling and the YouTube embed player.</li>
         </ul>
     </div>
 
@@ -945,7 +953,7 @@
 
 <div id="toast" class="toast"></div>
 <script src="js/debug.js?v=4"></script>
-<script src="js/settings.js?v=9"></script>
+<script src="js/settings.js?v=11"></script>
 <script src="js/managerLastfm.js?v=2"></script>
 <script src="js/icons.js?v=17"></script>
 <script src="js/theory.js?v=27"></script>
@@ -955,7 +963,7 @@
 <script src="js/guitars.js?v=2"></script>
 <!-- the drum preset catalog comes from the widget itself (single source of truth) -->
 <script src="js/drumMachine.js?v=19"></script>
-<script src="js/manager.js?v=55"></script>
+<script src="js/manager.js?v=57"></script>
 <script src="js/managerExercises.js?v=17"></script>
 <script src="js/managerPaths.js?v=9"></script>
 <script src="js/managerSections.js?v=67"></script>

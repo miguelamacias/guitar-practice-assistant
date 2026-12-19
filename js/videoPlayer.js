@@ -478,6 +478,7 @@
         modal.classList.add('is-open');
         const started = v.play();
         if (started && typeof started.catch === 'function') started.catch(function () {});
+        notifyPlaying();
     }
 
     function close() {
@@ -513,6 +514,7 @@
         syncSizeButton();
         syncControls();
         syncFullButton();
+        notifyPlaying();
     }
 
     function isOpen() {
@@ -638,7 +640,18 @@
         window.addEventListener('pagehide', function () { finalize('pagehide'); });
     }
 
-    GPH.videoPlayer = { open: open, close: close, isOpen: isOpen };
+    // The row of the loaded video lights up in the section lists (js/sections.js)
+    // while this window is open.
+    function notifyPlaying() {
+        if (GPH.sections && GPH.sections.syncPlaying) GPH.sections.syncPlaying();
+    }
+
+    GPH.videoPlayer = {
+        open: open,
+        close: close,
+        isOpen: isOpen,
+        currentUrl: function () { return currentUrl; }
+    };
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
     else wire();
