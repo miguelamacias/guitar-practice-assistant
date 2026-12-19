@@ -189,6 +189,8 @@
     function initSongWidget(content) {
         const input = content.querySelector('.song-input');
         const goBtn = content.querySelector('.song-go');
+        const histBtn = content.querySelector('.song-history-btn');
+        const histEl = content.querySelector('.song-history');
         const candsEl = content.querySelector('.song-candidates');
         const resEl = content.querySelector('.song-result');
         const matchedEl = content.querySelector('.song-matched');
@@ -268,6 +270,119 @@
             setKey(d);
             msg('');
             saveState();
+            rememberSong();
+        }
+
+        // ---- Recent lookups -------------------------------------------------
+        // The last 10 songs that ended with a FreqBlog answer (BPM / key), kept in
+        // the settings table like the last state, so they survive a reload and
+        // are shared by both placements of the widget. Clicking one reloads it
+        // with no network: the payload travels with the entry.
+        const HISTORY_KEY = 'ui_song_history';
+        const HISTORY_MAX = 10;
+        let historyList = [];
+
+        function loadHistory() {
+            if (!GPH.settings || !GPH.settings.getOr) return Promise.resolve(historyList);
+            return GPH.settings.getOr(HISTORY_KEY).then(function (raw) {
+                let list = [];
+                try { list = raw ? JSON.parse(raw) : []; } catch (e) { list = []; }
+                historyList = Array.isArray(list) ? list.slice(0, HISTORY_MAX) : [];
+                if (histEl && !histEl.hidden) renderHistory();
+                return historyList;
+            }).catch(function () { return historyList; });
+        }
+        const historyLoaded = loadHistory();
+
+        function saveHistory() {
+            if (!GPH.settings || !GPH.settings.set) return;
+            GPH.settings.set(HISTORY_KEY, JSON.stringify(historyList)).catch(function () {});
+        }
+
+        function historyTitle(e) {
+            const m = (e && e.data && e.data.matched) || {};
+            return [m.track, m.artist].filter(Boolean).join(' — ') ||
+                (e && e.q) || 'Song';
+        }
+
+        function rememberSong() {
+            const d = lastData;
+            if (!d || !d.matched) return;
+            const m = d.matched;
+            const q = input.value.trim();
+            const title = [m.track, m.artist].filter(Boolean).join(' — ');
+            if (!title && !q) return;
+            const key = String(m.track || q).toLowerCase() + '|' +
+                String(m.artist || '').toLowerCase();
+            const entry = { key: key, q: q || title, at: Date.now(), data: d };
+            historyLoaded.then(function () {
+                historyList = [entry].concat(historyList.filter(function (e) {
+                    return e && e.key !== key;
+                })).slice(0, HISTORY_MAX);
+                saveHistory();
+                if (histEl && !histEl.hidden) renderHistory();
+            });
+        }
+
+        function renderHistory() {
+            if (!histEl) return;
+            histEl.innerHTML = '';
+            if (!historyList.length) {
+                const empty = document.createElement('div');
+                empty.className = 'song-history-empty';
+                empty.textContent = 'No songs looked up yet';
+                histEl.appendChild(empty);
+                return;
+            }
+            const head = document.createElement('div');
+            head.className = 'song-history-head';
+            head.textContent = 'Recent';
+            histEl.appendChild(head);
+            historyList.forEach(function (e) {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.className = 'song-history-item';
+                const name = document.createElement('span');
+                name.className = 'song-history-name';
+                name.textContent = historyTitle(e);
+                item.appendChild(name);
+                const d = (e && e.data) || {};
+                const bits = [];
+                if (d.bpm) bits.push(Math.round(d.bpm) + ' BPM');
+                if (d.key) bits.push(d.key);
+                if (bits.length) {
+                    const meta = document.createElement('span');
+                    meta.className = 'song-history-meta';
+                    meta.textContent = bits.join(' · ');
+                    item.appendChild(meta);
+                }
+                item.addEventListener('click', function () {
+                    closeHistory();
+                    input.value = e.q || historyTitle(e);
+                    showResult(e.data);
+                });
+                histEl.appendChild(item);
+            });
+        }
+
+        function closeHistory() {
+            if (!histEl || histEl.hidden) return;
+            histEl.hidden = true;
+            if (histBtn) {
+                histBtn.setAttribute('aria-expanded', 'false');
+                histBtn.classList.remove('is-open');
+            }
+        }
+
+        function toggleHistory() {
+            if (!histEl) return;
+            if (!histEl.hidden) { closeHistory(); return; }
+            histEl.hidden = false;
+            if (histBtn) {
+                histBtn.setAttribute('aria-expanded', 'true');
+                histBtn.classList.add('is-open');
+            }
+            renderHistory();
         }
         function renderCandidates(list) {
             if (!candsEl) return;
@@ -305,6 +420,7 @@
             if (!q || busy) return;
             busy = true;
             clearTimeout(pollTimer);
+            closeHistory();
             if (candsEl) candsEl.hidden = true;
             resEl.hidden = true;
             msg('Searching…');
@@ -323,6 +439,7 @@
         }
         function loadInfo(c, attempt) {
             clearTimeout(pollTimer);
+            closeHistory();
             if (candsEl) candsEl.hidden = true;
             resEl.hidden = true;
             msg(attempt ? 'Analysing… (~15 s, retrying)' : 'Loading…');
@@ -372,6 +489,20 @@
         input.addEventListener('keydown', function (e) {
             if (e.key === 'Enter') { e.preventDefault(); search(); }
         });
+        if (histBtn && histEl) {
+            histBtn.addEventListener('click', toggleHistory);
+            // Close on a click outside the button / list, or on Escape, like the
+            // other menus of the app.
+            document.addEventListener('click', function (ev) {
+                if (histEl.hidden) return;
+                if (histEl.contains(ev.target)) return;
+                if (histBtn.contains(ev.target)) return;
+                closeHistory();
+            });
+            document.addEventListener('keydown', function (ev) {
+                if (ev.key === 'Escape') closeHistory();
+            });
+        }
         if (doubleBtn) doubleBtn.addEventListener('click', function () { if (shownBpm) { setBpm(Math.min(480, shownBpm * 2)); saveState(); } });
         if (halfBtn) halfBtn.addEventListener('click', function () { if (shownBpm) { setBpm(Math.max(20, shownBpm / 2)); saveState(); } });
         if (applyBtn) applyBtn.addEventListener('click', applyBpm);
@@ -397,7 +528,9 @@
             <div class="song-search">
                 <input type="text" class="song-input" placeholder="Song name, artist… (whatever you like)">
                 <button class="metro-btn song-go">Search</button>
+                <button type="button" class="metro-btn song-history-btn" title="Songs looked up recently" aria-label="Songs looked up recently" aria-haspopup="true" aria-expanded="false">${icon('history')}</button>
             </div>
+            <div class="song-history" hidden></div>
             <div class="song-msg"></div>
             <div class="song-candidates" hidden></div>
             <div class="song-result" hidden>

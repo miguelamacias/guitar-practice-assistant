@@ -25,6 +25,9 @@
         'check-box': '<rect x="4.2" y="4.2" width="15.6" height="15.6" rx="3"/><path d="M8 12.3l2.9 2.9 5.4-5.6"/>',
         box: '<rect x="4.2" y="4.2" width="15.6" height="15.6" rx="3"/>',
         clock: '<circle cx="12" cy="12" r="8.2"/><path d="M12 7.4V12l3.2 2"/>',
+        /* History: a clock with a counter-clockwise arrow (recent lookups). */
+        history: '<path d="M3.6 12a8.4 8.4 0 1 0 8.4-8.4 9.1 9.1 0 0 0-6.3 2.56L3.6 8.15"/>' +
+            '<path d="M3.6 3.6v4.55h4.55"/><path d="M12 7.6V12l3.8 1.9"/>',
         clipboard: '<rect x="4.8" y="4.6" width="14.4" height="14.6" rx="2.2"/><path d="M9.2 4.6V3.4h5.6v1.2"/><path d="M8.6 10.4h6.8M8.6 13.8h6.8M8.6 17.2h4.2"/>',
         /* Note: a sheet with the bottom-right corner folded and two lines of text
            (not a pencil). It marks the personal working note of an exercise. */

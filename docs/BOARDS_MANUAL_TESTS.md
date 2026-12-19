@@ -74,6 +74,10 @@ de iconos** arriba y **un board abierto** debajo. Ya no existen el botón
   Lessons** (abre la web en una pestaña).
 - [ ] Los widgets montan **una instancia**: Notes escribe y recuerda, Delay calcula,
   BPM & Key responde, Transposer transpone, Strings muestra las guitarras.
+- [ ] **BPM & Key**: el icono de historial (reloj con flecha) junto a **Search** abre
+  una lista con las últimas 10 canciones consultadas (título y `BPM · tono`);
+  pulsar una la recarga al instante sin red; se cierra con otro clic en el icono,
+  clic fuera o `Esc`; si no hay ninguna dice `No songs looked up yet`.
 - [ ] Cerrar y reabrir el board de Tools: se recuerda qué herramienta estaba
   abierta (también tras F5).
 - [ ] En **Manager > Sections > Tools**, el ojo de una fila de widget la quita del

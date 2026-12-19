@@ -2366,6 +2366,32 @@ body.manager-open { overflow: hidden; }
 .song-search { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .song-input { flex: 1 1 auto; min-width: 0; background: var(--surface-field); color: var(--text-color); border: 1px solid var(--line-strong); border-radius: var(--r-row); padding: 7px 9px; font-size: var(--fs-body); }
 .song-go { flex: 0 0 auto; }
+/* Recent lookups: the history button sits next to Search; the list opens under
+   the row as a compact dropdown panel, visually apart from the search bar
+   (darker ground, one soft border, plain rows instead of input-like boxes). */
+.song-history-btn { flex: 0 0 auto; padding: 6px 7px; line-height: 0; }
+.song-history-btn .ico { width: 18px; height: 18px; }
+.song-history-btn.is-open { border-color: var(--sec-color, var(--accent)); color: var(--sec-color, var(--accent)); }
+.song-history {
+    display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px;
+    padding: 4px; background: var(--surface-sunk);
+    border: 1px solid var(--line); border-radius: var(--r-card);
+}
+.song-history[hidden] { display: none; }
+.song-history-head {
+    padding: 2px 8px 3px; font-size: var(--fs-micro); text-transform: uppercase;
+    letter-spacing: 0.6px; color: var(--muted-dim);
+}
+.song-history-item {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+    padding: 5px 8px; text-align: left; cursor: pointer; font-family: inherit;
+    font-size: var(--fs-label); color: var(--text-soft);
+    background: transparent; border: 0; border-radius: var(--r-row);
+}
+.song-history-item:hover { background: var(--line); color: var(--text-strong); }
+.song-history-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.song-history-meta { flex: 0 0 auto; font-size: var(--fs-micro); color: var(--muted); white-space: nowrap; }
+.song-history-empty { font-size: var(--fs-label); color: var(--muted); padding: 4px 8px; }
 .song-candidates { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .song-cand { text-align: left; font-weight: normal; font-size: var(--fs-body); }
 .song-result { margin-top: 4px; }
