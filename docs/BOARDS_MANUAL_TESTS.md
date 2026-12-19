@@ -147,8 +147,18 @@ ya no existe; aquí también está el log de sesiones).
 - [ ] El donut **Where the time goes** cambia de dimensión con su selector:
   **area / exercise / slot**. El centro muestra el mayor trozo y la leyenda el
   tiempo y el % de cada uno (los cinco mayores; el resto va junto en *Others*).
-- [ ] Los filtros responden: **Group by** (day/area/exercise/slot), **área**,
-  **rutina** y el rango **30 días / 90 días / 1 año** (el activo se resalta).
+- [ ] El rango **30 días / 90 días / 1 año** (el activo se resalta) cambia toda la
+  ventana. La tabla **Breakdown** está siempre visible (entre *Rankings* y *Last
+  sessions*) y lleva en su propia cabecera **Breakdown by** (area/exercise/slot),
+  **área** y **rutina**, que solo afectan a esa tabla.
+- [ ] El donut *Where the time goes* lleva sus **propios** filtros de área y rutina
+  junto a su selector de dimensión: solo cambian el donut, no la tabla de
+  Breakdown, y al revés. **Reset** devuelve todos los filtros de todas las
+  secciones a su valor por defecto (rango 30 días, Breakdown por área y sin
+  filtrar, donut por área y sin filtrar, rankings por ejercicio, orden del
+  servidor).
+- [ ] La tabla de Breakdown se ordena al pulsar las cabeceras de sus columnas
+  (segundo clic invierte; la columna activa lleva triángulo).
 - [ ] *Details* despliega el desglose por ejercicio: tiempo real / plan y, si se
   pasó, el extra en verde. Al pasar el ratón por una fila sale el tooltip con la
   telemetría (metrónomo, herramientas usadas).

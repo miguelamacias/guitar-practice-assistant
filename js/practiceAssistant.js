@@ -1110,7 +1110,12 @@
                 catalogCache = null;                 // the next picker shows it
                 catalogLoading = null;
                 loadCatalog();
+                // The same "+ Add" lives in three pickers: free adds to its
+                // throwaway list, extra adds one item to the routine session
+                // that is still open (starting a session here would abandon
+                // it), and the welcome "Free practice" button starts a new one.
                 if (freeMode) addFreeMaterial(cat.id);
+                else if (extraMode) addExtraMaterial(cat.id);
                 else startFreeSession(cat.id);
             })
             .catch(function () { /* offline: nothing to add */ });

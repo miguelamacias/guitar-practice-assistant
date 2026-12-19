@@ -10,14 +10,73 @@
     let days = 30;
     let page = 0;              // session log page (0 based)
     let totalSessions = 0;
-    let groupBy = 'day';       // day | area | exercise | slot
-    let filterArea = '';
+    let groupBy = 'area';      // area | exercise | slot (the Breakdown table)
+    let filterArea = '';       // Breakdown table filters (its own)
     let filterRoutine = '';
-    let filtersReady = false;
+    let donutFilterArea = '';  // Donut filters: independent from the Breakdown ones
+    let donutFilterRoutine = '';
     let rankMode = 'exercise';   // rankings grouped by catalog exercise or by slot
-    let lastStats = null;        // stats of the last load, reused when only the rankings change
+    let lastStats = null;        // base (unfiltered) stats: KPIs, charts, rankings
+    let breakdownStats = null;   // stats filtered by the Breakdown filters
+    let donutStats = null;       // stats filtered by the donut filters
 
     const $ = id => document.getElementById(id);
+
+    // Panel selections kept in the browser: range, grouping, area and routine
+    // filters, donut split and ranking dimension. The page is not kept (a stale
+    // page would open the log past its end). Reset clears the stored key.
+    const PREFS_KEY = 'gphStatsPrefs';
+    const DEFAULT_PREFS = {
+        days: 30, groupBy: 'area', filterArea: '', filterRoutine: '',
+        donutArea: '', donutRoutine: '',
+        donutDim: 'area', rankMode: 'exercise', sortKey: '', sortDir: -1
+    };
+    const GROUP_BY = ['area', 'exercise', 'slot'];
+
+    function loadPrefs() {
+        let p = null;
+        try { p = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null'); } catch (e) { p = null; }
+        if (!p || typeof p !== 'object') return;
+        if (RANGES.indexOf(p.days) >= 0) days = p.days;
+        if (GROUP_BY.indexOf(p.groupBy) >= 0) groupBy = p.groupBy;
+        if (typeof p.filterArea === 'string') filterArea = p.filterArea;
+        if (typeof p.filterRoutine === 'string') filterRoutine = p.filterRoutine;
+        if (typeof p.donutArea === 'string') donutFilterArea = p.donutArea;
+        if (typeof p.donutRoutine === 'string') donutFilterRoutine = p.donutRoutine;
+        if (DONUT_DIMS.some(function (d) { return d[0] === p.donutDim; })) donutDim = p.donutDim;
+        if (p.rankMode === 'exercise' || p.rankMode === 'slot') rankMode = p.rankMode;
+        if (typeof p.sortKey === 'string') pivotSort.key = p.sortKey;
+        if (p.sortDir === 1 || p.sortDir === -1) pivotSort.dir = p.sortDir;
+    }
+
+    function savePrefs() {
+        try {
+            localStorage.setItem(PREFS_KEY, JSON.stringify({
+                days: days, groupBy: groupBy, filterArea: filterArea,
+                filterRoutine: filterRoutine,
+                donutArea: donutFilterArea, donutRoutine: donutFilterRoutine,
+                donutDim: donutDim, rankMode: rankMode,
+                sortKey: pivotSort.key, sortDir: pivotSort.dir
+            }));
+        } catch (e) { /* private mode: nothing to remember */ }
+    }
+
+    // The Reset button: back to the defaults, forget the stored key and repaint
+    // the panel (load() rebuilds the Breakdown header from the state).
+    function resetPrefs() {
+        days = DEFAULT_PREFS.days;
+        groupBy = DEFAULT_PREFS.groupBy;
+        filterArea = DEFAULT_PREFS.filterArea;
+        filterRoutine = DEFAULT_PREFS.filterRoutine;
+        donutFilterArea = DEFAULT_PREFS.donutArea;
+        donutFilterRoutine = DEFAULT_PREFS.donutRoutine;
+        donutDim = DEFAULT_PREFS.donutDim;
+        rankMode = DEFAULT_PREFS.rankMode;
+        pivotSort = { key: DEFAULT_PREFS.sortKey, dir: DEFAULT_PREFS.sortDir };
+        page = 0;
+        try { localStorage.removeItem(PREFS_KEY); } catch (e) { /* noop */ }
+        load();
+    }
 
     function api(path) {
         return fetch(path, { cache: 'no-store' })
@@ -56,22 +115,26 @@
             .catch(function () { catalogAsked = false; });   // retried on the next open
     }
 
-    // Stats URL with the optional filters; "_unassigned" is what the select
-    // sends for the empty area.
-    function statsUrl() {
+    // Stats URL for one filter pair; "_unassigned" is what the select sends for
+    // the empty area. Called for the base window, the Breakdown and the donut;
+    // identical URLs are fetched once.
+    function statsUrl(area, routine) {
         let url = '/api/sessions/stats?days=' + days;
-        if (filterArea !== '') url += '&area_id=' + encodeURIComponent(filterArea);
-        if (filterRoutine !== '') url += '&routine_id=' + encodeURIComponent(filterRoutine);
+        if (area) url += '&area_id=' + encodeURIComponent(area);
+        if (routine) url += '&routine_id=' + encodeURIComponent(routine);
         return url;
     }
 
-    // Area and routine selects, filled once with what the server knows.
-    function fillFilters() {
-        const areaSel = $('histAreaFilter');
-        const routineSel = $('histRoutineFilter');
-        if (!areaSel || !routineSel || filtersReady) return Promise.resolve();
-        filtersReady = true;
-        return Promise.all([
+    // Area and routine option lists for the Breakdown header: fetched once, then
+    // rendered into the table's own controls on every paint (the selects live in
+    // the rendered section, not in the static page).
+    let filterOptionsPromise = null;
+    let areaOptions = [];
+    let routineOptions = [];
+
+    function loadFilterOptions() {
+        if (filterOptionsPromise) return filterOptionsPromise;
+        filterOptionsPromise = Promise.all([
             fetch('/api/settings/practice_areas', { cache: 'no-store' })
                 .then(function (r) { return r.ok ? r.json() : null; })
                 .catch(function () { return null; }),
@@ -80,29 +143,42 @@
             let areas = [];
             try { areas = JSON.parse((res[0] && res[0].value) || '[]'); } catch (e) { areas = []; }
             areaNames = {};
-            (areas || []).forEach(function (a) { areaNames[a.id] = a.label; });
-            areaSel.innerHTML = '<option value="">All areas</option>';
+            areaOptions = [];
             (areas || []).forEach(function (a) {
-                const o = document.createElement('option');
-                o.value = a.id;
-                o.textContent = a.label;
-                areaSel.appendChild(o);
+                areaNames[a.id] = a.label;
+                areaOptions.push({ value: a.id, label: a.label });
             });
-            const unassigned = document.createElement('option');
-            unassigned.value = '_unassigned';
-            unassigned.textContent = 'Unassigned';
-            areaSel.appendChild(unassigned);
-            areaSel.value = filterArea;
+            areaOptions.push({ value: '_unassigned', label: 'Unassigned' });
+            routineOptions = (res[1] || []).map(function (r) {
+                return { value: String(r.id), label: r.name };
+            });
+            const hasOption = function (list, v) {
+                return list.some(function (o) { return o.value === v; });
+            };
+            // A saved filter whose area / routine no longer exists falls back to all.
+            if (res[0]) {
+                if (filterArea && !hasOption(areaOptions, filterArea)) filterArea = '';
+                if (donutFilterArea && !hasOption(areaOptions, donutFilterArea)) {
+                    donutFilterArea = '';
+                }
+            }
+            if (res[1]) {
+                if (filterRoutine && !hasOption(routineOptions, filterRoutine)) filterRoutine = '';
+                if (donutFilterRoutine && !hasOption(routineOptions, donutFilterRoutine)) {
+                    donutFilterRoutine = '';
+                }
+            }
+            savePrefs();
+        }).catch(function () { filterOptionsPromise = null; });
+        return filterOptionsPromise;
+    }
 
-            routineSel.innerHTML = '<option value="">All routines</option>';
-            (res[1] || []).forEach(function (r) {
-                const o = document.createElement('option');
-                o.value = String(r.id);
-                o.textContent = r.name;
-                routineSel.appendChild(o);
-            });
-            routineSel.value = filterRoutine;
-        }).catch(function () { filtersReady = false; });
+    function optionsHtml(options, current, allLabel) {
+        return '<option value="">' + esc(allLabel) + '</option>' +
+            options.map(function (o) {
+                return '<option value="' + esc(o.value) + '"' +
+                    (o.value === current ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+            }).join('');
     }
 
     function fmtDur(seconds) {
@@ -592,25 +668,64 @@
                 d[1] + '</option>';
         }).join('');
         return '<div class="hist-chart-head"><h3>Where the time goes</h3>' +
+            '<div class="hist-head-selects">' +
             '<select id="histDonutDim" class="hist-select" aria-label="Split the time by">' +
-            options + '</select></div>' +
+            options + '</select>' +
+            // The donut carries its own area / routine filters: they shape this
+            // ring only, independent from the Breakdown table's.
+            '<select id="histDonutArea" class="hist-select" aria-label="Donut area filter"' +
+                ' title="Filters this donut only">' +
+                optionsHtml(areaOptions, donutFilterArea, 'All areas') + '</select>' +
+            '<select id="histDonutRoutine" class="hist-select" aria-label="Donut routine filter"' +
+                ' title="Filters this donut only">' +
+                optionsHtml(routineOptions, donutFilterRoutine, 'All routines') + '</select>' +
+            '</div></div>' +
             '<div id="histDonutBody">' + donutBody(stats) + '</div>';
     }
 
     // Only the ring is redrawn when the dimension changes, so the page keeps its
-    // scroll (the rankings selector works the same way).
+    // scroll (the rankings selector works the same way). The donut's own area /
+    // routine filters refetch only its blocks (the window and the other sections
+    // do not move).
     function bindDonut(root) {
-        const sel = root.querySelector('#histDonutDim');
-        if (!sel) return;
-        sel.addEventListener('change', function () {
-            donutDim = this.value === 'exercise' ? 'exercise'
-                : this.value === 'slot' ? 'slot' : 'area';
+        const dimSel = root.querySelector('#histDonutDim');
+        if (dimSel) {
+            dimSel.addEventListener('change', function () {
+                donutDim = this.value === 'exercise' ? 'exercise'
+                    : this.value === 'slot' ? 'slot' : 'area';
+                savePrefs();
+                const box = $('histDonutBody');
+                if (box && donutStats) {
+                    box.innerHTML = donutBody(donutStats);
+                    return;
+                }
+                load();
+            });
+        }
+        const areaSel = root.querySelector('#histDonutArea');
+        if (areaSel) {
+            areaSel.addEventListener('change', function () {
+                donutFilterArea = this.value;
+                savePrefs();
+                reloadDonut();
+            });
+        }
+        const routineSel = root.querySelector('#histDonutRoutine');
+        if (routineSel) {
+            routineSel.addEventListener('change', function () {
+                donutFilterRoutine = this.value;
+                savePrefs();
+                reloadDonut();
+            });
+        }
+    }
+
+    function reloadDonut() {
+        api(statsUrl(donutFilterArea, donutFilterRoutine)).then(function (st) {
+            if (!st || !st.totals) return;
+            donutStats = st;
             const box = $('histDonutBody');
-            if (box && lastStats) {
-                box.innerHTML = donutBody(lastStats);
-                return;
-            }
-            load();
+            if (box) box.innerHTML = donutBody(donutStats);
         });
     }
 
@@ -913,6 +1028,7 @@
         if (!sel) return;
         sel.addEventListener('change', function () {
             rankMode = this.value === 'slot' ? 'slot' : 'exercise';
+            savePrefs();
             const box = $('histRankCharts');
             if (box && lastStats) {
                 box.innerHTML = rankCards();
@@ -1008,55 +1124,185 @@
         });
     }
 
-    // Breakdown table: the same window grouped by day / area / exercise / slot.
-    // The bar behind the name keeps it readable without an extra column.
+    // Breakdown table: the same window grouped by area / exercise / slot. It is
+    // always on screen, between the rankings and the log, and its own header
+    // carries the grouping and the area / routine filters that shape it (plus
+    // the time donut and the area cards). Each column header sorts the rows
+    // (click again to flip the direction); the bar behind the name keeps the
+    // table readable without an extra column.
+    let pivotSort = { key: '', dir: -1 };   // '' = the order the API sends
+
+    function pivotColumns() {
+        const cols = [{
+            key: 'name', text: true,
+            label: groupBy === 'area' ? 'Area' : groupBy === 'exercise' ? 'Exercise' : 'Slot'
+        }];
+        if (groupBy === 'slot') cols.push({ key: 'area', label: 'Area', text: true });
+        cols.push({ key: 'time', label: 'Time' });
+        if (groupBy === 'area') cols.push({ key: 'share', label: 'Share' });
+        cols.push({ key: 'sessions', label: 'Sessions' });
+        cols.push({ key: 'avg', label: 'Avg' });
+        if (groupBy === 'exercise') cols.push({ key: 'last', label: 'Last practised', text: true });
+        return cols;
+    }
+
+    // Sort value of one cell: the text for names / dates, the number otherwise.
+    function pivotCell(r, key) {
+        const secs = r.seconds || 0;
+        if (key === 'name') return groupBy === 'area' ? areaLabel(r.area_id) : (r.name || '');
+        if (key === 'area') return areaLabel(r.area_id);
+        if (key === 'time') return secs;
+        if (key === 'share') return r.share || 0;
+        if (key === 'sessions') return r.sessions || 0;
+        if (key === 'avg') return r.sessions ? secs / r.sessions : 0;
+        if (key === 'last') return r.last_practiced_on || '';
+        return '';
+    }
+
+    function pivotRows(stats, cols) {
+        const rows = (groupBy === 'area' ? stats.by_area
+            : groupBy === 'exercise' ? stats.by_exercise
+                : stats.by_slot) || [];
+        const key = pivotSort.key;
+        const dir = pivotSort.dir < 0 ? -1 : 1;
+        const col = cols.filter(function (c) { return c.key === key; })[0];
+        if (!col || !rows.length) return rows.slice();
+        return rows.slice().sort(function (a, b) {
+            const va = pivotCell(a, key);
+            const vb = pivotCell(b, key);
+            const cmp = col.text ? String(va).localeCompare(String(vb)) : (va || 0) - (vb || 0);
+            if (cmp !== 0) return cmp * dir;
+            return String(pivotCell(a, 'name')).localeCompare(String(pivotCell(b, 'name')));
+        });
+    }
+
     function pivotTable(stats) {
-        const rows = groupBy === 'area' ? (stats.by_area || [])
-            : groupBy === 'exercise' ? (stats.by_exercise || [])
-                : groupBy === 'slot' ? (stats.by_slot || [])
-                    : (stats.daily || []);
+        const cols = pivotColumns();
+        const rows = pivotRows(stats, cols);
         if (!rows.length) {
             return '<div class="hist-empty">No practice in this period for this grouping.</div>';
         }
         const max = Math.max.apply(null, rows.map(function (r) {
             return r.seconds || 0;
         }).concat([1]));
-        const head = groupBy === 'area' ? ['Area', 'Time', 'Share', 'Sessions', 'Avg']
-            : groupBy === 'exercise' ? ['Exercise', 'Time', 'Sessions', 'Avg', 'Last practised']
-                : groupBy === 'slot' ? ['Slot', 'Area', 'Time', 'Sessions', 'Avg']
-                    : ['Day', 'Time', 'Sessions'];
         let html = '<div class="hist-pivot-wrap"><table class="hist-pivot"><thead><tr>' +
-            head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') +
-            '</tr></thead><tbody>';
+            cols.map(function (c) {
+                const on = pivotSort.key === c.key;
+                const arrow = on ? (pivotSort.dir < 0 ? ' \u25bc' : ' \u25b2') : '';
+                return '<th><button type="button" class="hist-pivot-sort' + (on ? ' is-sorted' : '') +
+                    '" data-sort="' + c.key + '" title="Sort by ' + esc(c.label) + '">' +
+                    esc(c.label) + arrow + '</button></th>';
+            }).join('') + '</tr></thead><tbody>';
         rows.forEach(function (r) {
             const secs = r.seconds || 0;
-            const pct = Math.round(secs / max * 100);
-            const label = groupBy === 'area' ? areaLabel(r.area_id)
-                : groupBy === 'exercise' ? (r.name || '')
-                    : groupBy === 'slot' ? (r.name || '')
-                        : (r.date || '');
-            const cells = [
-                '<td class="hist-pivot-name"><span class="hist-pivot-fill" style="width:' + pct +
-                '%"></span><span class="hist-pivot-label">' + esc(label) + '</span></td>',
-                '<td class="hist-pivot-time">' + fmtDur(secs) + '</td>'
-            ];
-            if (groupBy === 'area') cells.push('<td>' + Math.round((r.share || 0) * 100) + '%</td>');
-            if (groupBy === 'slot') cells.push('<td>' + esc(areaLabel(r.area_id)) + '</td>');
-            cells.push('<td>' + (r.sessions || 0) + '</td>');
-            cells.push('<td>' + (r.sessions ? fmtDur(Math.round(secs / r.sessions)) : '\u2014') + '</td>');
-            if (groupBy === 'exercise') {
-                cells.push('<td>' + esc(r.last_practiced_on || '\u2014') + '</td>');
-            }
+            const cells = [];
+            cols.forEach(function (c) {
+                if (c.key === 'name') {
+                    const pct = Math.round(secs / max * 100);
+                    cells.push('<td class="hist-pivot-name"><span class="hist-pivot-fill" style="width:' +
+                        pct + '%"></span><span class="hist-pivot-label">' +
+                        esc(pivotCell(r, 'name')) + '</span></td>');
+                } else if (c.key === 'time') {
+                    cells.push('<td class="hist-pivot-time">' + fmtDur(secs) + '</td>');
+                } else if (c.key === 'share') {
+                    cells.push('<td>' + Math.round((r.share || 0) * 100) + '%</td>');
+                } else if (c.key === 'avg') {
+                    cells.push('<td>' + (r.sessions ? fmtDur(Math.round(secs / r.sessions)) : '\u2014') + '</td>');
+                } else if (c.key === 'last') {
+                    cells.push('<td>' + esc(r.last_practiced_on || '\u2014') + '</td>');
+                } else {
+                    cells.push('<td>' + esc(String(pivotCell(r, c.key))) + '</td>');
+                }
+            });
             html += '<tr>' + cells.join('') + '</tr>';
         });
         return html + '</tbody></table></div>';
     }
 
-    function render(stats, sessions) {
+    // The Breakdown header: the grouping and the area / routine filters travel
+    // with the table they shape. They are painted with the panel, so they are
+    // wired after every render.
+    function breakdownSection(stats) {
+        const groupOpts = GROUP_BY.map(function (g) {
+            return '<option value="' + g + '"' + (groupBy === g ? ' selected' : '') +
+                '>Breakdown by: ' + g + '</option>';
+        }).join('');
+        return '<div class="hist-section-head">' +
+            '<h3 class="hist-h3">Breakdown</h3>' +
+            '<div class="hist-head-selects">' +
+            '<select id="histGroup" class="hist-select" aria-label="Breakdown by">' +
+                groupOpts + '</select>' +
+            '<select id="histAreaFilter" class="hist-select" aria-label="Area filter"' +
+                ' title="Filters the Breakdown table only">' +
+                optionsHtml(areaOptions, filterArea, 'All areas') + '</select>' +
+            '<select id="histRoutineFilter" class="hist-select" aria-label="Routine filter"' +
+                ' title="Filters the Breakdown table only">' +
+                optionsHtml(routineOptions, filterRoutine, 'All routines') + '</select>' +
+            '</div></div>' +
+            '<div id="histPivotBox">' + pivotTable(stats) + '</div>';
+    }
+
+    function bindBreakdownControls(root) {
+        const groupSel = root.querySelector('#histGroup');
+        if (groupSel) {
+            groupSel.addEventListener('change', function () {
+                groupBy = GROUP_BY.indexOf(this.value) >= 0 ? this.value : GROUP_BY[0];
+                pivotSort = { key: '', dir: -1 };
+                savePrefs();
+                load();
+            });
+        }
+        const areaSel = root.querySelector('#histAreaFilter');
+        if (areaSel) {
+            areaSel.addEventListener('change', function () {
+                filterArea = this.value;
+                page = 0;
+                savePrefs();
+                load();
+            });
+        }
+        const routineSel = root.querySelector('#histRoutineFilter');
+        if (routineSel) {
+            routineSel.addEventListener('change', function () {
+                filterRoutine = this.value;
+                page = 0;
+                savePrefs();
+                load();
+            });
+        }
+    }
+
+    // Sorting: a header click sorts by that column (numbers and dates biggest /
+    // newest first, names A-Z) and a second click flips it. Only the table is
+    // repainted, so the page keeps its scroll.
+    function bindPivot(root) {
+        root.querySelectorAll('.hist-pivot-sort').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                const key = btn.getAttribute('data-sort');
+                if (pivotSort.key === key) {
+                    pivotSort.dir = -pivotSort.dir;
+                } else {
+                    pivotSort = { key: key, dir: (key === 'name' || key === 'area') ? 1 : -1 };
+                }
+                savePrefs();
+                const box = $('histPivotBox');
+                if (box && breakdownStats) {
+                    box.innerHTML = pivotTable(breakdownStats);
+                    bindPivot(box);
+                }
+            });
+        });
+    }
+
+    // `stats` is the unfiltered window (KPIs, charts, rankings); `breakdown` and
+    // `donut` carry the same response filtered with each section's own filters.
+    function render(stats, breakdown, donut, sessions) {
         if (!stats || !stats.totals || !stats.totals.sessions) {
             return '<div class="hist-empty">No practice recorded in this period yet.' +
                 '<br><span>Finish a routine in the app and it will show up here.</span></div>';
         }
+        breakdownStats = breakdown || stats;
+        donutStats = donut || stats;
         return kpiCards(stats) +
             '<div class="hist-charts">' +
             '<div class="hist-chart hist-chart-wide"><h3>Activity</h3>' +
@@ -1065,15 +1311,11 @@
             // Real clock, like Welcome: `daily` counts practiced_seconds (the
             // timer), which is usually the same planned routine time every day.
             dailyChart(stats.activity || stats.daily) + '</div>' +
-            '<div class="hist-chart hist-chart-wide">' + donutCard(stats) + '</div>' +
+            '<div class="hist-chart hist-chart-wide">' + donutCard(donutStats) + '</div>' +
             '<div class="hist-chart hist-chart-wide"><h3>When you practise</h3>' +
             heatmapChart(stats.heatmap) + '</div>' +
             '</div>' + rankings(stats) +
-            // The day view is already covered by the charts and the session log;
-            // the pivot only adds something when grouped by area / exercise / slot.
-            (groupBy === 'day' ? '' :
-                '<h3 class="hist-h3">Breakdown · by ' + esc(groupBy) + '</h3>' +
-                pivotTable(stats)) +
+            breakdownSection(breakdownStats) +
             '<h3 class="hist-h3">Last sessions</h3>' +
             '<div id="histSessions">' + sessionsTable(sessions) + pager() + '</div>';
     }
@@ -1086,61 +1328,63 @@
         document.querySelectorAll('.hist-range-btn').forEach(function (b) {
             b.classList.toggle('active', parseInt(b.getAttribute('data-days'), 10) === days);
         });
-        body.innerHTML = '<div class="hist-empty">Loading…</div>';
-        // The filters first: they carry the area names the cards and the donut
-        // print, and without them the very first paint shows the raw ids. On every
-        // later load it resolves at once.
-        Promise.all([fillFilters(),
-                     api(statsUrl()),
-                     api('/api/sessions?limit=' + PAGE_SIZE + '&offset=' + page * PAGE_SIZE)])
+        // Keep the rendered panel on screen while the new data is on its way: a
+        // short "Loading…" box in its place collapsed the document, the browser
+        // clamped the scroll and every filter change looked like a full reload.
+        // Only an empty body (never painted yet) gets the placeholder.
+        if (!body.firstElementChild) {
+            body.innerHTML = '<div class="hist-empty">Loading…</div>';
+        }
+        // Each section filters its own blocks: the window (KPIs, charts, rankings)
+        // is unfiltered, the Breakdown table and the donut carry their own area /
+        // routine pair. The options carry the area names the cards and the donut
+        // print. Identical URLs (no filters yet, or the same pair) are fetched once.
+        const baseUrl = statsUrl('', '');
+        const breakdownUrl = statsUrl(filterArea, filterRoutine);
+        const donutUrl = statsUrl(donutFilterArea, donutFilterRoutine);
+        const urls = [baseUrl];
+        if (urls.indexOf(breakdownUrl) < 0) urls.push(breakdownUrl);
+        if (urls.indexOf(donutUrl) < 0) urls.push(donutUrl);
+        Promise.all([loadFilterOptions(),
+                     api('/api/sessions?limit=' + PAGE_SIZE + '&offset=' + page * PAGE_SIZE)]
+                    .concat(urls.map(api)))
             .then(function (res) {
-                totalSessions = (res[2] && res[2].total) || 0;
-                const list = (res[2] && res[2].sessions) || [];
+                totalSessions = (res[1] && res[1].total) || 0;
+                const list = (res[1] && res[1].sessions) || [];
                 if (!list.length && page > 0) {          // page out of range
                     page = 0;
                     return load();
                 }
-                body.innerHTML = render(res[1], list);
+                const byUrl = {};
+                urls.forEach(function (u, i) { byUrl[u] = res[2 + i]; });
+                const base = byUrl[baseUrl];
+                const breakdown = byUrl[breakdownUrl] || base;
+                const donut = byUrl[donutUrl] || base;
+                body.innerHTML = render(base, breakdown, donut, list);
                 bindDetails(body);
                 bindPager(body);
                 bindRank(body);
                 bindDonut(body);
+                bindBreakdownControls(body);
+                bindPivot(body);
             });
     }
 
     function init() {
+        loadPrefs();
         document.querySelectorAll('.hist-range-btn').forEach(function (b) {
             b.addEventListener('click', function () {
                 load(parseInt(b.getAttribute('data-days'), 10) || RANGES[0]);
+                savePrefs();
             });
         });
-        const groupSel = $('histGroup');
-        if (groupSel) {
-            groupSel.addEventListener('change', function () {
-                groupBy = this.value || 'day';
-                load();
-            });
-        }
-        const areaSel = $('histAreaFilter');
-        if (areaSel) {
-            areaSel.addEventListener('change', function () {
-                filterArea = this.value;
-                page = 0;
-                load();
-            });
-        }
-        const routineSel = $('histRoutineFilter');
-        if (routineSel) {
-            routineSel.addEventListener('change', function () {
-                filterRoutine = this.value;
-                page = 0;
-                load();
-            });
-        }
+        const resetBtn = $('histReset');
+        if (resetBtn) resetBtn.addEventListener('click', resetPrefs);
     }
 
     // The board asks for a fresh read every time the Stats panel opens; the
-    // range buttons and the filters are wired once, at load.
+    // range buttons and Reset are wired once, at load. The Breakdown controls
+    // live inside the rendered panel, so load() wires them after every render.
     GPH.practiceHistory = { init: init, show: function () { load(); }, load: load };
     init();
 })(window.GPH = window.GPH || {});

@@ -1300,6 +1300,14 @@ forma C (11-15)            forma E (6-10)           forma A (2-6)
   - Verificado con 14 aserciones e2e de la app (aplica compás/patrón/estilo/rejilla/swing, guarda el cambio al navegar, no toca nada si el recurso no tiene `cfg`), 16 del editor (controles por tipo, presets 6/8 correctos, guardar/recargar, "auto" limpia el `cfg`), 8 de maquetación (una línea, teoría oculta los controles, guardados limpios) y 8 de estilo (misma altura/tipografía/radio en cada fila).
 - **Versiones**: `metronome.js?v=4`, `drumMachine.js?v=12`, `practiceAssistant.js?v=54`, `manager.js?v=22`, `manager.css?v=33`.
 
+### 88. "+ Add new exercise" en extra practice abría una sesión free y abandonaba la rutina (2026-12-19)
+
+- **Bug**: con la rutina terminada, «Keep practising» entra en extra practice y su selector ofrece «+ Add “X” as a new exercise». Ese botón llama a `createFreeMaterial()`, que solo miraba `freeMode`; en extra practice caía en `startFreeSession()`, que abre una sesión `free` nueva y el servidor registra la rutina abierta como abandonada (`abandon_reason='new_session'`). Elegir un ejercicio ya existente sí funcionaba (`addExtraMaterial`).
+- **Arreglo**: `createFreeMaterial()` decide por modo: `freeMode` → `addFreeMaterial()`; `extraMode` → `addExtraMaterial()` (un item `extra` más de la sesión de la rutina, igual que cualquier material añadido tras terminarla); si no, `startFreeSession()` (el botón «Free practice» de la bienvenida, modo `start`).
+- **Datos**: la sesión `free` 148 (Basket Case, 818 s) se fusionó en la rutina 147 como item `extra` en la posición 10; `practiced 3818`, `real 5054`, `wall 5578`, `status='finished'`. Backup previo: `backups/practice.db.pre-merge-session-20261219-143452.bak`.
+- **Versiones**: `practiceAssistant.js?v=143`.
+
+
 
 
 
