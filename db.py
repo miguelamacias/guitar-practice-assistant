@@ -3344,11 +3344,91 @@ def _utc_now():
     return datetime.now(timezone.utc).replace(tzinfo=None).strftime('%Y-%m-%d %H:%M:%S')
 
 
+def set_session_item_exercise(conn, sid, position, catalog_exercise_id):
+    """Replaces the exercise of an item with no routine slot (free material or
+    extra practice), while its attempt has not started.
+
+    A routine item keeps the exercise of its slot (the slot endpoint moves it,
+    changeSlotExercise in the app); an extra item has no slot, so the item itself
+    is the only record. Like a slot pick, the catalog area only fills an item that
+    has no area of its own.
+    """
+    row = conn.execute('SELECT status FROM routine_sessions WHERE id=?',
+                       (sid,)).fetchone()
+    if row is None:
+        return None
+    if row['status'] != 'open':
+        return {'error': 'session_closed'}
+    try:
+        position = int(position)
+    except (TypeError, ValueError):
+        return {'error': 'not_found'}
+    item = conn.execute(
+        'SELECT exercise_id, area_id, started_at, played_seconds, elapsed_seconds'
+        ' FROM routine_session_items WHERE session_id=? AND position=?',
+        (sid, position)).fetchone()
+    if item is None:
+        return {'error': 'not_found'}
+    if item['exercise_id'] is not None:
+        return {'error': 'not_free'}
+    if (item['started_at'] is not None or (item['played_seconds'] or 0) > 0
+            or (item['elapsed_seconds'] or 0) > 0):
+        return {'error': 'started'}
+    cid = _as_id(catalog_exercise_id)
+    if cid is None:
+        return {'error': 'unknown_exercise'}
+    cat = conn.execute('SELECT id, name, area_id FROM catalog_exercises WHERE id=?',
+                       (cid,)).fetchone()
+    if cat is None:
+        return {'error': 'unknown_exercise'}
+    name = cat['name'] or ''
+    area_id = item['area_id'] or ''
+    if not area_id and cat['area_id']:
+        area_id = cat['area_id']
+    labels = area_map(conn)
+    conn.execute(
+        'UPDATE routine_session_items SET name=?, catalog_exercise_id=?,'
+        ' catalog_name=?, catalog_path_id=NULL, area_id=?, area_label=?'
+        ' WHERE session_id=? AND position=?',
+        (name, cid, name, area_id, labels.get(area_id, ''), sid, position))
+    conn.commit()
+    return {'ok': True, 'session_id': sid, 'position': position,
+            'catalog_exercise_id': cid, 'name': name, 'area_id': area_id}
+
+
+def delete_empty_session(conn, sid):
+    """Discards an open session where nothing was practised (0 s, nothing started
+    or marked): the row is deleted instead of finishing or abandoning it, because
+    there is nothing to record. A session with any practice is history and is
+    refused here; it finishes or is abandoned the normal way.
+    """
+    row = conn.execute('SELECT status FROM routine_sessions WHERE id=?',
+                       (sid,)).fetchone()
+    if row is None:
+        return None
+    if row['status'] != 'open':
+        return {'error': 'session_closed'}
+    used = conn.execute(
+        'SELECT COUNT(*) n FROM routine_session_items'
+        " WHERE session_id=? AND (state <> 'pending' OR started_at IS NOT NULL"
+        ' OR played_seconds > 0 OR elapsed_seconds > 0)', (sid,)).fetchone()['n']
+    if used:
+        return {'error': 'has_practice'}
+    conn.execute('DELETE FROM routine_session_items WHERE session_id=?', (sid,))
+    conn.execute('DELETE FROM practice_events WHERE session_id=?', (sid,))
+    conn.execute('DELETE FROM routine_sessions WHERE id=?', (sid,))
+    conn.commit()
+    return {'ok': True, 'deleted': sid}
+
+
 def set_session_item_area(conn, sid, position, area_id):
-    """Area a free-practice material counts in, for this session only.
+    """Area a free-practice material or an extra-practice item counts in, for this
+    session only.
 
     The catalog exercise is never touched: the user chose the area for the log,
-    not to classify the exercise. A routine item keeps the area of its slot.
+    not to classify the exercise. A routine item keeps the area of its slot; an
+    extra item has no slot (the routine is over), so it takes its own, the same
+    way a free material does.
     """
     row = conn.execute('SELECT status, kind FROM routine_sessions WHERE id=?',
                        (sid,)).fetchone()
@@ -3356,18 +3436,27 @@ def set_session_item_area(conn, sid, position, area_id):
         return None
     if row['status'] != 'open':
         return {'error': 'session_closed'}
-    if (row['kind'] or 'routine') != 'free':
-        return {'error': 'not_free'}
-    area = str(area_id or '').strip()
-    if area and area not in area_map(conn):
-        return {'error': 'unknown_area'}
     try:
         position = int(position)
     except (TypeError, ValueError):
         return {'error': 'not_found'}
+    if (row['kind'] or 'routine') != 'free':
+        item = conn.execute(
+            'SELECT exercise_id FROM routine_session_items'
+            ' WHERE session_id=? AND position=?', (sid, position)).fetchone()
+        if item is None:
+            return {'error': 'not_found'}
+        # A routine item belongs to its slot: its area is not edited here.
+        if item['exercise_id'] is not None:
+            return {'error': 'not_free'}
+    area = str(area_id or '').strip()
+    labels = area_map(conn)
+    if area and area not in labels:
+        return {'error': 'unknown_area'}
     cur = conn.execute(
-        'UPDATE routine_session_items SET area_id=? WHERE session_id=? AND position=?',
-        (area, sid, position))
+        'UPDATE routine_session_items SET area_id=?, area_label=?'
+        ' WHERE session_id=? AND position=?',
+        (area, labels.get(area, ''), sid, position))
     if cur.rowcount == 0:
         return {'error': 'not_found'}
     conn.commit()

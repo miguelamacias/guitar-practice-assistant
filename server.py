@@ -29,7 +29,7 @@ from db import (
     get_song_cache, set_song_cache,
     table_counts, clear_tables,
     start_session, upsert_session_item, append_session_item, finish_session, list_sessions,
-    set_session_item_area,
+    set_session_item_area, set_session_item_exercise, delete_empty_session,
     session_stats, _session_full, seed_sessions, active_session,
     export_csv, get_settings_prefix,
     AREAS_KEY, areas, clean_areas, areas_in_use,
@@ -637,6 +637,13 @@ class Handler(SimpleHTTPRequestHandler):
             if m and method == 'GET':
                 r = _session_full(conn, int(m.group(1)))
                 return self._send_json(r if r else {'error': 'not_found'}, 200 if r else 404)
+            if m and method == 'DELETE':
+                r = delete_empty_session(conn, int(m.group(1)))
+                if r is None:
+                    return self._send_json({'error': 'not_found'}, 404)
+                if 'error' in r:
+                    return self._send_json(r, 409)
+                return self._send_json(r)
             m = re.fullmatch(r'/api/sessions/(\d+)/item', path)
             if m and method == 'PUT':
                 r = upsert_session_item(conn, int(m.group(1)), data)
@@ -654,6 +661,16 @@ class Handler(SimpleHTTPRequestHandler):
                 if 'error' in r:
                     return self._send_json(r, 404 if r['error'] == 'not_found'
                                            else (422 if r['error'] == 'unknown_area' else 409))
+                return self._send_json(r)
+            m = re.fullmatch(r'/api/sessions/(\d+)/item/(\d+)/exercise', path)
+            if m and method in ('PUT', 'POST'):
+                r = set_session_item_exercise(conn, int(m.group(1)), int(m.group(2)),
+                                              data.get('catalog_exercise_id'))
+                if r is None:
+                    return self._send_json({'error': 'not_found'}, 404)
+                if 'error' in r:
+                    return self._send_json(r, 404 if r['error'] == 'not_found'
+                                           else (422 if r['error'] == 'unknown_exercise' else 409))
                 return self._send_json(r)
             m = re.fullmatch(r'/api/sessions/(\d+)/items', path)
             if m and method == 'POST':

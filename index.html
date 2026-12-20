@@ -22,7 +22,7 @@
         } catch (e) { /* private mode: the CSS default is the shipped one */ }
     </script>
     <link rel="stylesheet" href="css/tokens.css?v=3">
-    <link rel="stylesheet" href="css/styles.css?v=327">
+    <link rel="stylesheet" href="css/styles.css?v=331">
 
     <!-- App modules (classic scripts, in dependency order) -->
     <!-- Debug dry-run + sandbox badge (?debug=1). Must load before the other modules
@@ -39,13 +39,13 @@
     <script defer src="js/rhythm.js?v=3"></script>
     <script defer src="js/metronome.js?v=13"></script>
     <script defer src="js/drumMachine.js?v=19"></script>
-    <script defer src="js/practiceAssistant.js?v=143"></script>
+    <script defer src="js/practiceAssistant.js?v=148"></script>
     <script defer src="js/api.js?v=3"></script>
     <script defer src="js/settings.js?v=13"></script>
     <script defer src="js/prefs.js?v=1"></script>
     <script defer src="js/chords.js?v=6"></script>
     <script defer src="js/chordDiagrams.js?v=9"></script>
-    <script defer src="js/widgets.js?v=36"></script>
+    <script defer src="js/widgets.js?v=38"></script>
     <script defer src="js/guitars.js?v=3"></script>
     <script defer src="js/guitarsWidget.js?v=13"></script>
     <script defer src="js/fretboardBoard.js?v=3"></script>
@@ -149,6 +149,8 @@
                         <button id="freePracticeBtn" class="free-btn" type="button">
                             Free practice
                         </button>
+                        <button id="welcomeDiscardBtn" class="welcome-discard" type="button" hidden
+                                title="Nothing has been practised yet: discard the parked session and start again">Discard session</button>
                     </div>
                 </div>
 
@@ -225,6 +227,8 @@
                                     <button id="exSkipBtn" class="ex-skip-btn" title="Skip this exercise (not practiced)">
                                         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.6 6.6L13 12l-5.4 5.4"></path><path d="M13.4 6.6L18.8 12l-5.4 5.4"></path></svg> Skip
                                     </button>
+                                    <button id="exDiscardBtn" class="ex-skip-btn" type="button" hidden
+                                            title="Discard this session: nothing has been practised yet">Discard</button>
                                 </div>
                             </div>
                         </div>

@@ -853,9 +853,12 @@
     // The bits of the card that only exist in one of the two modes.
     function applyFreeUi() {
         const card = document.getElementById('exerciseCard');
-        if (card) card.classList.toggle('is-free', freeMode || extraMode);
+        if (card) {
+            card.classList.toggle('is-free', freeMode || extraMode);
+            card.classList.toggle('is-extra', extraMode);
+        }
         const areaSpan = document.getElementById('exAreaInline');
-        if (areaSpan) areaSpan.hidden = freeMode;
+        if (areaSpan) areaSpan.hidden = areaEditable();
         renderAreaPick();
         const noteWrap = document.getElementById('freeNoteWrap');
         const noteEl = document.getElementById('freeNote');
@@ -892,6 +895,10 @@
             // is the routine's, so this is the plain finish.
             if (freeMode) finishFreeSession(); else finishRoutine();
         });
+        const discardBtn = document.getElementById('exDiscardBtn');
+        if (discardBtn) discardBtn.addEventListener('click', discardSession);
+        const welcomeDiscard = document.getElementById('welcomeDiscardBtn');
+        if (welcomeDiscard) welcomeDiscard.addEventListener('click', discardSession);
         const keepBtn = document.getElementById('exExtraBtn');
         if (keepBtn) {
             keepBtn.innerHTML = GPH.icons.get('next') + ' Keep practising';
@@ -924,6 +931,10 @@
             areaPickEl.removeAttribute('title');
             areaPickEl.classList.add('has-tip');
             wireTip(areaPickEl, function () {
+                const ex = itemAt(currentExerciseIndex);
+                if (isExtraIndex(currentExerciseIndex) && !(ex && ex.area_id)) {
+                    return buildLineTip('No area yet \u2014 an extra exercise needs one to count in the Stats');
+                }
                 return buildLineTip('Area this session counts in');
             }, { focusable: false, focus: false });
         }
@@ -961,37 +972,90 @@
         return found ? found.label : '';
     }
 
+    // The area of an item: its own label, or the one of the current areas list
+    // (a catalog pick carries the id but no label yet).
+    function itemAreaLabel(ex) {
+        if (!ex) return '';
+        if (ex.area) return ex.area;
+        return ex.area_id ? (areaLabel(ex.area_id) || ex.area_id) : '';
+    }
+
+    // Free and extra practice edit the area of the item in the card; a routine
+    // item keeps the area of its slot (read-only here).
+    function areaEditable() {
+        return freeMode || isExtraIndex(currentExerciseIndex);
+    }
+
     function renderAreaPick() {
         const btn = document.getElementById('exAreaPick');
         const caret = document.getElementById('exAreaCaret');
+        const editable = areaEditable();
         if (btn) {
-            const ex = rActiva().ejercicios[currentExerciseIndex];
+            const ex = itemAt(currentExerciseIndex);
             const id = (ex && ex.area_id) || '';
-            const label = id ? (areaLabel(id) || (ex && ex.area) || id) : 'No area';
+            const label = id ? (itemAreaLabel(ex) || id) : 'No area';
             btn.textContent = label;
+            // An extra item with no area is practice the Stats cannot place: the
+            // red mark says so until an area is picked.
+            if (!id && isExtraIndex(currentExerciseIndex)) {
+                const warn = document.createElement('span');
+                warn.className = 'ex-area-warn';
+                warn.innerHTML = (GPH.icons && GPH.icons.get) ? GPH.icons.get('alert') : '';
+                btn.appendChild(warn);
+            }
             btn.classList.toggle('is-empty', !id);
-            btn.hidden = !freeMode;
+            btn.hidden = !editable;
         }
-        if (caret) caret.hidden = !freeMode;
+        if (caret) caret.hidden = !editable;
         // The labels arrive with the areas list: repaint once it is known.
-        if (!freeMode || areasList) return;
-        loadAreas().then(function () { if (freeMode) renderAreaPick(); });
+        if (!editable || areasList) return;
+        loadAreas().then(function () { if (areaEditable()) renderSlotHeader('keep'); });
     }
 
-    // Free practice only: the material counts in this area for this session.
-    // The catalog exercise is left alone, as requested.
+    // Free and extra practice: the material counts in this area for this session.
+    // An exercise that has no area of its own takes the picked one as its catalog
+    // default, as if it had been set in the Manager (see adoptCatalogArea).
     function setFreeArea(areaId) {
-        if (!freeMode) return;
-        const ex = rActiva().ejercicios[currentExerciseIndex];
+        if (!areaEditable()) return;
+        const ex = itemAt(currentExerciseIndex);
         if (!ex) return;
+        const extra = !freeMode;
         ex.area_id = areaId || '';
         ex.area = ex.area_id ? (areaLabel(ex.area_id) || ex.area_id) : '';
-        saveFreeSnapshot();
+        if (extra) saveExtraItems(); else saveFreeSnapshot();
         renderSlotHeader('keep');
         if (sessionId) {
             sessionPost('PUT', '/api/sessions/' + sessionId + '/item/' +
                         currentExerciseIndex + '/area', { area_id: ex.area_id });
         }
+        adoptCatalogArea(ex);
+    }
+
+    // The catalog exercise with no area yet takes the one picked here as its
+    // default (same PUT the Manager uses), so it comes back already classified in
+    // the next session and in the catalog list. Only fills the blank: an area
+    // already set in the Manager is never overwritten from here.
+    function adoptCatalogArea(ex) {
+        if (!ex || !ex.area_id || ex.catalog_exercise_id == null) return;
+        const cid = ex.catalog_exercise_id;
+        const area = ex.area_id;
+        fetchCatalogExercise(cid).then(function (cat) {
+            if (!cat || cat.area_id) return;
+            fetch('/api/catalog/' + cid, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ area_id: area })
+            }).then(function (r) { return r.ok ? r.json() : null; }).then(function (saved) {
+                if (!saved) return;
+                // The picker's list is cached: keep it in step with the catalog.
+                (catalogCache || []).forEach(function (c) {
+                    if (c.id === cid) {
+                        c.area_id = area;
+                        c.area = areaLabel(area) || c.area || '';
+                    }
+                });
+            }).catch(function () {});
+        }).catch(function () {});
     }
 
     // Catalog material by id: the same payload the routine uses, so the card
@@ -1193,6 +1257,7 @@
         }
         const btn = document.getElementById('startRoutineBtn');
         if (btn) btn.classList.toggle('is-resume', paused);
+        updateDiscardBtn();
         return paused;
     }
 
@@ -1441,10 +1506,10 @@
         if (!assistantWired) {
             assistantWired = true;
             const changeBtn = document.getElementById('exChangeBtn');
-            if (changeBtn) changeBtn.addEventListener('click', function () { openCatalogMenu(freeMode || extraMode ? 'add' : null); });
+            if (changeBtn) changeBtn.addEventListener('click', function () { openCatalogMenu(exercisePickerMode()); });
             // The name is the thing you aim at: same action as the caret next to it.
             const mainName = document.getElementById('exMain');
-            if (mainName) mainName.addEventListener('click', function () { openCatalogMenu(freeMode || extraMode ? 'add' : null); });
+            if (mainName) mainName.addEventListener('click', function () { openCatalogMenu(exercisePickerMode()); });
             // Exercise note: the note line (icon + text, or just the icon when the
             // exercise has no note yet) opens the editor; typing saves with a
             // debounce and closing (blur, Esc, Ctrl+Enter) saves at once.
@@ -1579,13 +1644,56 @@
         showWelcomeScreen();
     }
 
+    // ---- Discard: leave a session with nothing practised ---------------------
+    // Nothing practised yet: no time on any item, no Play started and nothing
+    // marked done or skipped. Only then can the session be discarded without
+    // leaving a record (extra practice never qualifies: the routine is complete
+    // by the time it starts, so there is real practice behind).
+    function nothingPracticed() {
+        if (sessionSeconds() >= 1) return false;
+        const items = allItems();
+        for (let i = 0; i < items.length; i++) {
+            if (clockStartedSet[i] || exerciseStates[i]) return false;
+        }
+        return true;
+    }
+
+    function sessionActive() {
+        return localStorage.getItem('routineSessionActive') === 'true';
+    }
+
+    // The quiet Discard button lives in the card while the session is open with
+    // nothing practised, and on the welcome screen while it is parked there.
+    function updateDiscardBtn() {
+        const show = sessionActive() && nothingPracticed();
+        const btn = document.getElementById('exDiscardBtn');
+        if (btn) btn.hidden = !show;
+        const parked = document.getElementById('welcomeDiscardBtn');
+        if (parked) parked.hidden = !(show && pausedSession());
+    }
+
+    // Discard: closes an open session with nothing practised without keeping a
+    // record. The server deletes its row (guarded there too); the local state is
+    // wiped like on a finish, but no finish is posted.
+    function discardSession() {
+        if (!sessionActive() || !nothingPracticed()) return;
+        const sid = sessionId;
+        // A start still waiting in the queue would open the session later.
+        sessionQueueSet([]);
+        showWelcomeScreen({ discard: true });
+        if (sid) fetch('/api/sessions/' + sid, { method: 'DELETE' }).catch(function () {});
+    }
+
     // The clock icon is an SVG from the HTML: only the text is updated, never the container.
     function setStartTimeLabel(timeString) {
         const t = document.getElementById('practiceStartTimeText');
         if (t) t.textContent = 'Start time: ' + to24h(timeString);
     }
 
-    function showWelcomeScreen() {
+    // opts.discard: the session had nothing practised and its row is deleted by
+    // the caller (discardSession); no finish is posted and no finish time kept.
+    function showWelcomeScreen(opts) {
+        const discard = !!(opts && opts.discard);
         hideSongLogPrompt();
         const wasRunning = localStorage.getItem('routineSessionActive') === 'true';
         pauseExerciseTimer();
@@ -1593,8 +1701,13 @@
         if (clockRunSince !== null) clockStop();
         lastShownIndex = null;         // the next start is a new run of the list
         resourceAudioActive = false;
-        // Close the DB session with the final states, before they are wiped.
-        if (wasRunning) sessionFinish();
+        // Close the DB session with the final states, before they are wiped. A
+        // discarded session has nothing to record: it is deleted, not finished.
+        if (wasRunning && !discard) sessionFinish();
+        if (discard) {
+            sessionId = null;
+            try { localStorage.removeItem(SESSION_ID_KEY); } catch (e) { /* noop */ }
+        }
         resetTelemetry();
         if (GPH.players && GPH.players.setContext) GPH.players.setContext(null);
         localStorage.setItem('routineSessionActive', 'false');
@@ -1616,7 +1729,7 @@
         try { localStorage.removeItem('routineCompleted'); } catch (e) {}
         // Finish button / skip on the last exercise: remember when the routine closed.
         // In a dry run nothing is recorded, so the tooltip keeps the last real one.
-        if (!debugMode() && wasRunning && localStorage.getItem('lastRoutineStartedAt')) {
+        if (!debugMode() && wasRunning && !discard && localStorage.getItem('lastRoutineStartedAt')) {
             localStorage.setItem('lastRoutineFinishedAt', new Date().toISOString());
         }
         updateStartBtnTip();
@@ -1911,16 +2024,19 @@
         if (!btn) return;
         const ex = itemAt(currentExerciseIndex);
         // Free practice is a stopwatch: switching material mid-work is the point,
-        // so the picker never locks there. An extra item works the same way.
-        const live = !freeMode && !isExtraIndex(currentExerciseIndex) &&
-            attemptLive(currentExerciseIndex);
+        // so the picker never locks there. An extra item follows the routine rule:
+        // it can be swapped until its attempt has started.
+        const live = !freeMode && attemptLive(currentExerciseIndex);
         btn.disabled = live;
         // The name is the same trigger, so it stops promising a click too.
         const main = document.getElementById('exMain');
         if (main) main.classList.toggle('is-locked', live);
         btn.title = live
-            ? 'The attempt is live: change it when the timer ends or press Reset'
+            ? (isExtraIndex(currentExerciseIndex)
+                ? 'The attempt has started: it can be changed once the session is finished'
+                : 'The attempt is live: change it when the timer ends or press Reset')
             : (slotExercise(ex) ? 'Change exercise' : 'Pick an exercise from the catalog');
+        updateDiscardBtn();
     }
 
     function renderSlotHeader(mode) {
@@ -1932,11 +2048,11 @@
         const cat = slotExercise(ex);
         const areaEl = document.getElementById('exAreaInline');
         if (areaEl) {
-            areaEl.textContent = ex.area || 'No area';
+            areaEl.textContent = itemAreaLabel(ex) || 'No area';
             areaEl.className = 'ex-area-inline' + (ex.area_id ? '' : ' is-empty');
-            // Free practice: the material has no slot, so the label becomes the
-            // picker of the area it counts in (this session only).
-            areaEl.hidden = freeMode;
+            // Free and extra practice: the material has no slot, so the area is
+            // picked on the card (the picker above); the plain label is for slots.
+            areaEl.hidden = areaEditable();
         }
         renderAreaPick();
         const mainEl = document.getElementById('exMain');
@@ -2100,9 +2216,19 @@
         if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest' });
     }
 
+    // What the exercise picker of the card does: free practice adds one more
+    // material, an extra-practice item (no routine slot) is replaced in place and
+    // a routine slot changes its exercise in the routine.
+    function exercisePickerMode() {
+        if (freeMode) return 'add';
+        if (extraMode) return isExtraIndex(currentExerciseIndex) ? null : 'add';
+        return null;
+    }
+
     function openCatalogMenu(mode) {
         const freePick = (mode === 'start' || mode === 'add' || mode === 'area') ? mode : null;
-        const ex = rActiva().ejercicios[currentExerciseIndex];
+        const extraPick = !freePick && isExtraIndex(currentExerciseIndex);
+        const ex = itemAt(currentExerciseIndex);
         const menu = menuEl();
         const btn = document.getElementById('exChangeBtn');
         if (!menu) return;
@@ -2143,7 +2269,8 @@
             // Without a path the catalog is grouped by area: this is the hint that
             // makes a long list readable.
             menuGrouped = areaMode ? false : !hasPool;
-            menuItems = (freePick || areaMode) ? pool
+            // An extra item is its own exercise: it is replaced, not emptied.
+            menuItems = (freePick || areaMode || extraPick) ? pool
                 : [{ id: null, name: '\u2014 No exercise \u2014', special: true }].concat(pool);
             if (currentId != null &&
                 !menuItems.some(function (it) { return it.id === currentId; })) {
@@ -2273,6 +2400,7 @@
             if (freeMode) addFreeMaterial(item.id); else addExtraMaterial(item.id);
             return;
         }
+        if (isExtraIndex(currentExerciseIndex)) { changeExtraExercise(item.id); return; }
         changeSlotExercise(item.id == null ? '' : String(item.id));
     }
 
@@ -2296,6 +2424,49 @@
                 chooseCatalogItem(menuIndex);
             }
         }
+    }
+
+    // Extra practice: swaps the exercise of this extra item while its attempt has
+    // not started (routine practice locks a live attempt the same way). An extra
+    // item has no routine slot, so the item itself is the record: the catalog link
+    // and the rest of the card travel with it.
+    function changeExtraExercise(value) {
+        const ex = extraItemAt(currentExerciseIndex);
+        const cid = value ? Number(value) : null;
+        if (!ex || !cid) return;
+        fetchCatalogExercise(cid).then(function (cat) {
+            if (!cat) return;
+            const finish = function (saved) {
+                ex.nombre = cat.name || 'Exercise';
+                ex.catalog_exercise_id = cat.id;
+                ex.catalog_exercise = { id: cat.id, name: cat.name || '',
+                                        description: cat.description || '',
+                                        note: cat.note || '' };
+                ex.recursos = cat.resources || [];
+                const first = ex.recursos[0] || {};
+                ex.recurso_kind = first.kind || '';
+                ex.recurso_url = first.url || '';
+                ex.recurso_bpm = first.bpm || 0;
+                ex.recurso_label = first.label || '';
+                // The catalog area only fills a blank one, like a routine slot pick.
+                if (saved && saved.area_id) {
+                    ex.area_id = saved.area_id;
+                    ex.area = areaLabel(saved.area_id) || '';
+                }
+                saveExtraItems();
+                displayCurrentExercise();
+            };
+            if (!sessionId) { finish(null); return; }
+            fetch('/api/sessions/' + sessionId + '/item/' + currentExerciseIndex + '/exercise', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ catalog_exercise_id: cat.id })
+            }).then(function (r) { return r.ok ? r.json() : null; }).then(function (saved) {
+                // Refused (started or session closed on the server): leave it as is.
+                if (!saved) return;
+                finish(saved);
+            }).catch(function () { finish(null); });
+        });
     }
 
     function changeSlotExercise(value) {

@@ -927,6 +927,14 @@
     color: var(--text-strong); border-color: var(--accent);
     background: var(--wash);
 }
+/* Parked session with nothing practised: the way out without resuming it. */
+.welcome-discard {
+    margin-top: -8px; padding: 0; border: 0; background: none;
+    color: var(--muted); font-family: inherit; font-size: var(--fs-label);
+    cursor: pointer; text-decoration: underline; text-underline-offset: 2px;
+}
+.welcome-discard:hover { color: var(--text-strong); }
+.welcome-discard[hidden] { display: none; }
 /* Free session card: no plan, so no progress bar, and the note stays visible */
 .exercise-card.is-free .ex-progress { display: none; }
 .free-note { display: flex; justify-content: center; }
@@ -1306,6 +1314,20 @@
     outline: 1px solid var(--accent); outline-offset: 3px; border-radius: 3px;
 }
 .ex-area-pick.is-empty { color: var(--muted); font-weight: normal; font-style: italic; }
+/* Extra practice reads like a routine slot: the area is the quiet grey of a
+   routine area (same size and weight) and the exercise name keeps the white
+   bold; the caret stays so it still reads as a picker. */
+.exercise-card.is-extra .ex-area-pick {
+    color: var(--muted); font-size: var(--fs-lead); font-weight: normal;
+}
+.exercise-card.is-extra .ex-area-pick:hover { color: var(--text-color); }
+/* Extra practice: an extra item with no area carries a red mark next to
+   "No area", so it is not missed (the Stats cannot place it until it has one). */
+.ex-area-warn {
+    display: inline-flex; align-items: center; vertical-align: -0.15em;
+    margin-left: 5px; color: var(--accent-red, #f44336); font-style: normal;
+}
+.ex-area-warn .ico { width: 1.05em; height: 1.05em; }
 /* The caret that says "this is a picker", same weight as the one next to the
    material name (the two pickers of the line look alike). */
 .ex-area-caret {
@@ -1620,6 +1642,10 @@
     cursor: default;
 }
 .ex-skip-btn .ico { width: 11px; height: 11px; }
+/* "Discard": leaves a session with nothing practised without keeping a record.
+   Same quiet ghost as Skip (nothing is lost); in a routine it sits at the right
+   end of Skip's cell, in free practice it follows "Finish session". */
+#exDiscardBtn { grid-column: 3; grid-row: 1; justify-self: end; }
 
 /* Unidad BPM */
 .bpm-unit { font-size: var(--fs-body); color: var(--muted); }
@@ -2425,6 +2451,24 @@ body.manager-open { overflow: hidden; }
 .song-cand { text-align: left; font-weight: normal; font-size: var(--fs-body); }
 .song-result { margin-top: 4px; }
 .song-matched { font-size: var(--fs-label); color: var(--muted); margin-bottom: 8px; }
+/* “Not this one — analyse …”: quiet link under the matched line, shown when the
+   catalogue answered with another song than the typed "Title - Artist". */
+.song-other {
+    display: block;
+    margin: -4px 0 10px;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--sec-color, var(--accent));
+    font-family: inherit;
+    font-size: var(--fs-label);
+    text-align: left;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.song-other:hover { color: var(--text-strong); }
+.song-other[hidden] { display: none; }
 /* BPM & Key at full width: the readouts keep the size of their content, both the same
    height, and the ÷2 / ×2 pair lives in its own block so the row fills the panel. */
 .song-numbers {

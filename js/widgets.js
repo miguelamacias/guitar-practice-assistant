@@ -194,6 +194,7 @@
         const candsEl = content.querySelector('.song-candidates');
         const resEl = content.querySelector('.song-result');
         const matchedEl = content.querySelector('.song-matched');
+        const otherBtn = content.querySelector('.song-other');
         const bpmEl = content.querySelector('.song-bpm');
         const keyEl = content.querySelector('.song-key');
         const halfBtn = content.querySelector('.song-half');
@@ -220,12 +221,29 @@
         let lastData = null;
         let pollTimer = null;
         let busy = false;
+        let showOther = false;     // offer "Not this one — analyse …" for the shown result
+
+        // The catalogue search is fuzzy and can answer with a single song that is
+        // not the wanted track. Then the typed "Title - Artist" can go to the lookup
+        // instead: there FreqBlog finds it in its catalogue and, when it is missing,
+        // analyses the audio (~15 s). Only offered for that automatic pick: a song
+        // the user picked from the list (or a typed lookup) is their choice.
+        function updateOtherBtn() {
+            if (!otherBtn) return;
+            const parts = splitTitleArtist(input.value);
+            const show = !!(parts && parts.track && parts.artist && showOther);
+            otherBtn.hidden = !show;
+            if (show) {
+                otherBtn.textContent = 'Not this one — analyse \u201c' + parts.track +
+                    '\u201d by \u201c' + parts.artist + '\u201d';
+            }
+        }
 
         // The last lookup survives a reload, the same way the drums and the Theory
         // panels keep their state: without it you had to search again every time.
         function saveState() {
             if (!GPH.settings || !GPH.settings.set) return;
-            const state = { q: input.value.trim(), bpm: shownBpm, data: lastData };
+            const state = { q: input.value.trim(), bpm: shownBpm, data: lastData, other: showOther };
             GPH.settings.set('ui_song_state', JSON.stringify(state)).catch(function () {});
         }
 
@@ -266,6 +284,7 @@
             if (m.artist) bits.push(m.artist);
             if (m.album) bits.push(m.album);
             if (matchedEl) matchedEl.textContent = bits.join(' — ') + (d.cached ? '  ·  cached' : '');
+            updateOtherBtn();
             setBpm(d.bpm);
             setKey(d);
             msg('');
@@ -359,6 +378,7 @@
                 item.addEventListener('click', function () {
                     closeHistory();
                     input.value = e.q || historyTitle(e);
+                    showOther = false;
                     showResult(e.data);
                 });
                 histEl.appendChild(item);
@@ -392,7 +412,7 @@
                 const parts = splitTitleArtist(input.value);
                 if (parts && parts.track && parts.artist) {
                     msg('Not in the catalogue — analysing “' + parts.track + '” by “' + parts.artist + '” (~15 s)…');
-                    loadInfo({ track: parts.track, artist: parts.artist, isrc: '' }, 0);
+                    loadInfo({ track: parts.track, artist: parts.artist, isrc: '' }, 0, 'typed');
                 } else {
                     msg('Song not found — search as “Title - Artist” to analyse it', true);
                 }
@@ -403,7 +423,7 @@
                 const b = document.createElement('button');
                 b.className = 'metro-btn song-cand';
                 b.textContent = c.track + (c.artist ? ' — ' + c.artist : '') + (c.album ? '  ·  ' + c.album : '');
-                b.addEventListener('click', function () { loadInfo(c, 0); });
+                b.addEventListener('click', function () { loadInfo(c, 0, 'picked'); });
                 candsEl.appendChild(b);
             });
         }
@@ -432,14 +452,17 @@
                     if (res.status !== 200) return fail(res, 'Search failed');
                     const list = (res.d && res.d.candidates) || [];
                     renderCandidates(list);
-                    if (list.length === 1) loadInfo(list[0], 0);
+                    if (list.length === 1) loadInfo(list[0], 0, 'auto');
                     else if (list.length > 1) msg('Pick the right song:');
                 })
                 .catch(function () { busy = false; msg('No connection (offline?)', true); });
         }
-        function loadInfo(c, attempt) {
+        // origin: 'auto' (the single hit of the search, nothing was picked yet),
+        // 'picked' (a candidate the user chose) or 'typed' (lookup of what was typed).
+        function loadInfo(c, attempt, origin) {
             clearTimeout(pollTimer);
             closeHistory();
+            showOther = origin === 'auto';
             if (candsEl) candsEl.hidden = true;
             resEl.hidden = true;
             msg(attempt ? 'Analysing… (~15 s, retrying)' : 'Loading…');
@@ -455,7 +478,7 @@
                     if (res.status === 202 || d.status === 'pending') {
                         if (attempt < 4) {
                             msg('Analysing… retrying in a few seconds');
-                            pollTimer = setTimeout(function () { loadInfo(c, attempt + 1); }, (d.retry_after || 3) * 1000);
+                            pollTimer = setTimeout(function () { loadInfo(c, attempt + 1, origin); }, (d.retry_after || 3) * 1000);
                         } else {
                             msg('Still analysing — try again in a minute', true);
                         }
@@ -503,6 +526,12 @@
                 if (ev.key === 'Escape') closeHistory();
             });
         }
+        if (otherBtn) otherBtn.addEventListener('click', function () {
+            const parts = splitTitleArtist(input.value);
+            if (parts && parts.track && parts.artist) {
+                loadInfo({ track: parts.track, artist: parts.artist, isrc: '' }, 0, 'typed');
+            }
+        });
         if (doubleBtn) doubleBtn.addEventListener('click', function () { if (shownBpm) { setBpm(Math.min(480, shownBpm * 2)); saveState(); } });
         if (halfBtn) halfBtn.addEventListener('click', function () { if (shownBpm) { setBpm(Math.max(20, shownBpm / 2)); saveState(); } });
         if (applyBtn) applyBtn.addEventListener('click', applyBpm);
@@ -517,6 +546,7 @@
                 try { st = raw ? JSON.parse(raw) : null; } catch (e) { st = null; }
                 if (!st || !st.data) return;
                 if (st.q) input.value = st.q;
+                showOther = !!st.other;
                 showResult(st.data);
                 if (st.bpm != null) setBpm(st.bpm);
             }).catch(function () {});
@@ -535,6 +565,7 @@
             <div class="song-candidates" hidden></div>
             <div class="song-result" hidden>
                 <div class="song-matched"></div>
+                <button type="button" class="song-other" hidden></button>
                 <div class="song-numbers">
                     <div class="song-bpm-box">
                         <span class="song-bpm">--</span><span class="song-bpm-unit">BPM</span>
