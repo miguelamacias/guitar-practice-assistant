@@ -208,10 +208,33 @@
         }
     }
 
+    // Metronome bus: a click is a ~50 ms sine burst, which reads much quieter than a
+    // mastered track at the same peak. The clicks go through a gain and a limiter
+    // (threshold at full scale, fast attack) like a mastering limiter: the body of
+    // the burst rises several dB and the peaks are shaved instead of clipping.
+    let metroBus = null;
+
+    function getMetroBus(ctx) {
+        if (!metroBus) {
+            metroBus = ctx.createGain();
+            metroBus.gain.value = 2.0;
+            const limiter = ctx.createDynamicsCompressor();
+            limiter.threshold.value = -1;
+            limiter.knee.value = 0;
+            limiter.ratio.value = 20;
+            limiter.attack.value = 0.001;
+            limiter.release.value = 0.05;
+            metroBus.connect(limiter);
+            limiter.connect(ctx.destination);
+        }
+        return metroBus;
+    }
+
     // Metronome click. kind: 'accent' (first beat of the bar), 'beat', or 'sub'
     // (subdivision: quieter and tickier so it does not fight with the pulse).
     function playMetronomeClick(time, kind) {
         const ctx = ensureAudio();
+        const out = getMetroBus(ctx);
         if (time == null) time = ctx.currentTime;
         const cfg = kind === 'accent' ? { freq: 1600, level: 1.0, dur: 0.055, tick: 0.20 }
             : kind === 'sub' ? { freq: 1900, level: 0.30, dur: 0.028, tick: 0.09 }
@@ -227,11 +250,11 @@
         g.gain.setValueAtTime(0.0001, time);
         g.gain.exponentialRampToValueAtTime(level, time + 0.0015); // short attack, no pop
         g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
-        osc.connect(g); g.connect(ctx.destination);
+        osc.connect(g); g.connect(out);
         osc.start(time); osc.stop(time + dur + 0.01);
 
         // Noise transient for a sharper "tick"
-        noiseBurst(ctx, ctx.destination, time, 0.012, 'highpass', 2500, 0.7, cfg.tick);
+        noiseBurst(ctx, out, time, 0.012, 'highpass', 2500, 0.7, cfg.tick);
     }
 
     // Synthetic string pluck (fretboard trainer)

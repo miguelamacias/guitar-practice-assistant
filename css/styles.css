@@ -236,18 +236,32 @@
         }
         .metro-btn:hover { background: var(--line-strong); }
 
+        /* Play button of the metronome and the drum machine: the main control of
+           each widget, so at rest it carries the section colour in its border and
+           label (no fill, so it reads as an outline control, not a secondary grey
+           one); hover tints it and running turns it solid. */
         .metro-play-btn {
-            background: var(--hover-bg);
+            background: transparent;
             color: var(--text-strong);
-            border: none;
+            border: 1px solid color-mix(in srgb, var(--sec-color, var(--accent-red)) 65%, transparent);
             padding: 8px 20px;
             border-radius: var(--r-row);
             cursor: pointer;
             font-weight: bold;
             font-size: var(--fs-lead);
-			transition: background 0.2s;
+            transition: background 0.2s, border-color 0.2s;
         }
-        .metro-play-btn.playing { background: var(--sec-color, var(--accent-red)); }
+        .metro-play-btn:hover {
+            background: color-mix(in srgb, var(--sec-color, var(--accent-red)) 38%, transparent);
+            border-color: var(--sec-color, var(--accent-red));
+        }
+        .metro-play-btn.playing {
+            background: var(--sec-color, var(--accent-red));
+            border-color: var(--sec-color, var(--accent-red));
+        }
+        .metro-play-btn.playing:hover {
+            background: color-mix(in srgb, var(--sec-color, var(--accent-red)) 86%, var(--text-strong));
+        }
 
         .metro-slider {
             width: 80%;
