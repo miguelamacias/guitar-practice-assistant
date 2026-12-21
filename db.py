@@ -132,7 +132,6 @@ CREATE TABLE IF NOT EXISTS sections (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
     key TEXT DEFAULT '',
-    subtitle TEXT DEFAULT '',
     accent_color TEXT DEFAULT '',
     position INTEGER DEFAULT 0,
     hidden INTEGER NOT NULL DEFAULT 0,
@@ -899,16 +898,19 @@ def _migrate_songbook_drop_columns(conn):
 
 
 def _migrate_drop_section_columns(conn):
-    """Drops `sections.kind` and `sections.widget`, which nothing uses.
+    """Drops the `sections` columns nothing uses any more: `kind`, `widget` and
+    `subtitle`.
 
-    They were left over from the days when a subsection could be a widget; the
-    panel work moved that to `section_items.kind`, and both columns had stayed
-    behind with a constant value (`list`, `''`). No index, trigger or view reads
-    them, so SQLite's DROP COLUMN is enough. Idempotent: each drop is skipped once
-    its column is gone.
+    `kind` and `widget` were left over from the days when a subsection could be a
+    widget; the panel work moved that to `section_items.kind`, and both columns had
+    stayed behind with a constant value (`list`, `''`). `subtitle` (the API's
+    `description`) had no field in the Manager and was only painted on the board
+    of a section with no group, which no data ever reached. No index, trigger or
+    view reads them, so SQLite's DROP COLUMN is enough. Idempotent: each drop is
+    skipped once its column is gone.
     """
     dropped = []
-    for column in ('kind', 'widget'):
+    for column in ('kind', 'widget', 'subtitle'):
         cols = [r[1] for r in conn.execute('PRAGMA table_info(sections)').fetchall()]
         if cols and column in cols:
             conn.execute('ALTER TABLE sections DROP COLUMN ' + column)
@@ -1574,7 +1576,7 @@ def _item_media_duration(kind, url):
 
 def api_sections(conn):
     secs = conn.execute(
-        'SELECT id, title, subtitle, accent_color, position, hidden,'
+        'SELECT id, title, accent_color, position, hidden,'
         ' group_id, key FROM sections'
         ' ORDER BY position, id'
     ).fetchall()
@@ -1585,7 +1587,7 @@ def api_sections(conn):
             'WHERE section_id=? ORDER BY position, id', (s['id'],)
         ).fetchall()
         out.append({
-            'id': s['id'], 'title': s['title'], 'description': s['subtitle'],
+            'id': s['id'], 'title': s['title'],
             'color': s['accent_color'], 'position': s['position'],
             'hidden': s['hidden'],
             'group_id': s['group_id'],
@@ -1992,14 +1994,13 @@ def reorder_section_groups(conn, order):
 
 def create_section(conn, data):
     title = (data.get('title') or 'New Section').strip()
-    desc = data.get('description') or ''
     color = data.get('color') or COLORS[0]
     group_id = _section_group(conn, data)
     pos = conn.execute('SELECT COALESCE(MAX(position), -1) + 1 FROM sections').fetchone()[0]
     cur = conn.execute(
-        'INSERT INTO sections(title, subtitle, accent_color, position, group_id)'
-        ' VALUES(?,?,?,?,?)',
-        (title, desc, color, pos, group_id),
+        'INSERT INTO sections(title, accent_color, position, group_id)'
+        ' VALUES(?,?,?,?)',
+        (title, color, pos, group_id),
     )
     conn.commit()
     return {'id': cur.lastrowid}
@@ -2014,8 +2015,6 @@ def update_section(conn, sid, data):
                      (_section_group(conn, data), sid))
     if data.get('title') is not None:
         conn.execute('UPDATE sections SET title=? WHERE id=?', (data['title'], sid))
-    if data.get('description') is not None:
-        conn.execute('UPDATE sections SET subtitle=? WHERE id=?', (data['description'], sid))
     if data.get('color') is not None:
         conn.execute('UPDATE sections SET accent_color=? WHERE id=?', (data['color'], sid))
     if data.get('hidden') is not None:

@@ -562,8 +562,6 @@
     function renderSectionBoard(sec) {
         const board = el('div', 'bd-board');
         board.style.setProperty('--g', sec.color || '#ff9800');
-        // The strip names it: only its own description travels with the body.
-        if (sec.description) board.appendChild(el('div', 'bd-hint bd-board-note', sec.description));
         const body = el('div', 'bd-body');
         sectionBody(sec, body, {});
         board.appendChild(body);

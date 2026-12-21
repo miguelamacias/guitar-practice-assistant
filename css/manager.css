@@ -369,7 +369,7 @@ select {
 }
 /* (The Sections editor column already gets minmax(0, 1fr) from the shared .layout.) */
 /* Form fields that live next to text inputs: same control as the inputs.
-   #sGroup belongs to the section editor, next to the title and subtitle fields.
+   #sGroup belongs to the section editor, next to the title and colour fields.
    #catArea is the Area select of the exercise editor. */
 #newItemKind, #sColor, #newWidgetKey, #finishResource, #sGroup, #catArea, #guitarType {
     /* `background-color`, not the shorthand: the shorthand would wipe the chevron

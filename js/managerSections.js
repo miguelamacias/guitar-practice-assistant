@@ -643,7 +643,7 @@
             await saved();
             const gid = groupId == null ? null : Number(groupId);
             const r = await api('POST', '/api/sections', {
-                title: 'New Section', description: '', color: COLORS[0], group_id: gid
+                title: 'New Section', color: COLORS[0], group_id: gid
             });
             notify(); toast('Section created'); await loadSections(r.id);
             const t = $('sTitle');

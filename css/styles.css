@@ -3575,10 +3575,7 @@ body.manager-open { overflow: hidden; }
     background: var(--bd-surface); border: 1px solid var(--bd-line);
     border-radius: var(--bd-r-lg); padding: 14px 18px 16px;
 }
-/* No board heading: the strip icon already names it. Only a section's own
-   description travels with its body. */
-.bd-hint { color: var(--bd-muted); font-size: var(--fs-label); }
-.bd-board-note { display: block; margin-bottom: 10px; }
+/* No board heading: the strip icon already names it. */
 
 /* Subsection headers: one card for a list, a widget or a link (D19). */
 .bd-grid {
