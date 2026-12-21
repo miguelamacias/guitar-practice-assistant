@@ -2983,6 +2983,13 @@
         }, { threshold: 0 }).observe(main);
     }
 
+    // "Done" as the card paints it: the countdown ran out or the exercise was
+    // marked done by hand. Both close the exercise, so the timer reads 00:00 and
+    // the bar turns green the same way (the bar keeps the share really played).
+    function exerciseDoneNow() {
+        return isExerciseFinished || !!DONE_STATES[exerciseStates[currentExerciseIndex]];
+    }
+
     function updateTimerDisplay() {
         if (freeMode || isExtraIndex(currentExerciseIndex)) {
             // Stopwatch: how much this material has taken so far.
@@ -2993,8 +3000,9 @@
             syncTimerFloat();
             return;
         }
-        const minutes = Math.floor(exerciseTimeLeft / 60);
-        const seconds = Math.floor(exerciseTimeLeft % 60);
+        const left = exerciseDoneNow() ? 0 : exerciseTimeLeft;
+        const minutes = Math.floor(left / 60);
+        const seconds = Math.floor(left % 60);
         const text = String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
         document.getElementById('exTimer').textContent = text;
         const float = document.getElementById('exTimerFloatValue');
@@ -3018,11 +3026,15 @@
         }
 
         const elapsed = exerciseTimeTotal - exerciseTimeLeft;
-        const percentage = Math.min(100, Math.max(0, (elapsed / exerciseTimeTotal) * 100));
+        // Done (countdown over or marked by hand): the bar fills whole and green,
+        // the same closed state either way.
+        const done = exerciseDoneNow();
+        const percentage = done ? 100
+            : Math.min(100, Math.max(0, (elapsed / exerciseTimeTotal) * 100));
 
         progressBar.style.width = percentage + '%';
 
-        const finished = isExerciseFinished || percentage >= 100;
+        const finished = done || percentage >= 100;
         if (finished) {
             progressBar.classList.add('is-done');
         } else {
@@ -3624,7 +3636,9 @@
 
     function clearAlarmFlash() {
         const card = document.getElementById('exerciseCard');
-        if (card) card.classList.remove('alarm-flash');
+        if (card) {
+            card.classList.remove('alarm-flash', 'pulse-done', 'pulse-finish', 'pulse-skip');
+        }
     }
 
     function flashExerciseCard() {
@@ -3634,6 +3648,20 @@
         void card.offsetWidth; // restarts the animation if repeated
         card.classList.add('alarm-flash');
         setTimeout(clearAlarmFlash, 2600);
+    }
+
+    // Closing an exercise by hand: the card gives one soft pulse in the colour of
+    // what happened — accent (orange) when it advances, green when it closes the
+    // routine, grey when the exercise is skipped. No sound and no white alarm
+    // flash: those belong to the timer running out.
+    function pulseCard(kind) {
+        const card = document.getElementById('exerciseCard');
+        if (!card) return;
+        const cls = kind === 'finish' ? 'pulse-finish' : (kind === 'skip' ? 'pulse-skip' : 'pulse-done');
+        card.classList.remove('pulse-done', 'pulse-finish', 'pulse-skip');
+        void card.offsetWidth; // restarts the animation if repeated
+        card.classList.add(cls);
+        setTimeout(clearAlarmFlash, 1000);
     }
 
     function toggleExerciseTimer() {
@@ -4494,7 +4522,11 @@
         const wasDone = !!DONE_STATES[exerciseStates[currentExerciseIndex]];
 
         if (!wasDone) markCurrentCompleted('manual');
-        if (nextPendingIndex(currentExerciseIndex) >= 0) { nextExercise(); return; }
+        if (nextPendingIndex(currentExerciseIndex) >= 0) {
+            nextExercise();
+            if (!wasDone) pulseCard('done');   // accepted by hand and moving on (orange)
+            return;
+        }
 
         // The routine is complete. The button that said "Mark done" now says
         // "Finish routine", so it only finishes on a second, deliberate press:
@@ -4508,7 +4540,10 @@
         pauseExerciseTimer();
         persistCurrentPlayed();
         sessionSyncItem(currentExerciseIndex);
+        updateTimerDisplay();
+        updateProgressBar();
         updateNextButtonState();
+        pulseCard('finish');
     }
 
     // "Skip": the exercise was NOT practiced. It is resolved (not pending) but it
@@ -4522,9 +4557,10 @@
         setExerciseState(currentExerciseIndex, 'skipped');
         setIndexLabel();
 
-        if (isExtraIndex(currentExerciseIndex)) { applyExtraUi(); return; }
-        if (nextPendingIndex(currentExerciseIndex) < 0) { enterExtraMode(); return; }
+        if (isExtraIndex(currentExerciseIndex)) { applyExtraUi(); pulseCard('skip'); return; }
+        if (nextPendingIndex(currentExerciseIndex) < 0) { enterExtraMode(); pulseCard('skip'); return; }
         nextExercise();
+        pulseCard('skip');
     }
 
     // Moves to the next exercise NOT resolved yet (not the next one in the list)

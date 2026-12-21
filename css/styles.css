@@ -1601,6 +1601,32 @@
     padding: 8px 16px;
     font-size: var(--fs-lead);
 }
+/* Closing an exercise by hand: the card gives one soft pulse in the colour of
+   what happened — accent (orange) when it advances, green when it closes the
+   routine, grey when the exercise is skipped. The timer running out keeps its
+   own white alarm-flash. */
+@keyframes card-pulse {
+    0% {
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--pulse, var(--accent)) 0%, transparent),
+                    0 0 28px 8px color-mix(in srgb, var(--pulse, var(--accent)) 0%, transparent);
+        animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1);   /* fast attack */
+    }
+    /* Fast attack: the ring is at full strength in the first frames (a slow ramp
+       read as a lag after the click). Then a smooth fade: the ring keeps its size
+       and only its colour fades, eased in and out so the exit is not abrupt. */
+    7% {
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--pulse, var(--accent)) 68%, transparent),
+                    0 0 28px 8px color-mix(in srgb, var(--pulse, var(--accent)) 28%, transparent);
+        animation-timing-function: ease-in-out;
+    }
+    100% {
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--pulse, var(--accent)) 0%, transparent),
+                    0 0 28px 8px color-mix(in srgb, var(--pulse, var(--accent)) 0%, transparent);
+    }
+}
+.exercise-card.pulse-done { --pulse: var(--accent); animation: card-pulse 0.9s ease-out 1; }
+.exercise-card.pulse-finish { --pulse: var(--accent-green); animation: card-pulse 0.9s ease-out 1; }
+.exercise-card.pulse-skip { --pulse: var(--muted); animation: card-pulse 0.9s ease-out 1; }
 /* "Finish session" of a free practice: the same green, but as a border. It is on
    screen for the whole session, so a solid green block would shout all the time;
    the filled version is for the brief "Finish routine" moment of a routine. */
