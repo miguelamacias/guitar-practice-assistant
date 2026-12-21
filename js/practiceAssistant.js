@@ -4500,6 +4500,14 @@
         // "Finish routine", so it only finishes on a second, deliberate press:
         // that is what leaves room for "Keep practising" next to it.
         if (wasDone) { finishRoutine(); return; }
+        // Marked done and there is no next one: the exercise is over, so its clock
+        // and countdown stop here (nextExercise() does it when moving on; without
+        // this, a done last exercise kept counting while the card waited for
+        // "Finish routine").
+        clockStop();
+        pauseExerciseTimer();
+        persistCurrentPlayed();
+        sessionSyncItem(currentExerciseIndex);
         updateNextButtonState();
     }
 
