@@ -4012,7 +4012,35 @@ def list_sessions(conn, date_from=None, date_to=None, limit=50, offset=0, kind=N
     rows = conn.execute('SELECT * FROM routine_sessions' + where +
                         ' ORDER BY started_at DESC, id DESC LIMIT ? OFFSET ?',
                         args + [limit, offset]).fetchall()
-    return {'sessions': [_session_row(r) for r in rows], 'total': total,
+    sessions = [_session_row(r) for r in rows]
+    # Per-session make-up for the log: real time per area (the session mix bar)
+    # and the extra practice, which is real time but not one of the routine's
+    # items, so the item counters never see it.
+    if sessions:
+        ids = [s['id'] for s in sessions]
+        marks = ','.join('?' * len(ids))
+        by_id = {s['id']: s for s in sessions}
+        for s in sessions:
+            s['areas'] = []
+            s['n_extra'] = 0
+            s['extra_seconds'] = 0
+        for r in conn.execute(
+                "SELECT session_id, COALESCE(area_id, '') AS area_id,"
+                ' COALESCE(SUM(elapsed_seconds), 0) AS seconds'
+                ' FROM routine_session_items'
+                ' WHERE session_id IN (' + marks + ') AND elapsed_seconds > 0'
+                " GROUP BY session_id, COALESCE(area_id, '')"
+                ' ORDER BY seconds DESC', ids).fetchall():
+            by_id[r['session_id']]['areas'].append(
+                {'area_id': r['area_id'], 'seconds': r['seconds']})
+        for r in conn.execute(
+                'SELECT session_id, COUNT(*) AS n,'
+                ' COALESCE(SUM(elapsed_seconds), 0) AS seconds'
+                ' FROM routine_session_items WHERE session_id IN (' + marks + ')'
+                " AND state = 'extra' GROUP BY session_id", ids).fetchall():
+            by_id[r['session_id']]['n_extra'] = r['n']
+            by_id[r['session_id']]['extra_seconds'] = r['seconds']
+    return {'sessions': sessions, 'total': total,
             'limit': limit, 'offset': offset}
 
 def session_stats(conn, days=30, area_id=None, routine_id=None):
@@ -4026,13 +4054,8 @@ def session_stats(conn, days=30, area_id=None, routine_id=None):
     since = (datetime.now(timezone.utc).replace(tzinfo=None)
              - timedelta(days=days)).strftime('%Y-%m-%d %H:%M:%S')
     t = conn.execute(
-        "SELECT COUNT(*) n, COALESCE(SUM(status='finished'),0) fin,"
-        " COALESCE(SUM(status='abandoned'),0) ab, COALESCE(SUM(status='open'),0) op,"
-        " COALESCE(SUM(practiced_seconds),0) secs, COALESCE(SUM(n_timed),0) nt,"
-        " COALESCE(SUM(n_untimed),0) nu, COALESCE(SUM(n_skipped),0) ns,"
-        " COALESCE(SUM(real_seconds),0) real, COALESCE(SUM(wall_seconds),0) wall,"
-        " COALESCE(SUM(planned_seconds),0) planned, COALESCE(SUM(n_done),0) nd,"
-        " COALESCE(SUM(n_partial),0) npart"
+        "SELECT COUNT(*) n, COALESCE(SUM(real_seconds),0) real,"
+        " COALESCE(SUM(wall_seconds),0) wall, COALESCE(SUM(planned_seconds),0) planned"
         " FROM routine_sessions WHERE started_at >= ?", (since,)).fetchone()
     daily = [{'date': r['d'], 'sessions': r['n'], 'seconds': r['sec']} for r in conn.execute(
         "SELECT date(started_at, 'localtime') d, COUNT(*) n, COALESCE(SUM(practiced_seconds),0) sec"
@@ -4068,20 +4091,6 @@ def session_stats(conn, days=30, area_id=None, routine_id=None):
     # from the exercises table, so renaming a slot does not split one line in two
     # (same rule as by_slot). A deleted slot falls back to its snapshot name and
     # keeps each item separate (no exercise id to join on).
-    top_skipped = [{'exercise_id': r['eid'], 'name': r['name'],
-                    'skipped': r['s'], 'total': r['n']} for r in conn.execute(
-        "SELECT COALESCE(i.exercise_id, -i.id) AS eid,"
-        " COALESCE(MAX(e.name), MAX(i.name)) AS name,"
-        " SUM(i.state='skipped') s, COUNT(*) n"
-        " FROM routine_session_items i"
-        " JOIN routine_sessions r ON r.id = i.session_id"
-        " LEFT JOIN exercises e ON e.id = i.exercise_id"
-        " WHERE r.started_at >= ? AND COALESCE(e.name, i.name, '') <> ''"
-        " AND i.state <> 'pending'"
-        " GROUP BY COALESCE(i.exercise_id, -i.id)"
-        " HAVING n >= 2 AND SUM(i.state='skipped') > 0"
-        " ORDER BY (SUM(i.state='skipped') * 1.0 / COUNT(*)) DESC, s DESC LIMIT 5",
-        (since,)).fetchall()]
     # Rankings. Both use the real clock (elapsed_seconds) so the slot and the
     # exercise versions mean the same thing and agree with the Breakdown.
     top_time = [{'exercise_id': r['eid'], 'name': r['name'], 'seconds': r['sec']}
@@ -4106,21 +4115,6 @@ def session_stats(conn, days=30, area_id=None, routine_id=None):
         " WHERE r.started_at >= ? AND i.catalog_exercise_id IS NOT NULL"
         " GROUP BY i.catalog_exercise_id ORDER BY sec DESC LIMIT 5",
         (since,)).fetchall()]
-    top_skipped_exercise = [{'catalog_exercise_id': r['cid'], 'name': r['name'] or '',
-                             'skipped': r['s'], 'total': r['n']}
-                            for r in conn.execute(
-        "SELECT i.catalog_exercise_id cid,"
-        " COALESCE(c.name, MAX(i.catalog_name), '') name,"
-        " SUM(i.state='skipped') s, COUNT(*) n"
-        " FROM routine_session_items i"
-        " JOIN routine_sessions r ON r.id = i.session_id"
-        " LEFT JOIN catalog_exercises c ON c.id = i.catalog_exercise_id"
-        " WHERE r.started_at >= ? AND i.catalog_exercise_id IS NOT NULL"
-        " AND i.state <> 'pending'"
-        " GROUP BY i.catalog_exercise_id HAVING n >= 2 AND SUM(i.state='skipped') > 0"
-        " ORDER BY (SUM(i.state='skipped') * 1.0 / COUNT(*)) DESC, s DESC LIMIT 5",
-        (since,)).fetchall()]
-    finished = t['fin']
     # ---- Derived pivot: same window, split by area / exercise / slot --------
     # Only items with real clock time count, so a skipped slot adds neither
     # seconds nor a session to its area.
@@ -4187,60 +4181,16 @@ def session_stats(conn, days=30, area_id=None, routine_id=None):
                    ' WHERE s.started_at >= ? AND i.elapsed_seconds > 0 ' + extra +
                    ' GROUP BY i.exercise_id ORDER BY seconds DESC',
                    [since] + fargs).fetchall()]
-    # ---- Free practice and session shape -----------------------------------
-    # The time of a free session is real practice, so it counts in every total.
-    # What differs is the *shape*: a routine spreads the time over several
-    # materials, a free session usually hammers one. Both figures are computed
-    # from the log (nothing is declared by hand, no weight is applied to time).
-    by_kind = [{'kind': r['k'] or 'routine', 'sessions': r['n'],
-                'real_seconds': r['sec'] or 0}
-               for r in conn.execute(
-                   "SELECT COALESCE(kind, 'routine') k, COUNT(*) n,"
-                   " COALESCE(SUM(real_seconds),0) sec"
-                   " FROM routine_sessions WHERE started_at >= ?"
-                   " GROUP BY COALESCE(kind, 'routine')", (since,)).fetchall()]
-    free_seconds = sum(k['real_seconds'] for k in by_kind if k['kind'] == 'free')
-    real_total = sum(k['real_seconds'] for k in by_kind)
-    # How concentrated each session was in its top material, weighted by time:
-    # ~1.0 means one exercise took the whole session.
-    focus_sum, focus_weight = 0.0, 0
-    coverage_sum, coverage_sessions = 0, 0
-    for r in conn.execute(
-            'SELECT i.session_id, MAX(i.elapsed_seconds) mx, SUM(i.elapsed_seconds) tot,'
-            " COUNT(DISTINCT NULLIF(i.area_id, '')) areas"
-            ' FROM routine_session_items i JOIN routine_sessions s ON s.id = i.session_id'
-            ' WHERE s.started_at >= ? AND i.elapsed_seconds > 0'
-            ' GROUP BY i.session_id', (since,)).fetchall():
-        if r['tot'] and r['tot'] > 0:
-            focus_sum += (r['mx'] or 0) / r['tot'] * r['tot']
-            focus_weight += r['tot']
-        coverage_sum += r['areas'] or 0
-        coverage_sessions += 1
     return {
-        'range_days': days,
         'totals': {
-            'sessions': t['n'], 'finished': finished, 'abandoned': t['ab'],
-            'open': t['op'], 'seconds': t['secs'], 'real_seconds': t['real'],
+            'sessions': t['n'], 'real_seconds': t['real'],
             'wall_seconds': t['wall'], 'planned_seconds': t['planned'],
-            'avg_seconds': round(t['secs'] / finished) if finished else 0,
-            'avg_real_seconds': round(t['real'] / finished) if finished else 0,
-            'adherence': round(finished / (finished + t['ab']), 3) if (finished + t['ab']) else None,
             'days_practised': days_practised, 'days_total': days_total,
-            'free_seconds': free_seconds,
-            'free_share': round(free_seconds / real_total, 3) if real_total else 0,
         },
-        'by_kind': by_kind,
-        'focus': round(focus_sum / focus_weight, 3) if focus_weight else None,
-        'coverage': round(coverage_sum / coverage_sessions, 2) if coverage_sessions else None,
-        'states': {'timed': t['nt'], 'untimed': t['nu'], 'skipped': t['ns'],
-                   'done': t['nd'], 'partial': t['npart'],
-                   'total': t['nt'] + t['nu'] + t['ns']},
         'daily': daily,
         'activity': activity,
         'heatmap': heatmap,
-        'top_skipped': top_skipped,
         'top_time': top_time,
-        'top_skipped_exercise': top_skipped_exercise,
         'top_time_exercise': top_time_exercise,
         'by_area': by_area,
         'by_exercise': by_exercise,

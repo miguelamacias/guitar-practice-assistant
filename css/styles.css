@@ -4140,24 +4140,39 @@ body.manager-open { overflow: hidden; }
 
 .hist-nowrap { white-space: nowrap; }
 
-.hist-wall-txt { color: var(--muted); font-size: var(--fs-body); }
+/* Fixed width (the widest label, "(1 h 59 min)", measures 72 px), right-aligned:
+   the session bar after it starts at the same x in every row. */
+.hist-wall-txt { color: var(--muted); font-size: var(--fs-body); min-width: 80px; text-align: right; }
 
 .hist-th-sub { color: var(--muted); font-weight: normal; }
 
 /* Inside the cell: the flex box must not be the <td> itself, or the cell stops
-   being a table-cell and its bottom border no longer lines up with the row. */
-.hist-plan { display: inline-flex; align-items: center; gap: 8px; }
+   being a table-cell and its bottom border no longer lines up with the row.
+   The flex centering is what keeps the session bar level with the text (a
+   plain inline-block with vertical-align: middle sits a pixel or two low). */
+.hist-dur { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; }
 
-.hist-plan-bar { width: 64px; height: 6px; border-radius: 3px; background: var(--line-strong); overflow: hidden; }
+.hist-plan-bar { width: 64px; height: 8px; border-radius: 4px; background: var(--line-strong); overflow: hidden; }
 
 .hist-plan-bar i { display: block; height: 100%; background: var(--accent-green); }
 
 .hist-plan-txt { font-size: var(--fs-label); color: var(--muted); }
 
+/* Session mix: a stacked bar with one hue per area (same width as the practice
+   bar, so both read as the same widget) and the exercise chips beside it. */
+.hist-mix { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; }
 
-.hist-chip { display: inline-block; min-width: 20px; text-align: center; border-radius: var(--r-row); padding: 1px 6px; font-size: var(--fs-label); margin-right: 4px; }
+.hist-area-bar { display: inline-flex; width: 64px; height: 8px; border-radius: 4px; background: var(--line-strong); overflow: hidden; }
+
+/* Painted by one gradient (js/practiceHistory.js): no child boxes, so no seams
+   at the joints. A tiny area keeps a 4 px minimum = the end cap (half the 8 px
+   height), so it shows as the rounded end of the bar instead of a clipped nub. */
+
+.hist-chip { display: inline-block; min-width: 20px; text-align: center; border-radius: var(--r-row); padding: 1px 6px; font-size: var(--fs-label); }
 
 .hist-chip.is-done { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text-strong); }
+
+.hist-chip.is-extra { background: color-mix(in srgb, var(--accent-green) 20%, transparent); color: #a5d6a7; }
 
 .hist-chip.is-partial { background: rgba(240, 180, 41, 0.18); color: #f0c674; }
 

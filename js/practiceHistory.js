@@ -256,17 +256,45 @@
         return 'best: ' + best.count + ' days ~(' + fmtDMY(best.start) + ' - ' + fmtDMY(best.end) + ')~';
     }
 
+    // The longest run of days without practice between two practised days in the
+    // window: the opposite of the streak. Only closed gaps count (a gap that is
+    // still open is the current streak's business). Ties go to the most recent.
+    function longestGapCard(stats) {
+        const keys = (stats.daily || []).map(function (d) { return d.date; }).sort();
+        let gap = { count: 0, start: '', end: '' };
+        for (let i = 1; i < keys.length; i++) {
+            const prev = new Date(keys[i - 1] + 'T12:00:00');
+            const cur = new Date(keys[i] + 'T12:00:00');
+            const missed = Math.round((cur - prev) / 86400000) - 1;
+            if (missed > 0 && missed >= gap.count) {
+                const start = new Date(prev);
+                start.setDate(start.getDate() + 1);
+                const end = new Date(cur);
+                end.setDate(end.getDate() - 1);
+                gap = { count: missed, start: dayKey(start), end: dayKey(end) };
+            }
+        }
+        if (!gap.count) return ['No-practice streak', '\u2014', 'no days off yet'];
+        return ['No-practice streak', gap.count + (gap.count === 1 ? ' day' : ' days'),
+                gap.count === 1 ? '~' + fmtDMY(gap.start) + '~'
+                    : '~' + fmtDMY(gap.start) + ' - ' + fmtDMY(gap.end) + '~'];
+    }
+
     const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-    // The weekday with the most real practice time in the selected window.
-    // `avg` is the mean for the days actually practised on that weekday; the
-    // global figure is the mean real time per practised day, so both compare
-    // the same thing.
-    function topWeekdayCard(stats) {
-        const activity = stats.activity || [];
+    // Areas carry no colour of their own: fixed hue per area id for the session
+    // mix bar (the same palette as the donut), grey for anything unknown.
+    const AREA_COLORS = {
+        knowledge: '#4dd0e1', technique: '#f0b429', repertoire: '#f06292',
+        rhythm: '#9867c5', improvisation: '#7cb342', ear_training: '#8f8f8f'
+    };
+    const AREA_COLOR_OTHER = '#8f8f8f';
+
+    // Real seconds and practised days per weekday (0 = Sunday) out of `activity`.
+    function weekdayTotals(stats) {
         const totals = new Array(7).fill(0);
         const counts = new Array(7).fill(0);
-        activity.forEach(function (a) {
+        (stats.activity || []).forEach(function (a) {
             const seconds = Number(a.seconds) || 0;
             if (!a.date || seconds <= 0) return;
             const d = new Date(String(a.date).slice(0, 10) + 'T12:00:00');
@@ -275,16 +303,48 @@
             totals[day] += seconds;
             counts[day] += 1;
         });
+        return { totals: totals, counts: counts };
+    }
+
+    // The weekday with the most real practice time in the selected window.
+    // The note compares its share of the window's real time with the share each
+    // of the other six weekdays takes on average (an even split would be 14%).
+    function topWeekdayCard(stats) {
+        const wk = weekdayTotals(stats);
+        const totals = wk.totals, counts = wk.counts;
         let best = -1;
         for (let i = 0; i < 7; i++) {
             if (counts[i] && (best < 0 || totals[i] > totals[best])) best = i;
         }
         if (best < 0) return ['Most practised day', '\u2014', 'no practice yet', 'is-text'];
-        const avg = totals[best] / counts[best];
-        const globalDays = stats.totals && stats.totals.days_practised;
-        const globalAvg = globalDays ? (stats.totals.real_seconds || 0) / globalDays : 0;
+        const total = totals.reduce(function (a, b) { return a + b; }, 0);
+        const share = Math.round(totals[best] / total * 100);
+        const others = Math.round((total - totals[best]) / total * 100 / 6);
         return ['Most practised day', WEEKDAYS[best].toUpperCase(),
-                fmtDur(Math.round(avg)) + ' avg vs ' + fmtDur(Math.round(globalAvg)) + ' global'];
+                share + '% of total time vs ' + others + '% on each other day'];
+    }
+
+    // The weekday with the longest average day of practice in the window: its
+    // mean real time per practised day against the global mean per practised
+    // day (every practised day counts once). Ties go to the day with more total
+    // time, so a 1-day fluke cannot win over a solid record.
+    function longestDayCard(stats) {
+        const wk = weekdayTotals(stats);
+        const totals = wk.totals, counts = wk.counts;
+        let best = -1;
+        for (let i = 0; i < 7; i++) {
+            if (!counts[i]) continue;
+            if (best < 0) { best = i; continue; }
+            const a = totals[i] * counts[best];
+            const b = totals[best] * counts[i];
+            if (a > b || (a === b && totals[i] > totals[best])) best = i;
+        }
+        if (best < 0) return ['Longest sessions day', '\u2014', 'no practice yet', 'is-text'];
+        const total = totals.reduce(function (a, b) { return a + b; }, 0);
+        const days = counts.reduce(function (a, b) { return a + b; }, 0);
+        return ['Longest sessions day', WEEKDAYS[best].toUpperCase(),
+                fmtDur(Math.round(totals[best] / counts[best])) + ' avg vs ' +
+                fmtDur(Math.round(total / days)) + ' global'];
     }
 
     // The record of the window: the single day with the most real practice time.
@@ -298,48 +358,51 @@
         const top = rows.slice().sort(function (a, b) {
             return (b.seconds || 0) - (a.seconds || 0);
         })[0];
-        return ['Best day', fmtDur(top.seconds), '~' + fmtDay(top.date) + '~'];
+        const when = new Date(String(top.date).slice(0, 10) + 'T12:00:00');
+        const weekday = isNaN(when.getTime()) ? '' : ' (' + WEEKDAYS[when.getDay()] + ')';
+        return ['Best day', fmtDur(top.seconds), '~' + fmtDay(top.date) + weekday + '~'];
     }
 
     function kpiCards(stats) {
         const t = stats.totals || {};
-        const st = stats.states || {};
         const real = t.real_seconds || 0;
         const planned = t.planned_seconds || 0;
         const wall = t.wall_seconds || 0;
         const ratio = planned ? Math.round(real / planned * 100) : 0;
-        const done = st.done || 0;
-        const closed = (st.done || 0) + (st.skipped || 0);
+        // Sitting time not spent on the exercises (pauses and gaps between
+        // them). The share is the quick read: the closer to 100%, the better.
+        const pausedFor = Math.max(0, wall - real);
+        const practicePct = wall ? Math.round(real / wall * 100) : 0;
         const streak = currentStreak(stats.daily);
         const best = bestStreak(stats.daily);
-        // Same ratio as Sessions (finished / started) shown as a %, the
-        // adherence % stays in Practised, and the fourth card counts the days.
-        const completion = t.sessions ? Math.round((t.finished || 0) / t.sessions * 100) : 0;
         const dp = t.days_practised || 0;
         const dt = t.days_total || 0;
         const dayPct = dt ? Math.round(dp / dt * 100) : 0;
         const cards = [
-            ['Sessions', t.finished + ' / ' + t.sessions, 'finished of started · ' + completion + '%'],
-            ['Practised', fmtDur(real), planned ? 'vs ' + fmtDur(planned) + ' planned · ' + ratio + '%' : 'real time'],
-            ['Wall clock', fmtDur(wall), 'sitting time, pauses included'],
             ['Days practised', dp + ' / ' + dt, 'of the calendar days · ' + dayPct + '%'],
-            ['Done exercises', closed ? Math.round(done / closed * 100) + '%' : '—', done + ' of ' + closed],
-            topWeekdayCard(stats),
+            ['Practised', fmtDur(real), planned ? 'vs ' + fmtDur(planned) + ' planned · ' + ratio + '%' : 'real time'],
+            ['Wall clock', fmtDur(wall), (wall && real <= wall)
+                ? practicePct + '% practice · ' + fmtDur(pausedFor) + ' pauses'
+                : 'sitting time, pauses included'],
             ['Current streak', streak + (streak === 1 ? ' day' : ' days'), streakNote(best)],
+            longestGapCard(stats),
+            longestDayCard(stats),
+            topWeekdayCard(stats),
             bestDayCard(stats)
         ];
         // Area cards come from the same by_area block the breakdown uses, so
-        // the panel never needs an extra request for them.
+        // the panel never needs an extra request for them. Only areas with time
+        // count: an untouched area (0 min) is not the "least practised" one,
+        // it is simply not practised.
         const areaRows = stats.by_area || [];
         const withTime = areaRows.filter(function (a) { return (a.seconds || 0) > 0; });
         const most = withTime.slice().sort(function (a, b) { return b.seconds - a.seconds; })[0] || null;
-        const least = withTime.length
-            ? areaRows.slice().sort(function (a, b) { return (a.seconds || 0) - (b.seconds || 0); })[0]
-            : null;
+        const least = withTime.slice().sort(function (a, b) { return a.seconds - b.seconds; })[0] || null;
         cards.push(['Most practised area', most ? areaLabel(most.area_id) : '\u2014',
                     most ? fmtDur(most.seconds) : 'no practice yet', 'is-text']);
         cards.push(['Least practised area', least ? areaLabel(least.area_id) : '\u2014',
-                    least ? fmtDur(least.seconds) : 'no areas yet', 'is-text']);
+                    least ? fmtDur(least.seconds) + ' · ' + Math.round((least.share || 0) * 100) +
+                        '% of your time' : 'no practice yet', 'is-text']);
         return '<div class="hist-kpis">' + cards.map(function (c) {
             // A note may carry "\n" (each line is its own row below the label)
             // and "~...~" (a fragment that must stay on one piece, e.g. a date
@@ -769,28 +832,78 @@
             const real = s.real_seconds || 0;
             const planned = s.planned_seconds || 0;
             const wall = s.wall_seconds || 0;
-            const ratio = planned ? Math.min(100, Math.round(real / planned * 100)) : 0;
             const declared = wall > 0 && real > wall;
             const partial = s.n_partial || 0;
+            // Share of the sitting time that was real practice: the unfilled
+            // rest of the bar is pauses and gaps (same figure as the Wall clock
+            // card, per session). Works for free sessions too (no plan).
+            const eff = wall ? Math.min(100, Math.round(real / wall * 100)) : 0;
+            const pausedFor = Math.max(0, wall - real);
+            const effNote = eff + '% of the sitting time was practice' +
+                (pausedFor ? ' · ' + fmtDur(pausedFor) + ' pauses' : '');
+            // Session mix: real time per area (the API sends it biggest first)
+            // as a stacked bar; the chips beside it count the exercises. The
+            // item counters never see the extra practice, so it gets its own
+            // "+n" chip.
+            const areas = s.areas || [];
+            const areaTotal = areas.reduce(function (a, b) { return a + (b.seconds || 0); }, 0);
+            const mixNote = areas.map(function (a) {
+                return areaLabel(a.area_id) + ' ' +
+                    Math.round((a.seconds || 0) / (areaTotal || 1) * 100) + '%';
+            }).join(' · ');
+            // One gradient instead of touching boxes: abutting boxes with
+            // fractional edges anti-alias against the track, leaving a dark
+            // seam at every joint. A tiny area keeps a 4 px minimum (the end
+            // cap of the 8 px rounded bar), taken from the widest one.
+            const mixBg = (function () {
+                if (!areas.length || !areaTotal) return 'var(--line-strong)';
+                const W = 64, MIN = 4;
+                const ws = areas.map(function (a) { return a.seconds / areaTotal * W; });
+                ws.forEach(function (w, i) {
+                    if (w >= MIN) return;
+                    let big = 0;
+                    ws.forEach(function (v, j) { if (v > ws[big]) big = j; });
+                    ws[big] -= MIN - w;
+                    ws[i] = MIN;
+                });
+                const stops = [];
+                let acc = 0;
+                areas.forEach(function (a, i) {
+                    stops.push((AREA_COLORS[a.area_id] || AREA_COLOR_OTHER) + ' ' +
+                        acc.toFixed(2) + 'px ' + (acc + ws[i]).toFixed(2) + 'px');
+                    acc += ws[i];
+                });
+                return 'linear-gradient(to right, ' + stops.join(', ') + ')';
+            })();
+            const skipped = Math.max(0, (s.n_skipped || 0) - partial);
+            const extra = s.n_extra || 0;
+            const extraNote = 'Extra practice after the routine: ' + fmtDur(s.extra_seconds || 0);
             return '<tr class="hist-row" data-id="' + s.id + '">' +
                 '<td>' + esc(fmtDay(s.started_at)) + '</td>' +
                 '<td>' + esc(s.routine_name || '—') + '</td>' +
-                '<td class="hist-nowrap">' + esc(fmtTime(s.started_at)) +
+                '<td class="hist-nowrap"><span class="hist-dur"><span>' + esc(fmtTime(s.started_at)) +
                 (s.finished_at ? ' → ' + esc(fmtTime(s.finished_at)) : ' → —') +
-                (wall ? ' <span class="hist-wall-txt" title="Duration: sitting time, pauses included">(' +
+                '</span>' +
+                (wall ? '<span class="hist-wall-txt" title="Duration: sitting time, pauses included">(' +
                     fmtDur(wall) + ')</span>' : '') +
+                (wall ? '<span class="hist-plan-bar" title="' + esc(effNote) + '">' +
+                    '<i style="width:' + eff + '%"></i></span>' : '') +
+                '</span>' +
                 (declared ? ' <span class="hist-tag" title="More real time than wall clock: declared without the timer">declared</span>' : '') +
                 '</td>' +
                 '<td class="hist-nowrap">' +
-                '<span class="hist-plan">' +
-                '<span class="hist-plan-bar"><i style="width:' + ratio + '%"></i></span>' +
-                '<span><b>' + fmtDur(real) + '</b> <span class="hist-plan-txt">/ ' + fmtDur(planned) + '</span></span>' +
+                '<span><b>' + fmtDur(real) + '</b>' +
+                (planned ? ' <span class="hist-plan-txt">/ ' + fmtDur(planned) + '</span>' : '') +
                 '</span>' +
                 '</td>' +
                 '<td class="hist-nowrap">' +
+                '<span class="hist-mix">' +
+                '<span class="hist-area-bar" style="background:' + mixBg + '" title="' + esc(mixNote) + '"></span>' +
                 '<span class="hist-chip is-done" title="done">' + (s.n_done || 0) + '</span>' +
-                '<span class="hist-chip is-skipped" title="skipped">' + Math.max(0, (s.n_skipped || 0) - partial) + '</span>' +
+                (extra ? '<span class="hist-chip is-extra" title="' + esc(extraNote) + '">+' + extra + '</span>' : '') +
+                (skipped ? '<span class="hist-chip is-skipped" title="skipped">' + skipped + '</span>' : '') +
                 (partial ? '<span class="hist-chip is-partial" title="skipped after some work">' + partial + '</span>' : '') +
+                '</span>' +
                 '</td>' +
                 '<td class="hist-nowrap"><span class="hist-status is-' + esc(s.status) + '">' + esc(s.status) + '</span></td>' +
                 '<td><button class="hist-btn hist-detail-btn" data-id="' + s.id + '">Details</button></td>' +
@@ -799,7 +912,7 @@
         return '<div class="hist-table-wrap"><table class="hist-table"><thead><tr>' +
             '<th>Date</th><th>Routine</th><th>Start → end <span class="hist-th-sub">(duration)</span></th>' +
             '<th>Real / planned</th>' +
-            '<th>done / skip / part</th><th>Status</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+            '<th>Exercises</th><th>Status</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
     }
 
     // Wording of the detail row. `timed` / `untimed` only say whether half of
