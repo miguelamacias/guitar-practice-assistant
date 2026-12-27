@@ -1173,7 +1173,9 @@ class Handler(SimpleHTTPRequestHandler):
     def _serve_media(self):
         self._cache_ok = True
         qs = parse_qs(urlparse(self.path).query)
-        target = (qs.get('path') or [''])[0]
+        # The stored path is ROOT-relative; media_abs also takes the legacy
+        # absolute / file:// forms and resolves them against ROOT.
+        target = dbmod.media_abs((qs.get('path') or [''])[0])
         if not target:
             return self._send_json({'error': 'no_path'}, 400)
         conn = db_connect()
