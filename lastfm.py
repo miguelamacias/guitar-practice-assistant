@@ -17,6 +17,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
 import db
+import media_duration
 
 API_URL = 'https://ws.audioscrobbler.com/2.0/'
 AUTH_URL = 'https://www.last.fm/api/auth/'
@@ -218,6 +219,32 @@ def read_mp3_tags(path):
             _TAG_CACHE.clear()
         _TAG_CACHE[key] = dict(tags)
     return tags
+
+
+_DUR_CACHE = {}
+_DUR_LOCK = threading.Lock()
+
+
+def _mp3_duration(path):
+    """Length in seconds from the file header, cached by (path, size, mtime)."""
+    try:
+        st = os.stat(path)
+        key = (os.path.abspath(path), st.st_size, st.st_mtime_ns)
+    except OSError:
+        return 0.0
+    with _DUR_LOCK:
+        cached = _DUR_CACHE.get(key)
+    if cached is not None:
+        return cached
+    try:
+        value = float(media_duration.duration_seconds(path) or 0)
+    except Exception:  # noqa: BLE001
+        value = 0.0
+    with _DUR_LOCK:
+        if len(_DUR_CACHE) > 2000:
+            _DUR_CACHE.clear()
+        _DUR_CACHE[key] = value
+    return value
 
 
 def _cover_description_end(data, start, encoding):
@@ -562,6 +589,36 @@ def track_meta(conn, value, duration=None):
     return out
 
 
+def mp3_candidates(conn):
+    """Local MP3s the app already holds that satisfy the scrobble rules.
+
+    Same conditions as the automatic scrobbler: a local, allowed MP3 with
+    artist, title and album in its tags and at least MIN_DURATION long. The
+    path comes back in the ROOT-relative stored form.
+    """
+    seen = set()
+    out = []
+    for value in db.mp3_references(conn):
+        path = validate_mp3(conn, media_path(value))
+        if not path:
+            continue
+        key = os.path.normcase(path)
+        if key in seen:
+            continue
+        seen.add(key)
+        tags = read_mp3_tags(path)
+        if not all(tags.get(k) for k in ('artist', 'title', 'album')):
+            continue
+        duration = int(round(_mp3_duration(path)))
+        if duration < MIN_DURATION:
+            continue
+        out.append({'path': db.media_store(path), 'artist': tags['artist'],
+                    'title': tags['title'], 'album': tags['album'],
+                    'duration': duration})
+    out.sort(key=lambda t: (t['artist'].casefold(), t['title'].casefold()))
+    return out
+
+
 # ----------------------------- Last.fm API -----------------------------
 
 def build_api_sig(params, secret):
@@ -886,3 +943,76 @@ class LastfmWorker(threading.Thread):
             else:
                 self._transient(conn, [row], 'empty Last.fm response')
         self._set_error(conn, '')
+
+
+# ----------------------------- Manual scrobble + recent -----------------------------
+
+MAX_FIELD = 200
+
+
+def _clean_text(value):
+    return ' '.join(str(value or '').split())[:MAX_FIELD]
+
+
+def _recent_limit(value):
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        n = 25
+    return max(1, min(50, n))
+
+
+def recent_tracks(conn, limit=25):
+    """Latest scrobbles this app got confirmed by Last.fm (newest first).
+
+    The Last.fm read API (user.getRecentTracks) answers error 33 "Pro
+    Required" for API keys whose owner has no Pro subscription, so the list
+    comes from the app's own scrobble log instead: `lastfm_scrobbles` rows
+    Last.fm accepted, which covers the player's automatic scrobbles and the
+    manual ones from the widget alike.
+    """
+    return {'ok': True,
+            'tracks': db.lastfm_recent_sent(conn, _recent_limit(limit))}
+
+
+def queue_manual_scrobble(conn, data):
+    """Validate a manual scrobble from the widget and queue it for the worker."""
+    data = data if isinstance(data, dict) else {}
+    artist = _clean_text(data.get('artist'))
+    track = _clean_text(data.get('title') or data.get('track'))
+    album = _clean_text(data.get('album'))
+    missing = [name for name, value in (('artist', artist), ('title', track))
+               if not value]
+    if missing:
+        return {'queued': False, 'reason': 'missing_fields', 'missing': missing}
+    try:
+        duration = int(float(data.get('duration') or 0))
+    except (TypeError, ValueError):
+        return {'queued': False, 'reason': 'bad_numbers'}
+    duration = max(0, min(86400, duration))
+    path = ''
+    if data.get('path'):
+        path = validate_mp3(conn, media_path(data.get('path'))) or ''
+    # started_at is what _apply() matches responses by: keep it unique among
+    # the rows still waiting to be sent.
+    started_at = int(time.time())
+    for _ in range(30):
+        if not db.lastfm_timestamp_taken(conn, started_at):
+            break
+        started_at += 1
+    item = {
+        'id': 'manual-' + uuid.uuid4().hex, 'path': path,
+        'artist': artist, 'track': track, 'album': album,
+        'duration': duration, 'started_at': started_at, 'played_seconds': 0,
+    }
+    new = db.lastfm_enqueue_scrobble(conn, item)
+    return {'queued': bool(new), 'id': item['id'], 'duplicate': not new,
+            'artist': artist, 'track': track, 'album': album}
+
+
+def scrobble_row(conn, sid):
+    row = db.lastfm_get_scrobble(conn, sid)
+    if not row:
+        return None
+    return {'id': row['id'], 'status': row['status'],
+            'last_error': row.get('last_error') or ''}

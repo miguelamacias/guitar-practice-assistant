@@ -1658,6 +1658,7 @@ WIDGETS = [
     {'key': 'transposer', 'name': 'Chord Transposer'},
     {'key': 'song', 'name': 'Song Info (BPM/Key)'},
     {'key': 'guitars', 'name': 'Guitar Maintenance'},
+    {'key': 'scrobble', 'name': 'Last.fm Scrobbler'},
 ]
 AUDIO_EXTS = ('.mp3', '.m4a', '.wav', '.ogg', '.flac')
 # Video files a folder lists and a "Local video" item may pick. The browser plays
@@ -3172,6 +3173,65 @@ def lastfm_queue_counts(conn):
         if r['status'] in out:
             out[r['status']] = int(r['n'])
     out['total'] = sum(out.values())
+    return out
+
+
+def lastfm_timestamp_taken(conn, ts):
+    """True when a queued row already carries that started_at."""
+    row = conn.execute(
+        "SELECT 1 FROM lastfm_scrobbles WHERE started_at=? "
+        "AND status IN ('pending','needs_auth') LIMIT 1", (int(ts),)).fetchone()
+    return row is not None
+
+
+def lastfm_get_scrobble(conn, sid):
+    row = conn.execute('SELECT * FROM lastfm_scrobbles WHERE id=?',
+                       (str(sid),)).fetchone()
+    return dict(row) if row else None
+
+
+def lastfm_recent_sent(conn, limit=25):
+    """Latest scrobbles this app got confirmed by Last.fm (newest first)."""
+    rows = conn.execute(
+        "SELECT artist, track, album, started_at FROM lastfm_scrobbles "
+        "WHERE status='sent' AND started_at>0 "
+        "ORDER BY started_at DESC, rowid DESC LIMIT ?",
+        (max(1, min(50, int(limit))),)).fetchall()
+    return [{'artist': r['artist'], 'track': r['track'], 'album': r['album'],
+             'played_at': int(r['started_at'])} for r in rows]
+
+
+def mp3_references(conn):
+    """Every MP3 reference the app already holds, as stored (not resolved).
+
+    Gathered from the section items (local songs, web audio and the songs of
+    audio folders), the exercise/catalog resources and the songbook media.
+    Callers resolve each value with media_abs() and dedupe by absolute path;
+    non-local or non-MP3 values fall out there.
+    """
+    out = []
+
+    def add(value):
+        value = str(value or '').strip()
+        if value:
+            out.append(value)
+
+    for r in conn.execute("SELECT kind, url, meta_json FROM section_items "
+                          "WHERE kind IN ('song','audio','folder')"):
+        if r['kind'] == 'folder':
+            try:
+                meta = json.loads(r['meta_json'] or '{}')
+            except (ValueError, TypeError):
+                meta = {}
+            for s in (meta.get('songs') or []):
+                if isinstance(s, dict):
+                    add(s.get('path') or s.get('url'))
+        else:
+            add(r['url'])
+    for r in conn.execute('SELECT url FROM resources'):
+        add(r['url'])
+    for r in conn.execute('SELECT url FROM songbook_media'):
+        add(r['url'])
     return out
 
 

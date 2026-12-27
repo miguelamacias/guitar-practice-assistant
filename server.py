@@ -1096,6 +1096,26 @@ class Handler(SimpleHTTPRequestHandler):
                 if r.get('queued') and LASTFM_WORKER:
                     LASTFM_WORKER.wake()
                 return self._send_json(r)
+            if path == '/api/lastfm/mp3s' and method == 'GET':
+                return self._send_json({'ok': True,
+                                        'min_duration': lastfm.MIN_DURATION,
+                                        'tracks': lastfm.mp3_candidates(conn)})
+            if path == '/api/lastfm/recent' and method == 'GET':
+                qs = parse_qs(urlparse(self.path).query)
+                limit = (qs.get('limit') or ['25'])[0]
+                return self._send_json(lastfm.recent_tracks(conn, limit))
+            if path == '/api/lastfm/scrobble-manual' and method == 'POST':
+                r = lastfm.queue_manual_scrobble(conn, data)
+                if r.get('queued') and LASTFM_WORKER:
+                    LASTFM_WORKER.wake()
+                return self._send_json(r, 200 if r.get('queued') else 422)
+            if path == '/api/lastfm/scrobble-status' and method == 'GET':
+                qs = parse_qs(urlparse(self.path).query)
+                sid = (qs.get('id') or [''])[0]
+                r = lastfm.scrobble_row(conn, sid) if sid else None
+                if not r:
+                    return self._send_json({'error': 'not_found'}, 404)
+                return self._send_json(r)
 
             if path == '/api/shutdown' and method == 'POST':
                 def _shutdown():

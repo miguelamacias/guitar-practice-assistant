@@ -33,7 +33,7 @@
     const panelColors = { theory: '', songbook: '', rhythm: '' };
     // The widgets a panel can mount: metronome, drums and the fretboard have their
     // own panels, so they are not offered inside Tools.
-    const PANEL_WIDGETS = ['notes', 'delay', 'song', 'transposer', 'guitars'];
+    const PANEL_WIDGETS = ['notes', 'delay', 'song', 'transposer', 'guitars', 'scrobble'];
 
     function pinnedFirst(list) {
         const pinned = list.filter(function (s) { return s.key; })
