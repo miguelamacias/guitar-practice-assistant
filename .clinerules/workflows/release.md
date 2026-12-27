@@ -1,8 +1,8 @@
 # Workflow: release (cerrar rama y publicar versión)
 
 Se usa cuando el usuario dice «fin de desarrollo», «cierra la rama», «sube
-parche/minor» o similar. Deja la rama mergeada en `main`, con su tag y todo
-empujado.
+parche/minor» o similar. Deja la rama mergeada en `main` con su tag, todo
+empujado y la rama borrada: el tag es la referencia, la rama no se conserva.
 
 ## Paradas obligatorias
 
@@ -49,8 +49,17 @@ empujado.
    - `git cat-file -p vX.Y.Z` → `tag`, tagger y mensaje;
    - `git log --oneline --decorate --graph -6` y `git status --short --branch`
      limpio.
-10. **Reporte**: commits, hash del merge, tag, hashes remotos y pendientes. La
-    rama local se conserva (no borrar sin petición).
+10. **Borrar la rama**: con el merge ya verificado (la rama es ancestro de
+    `main`), la rama no se conserva — el tag es la referencia. `git branch -d
+    <rama>` (nunca `-D`: si se niega, no está mergeada; parar y revisar) y
+    `git push origin --delete <rama>`; después `git fetch --prune` y comprobar
+    con `git branch -a` y `git ls-remote --heads origin` que solo queda `main`.
+    Si `.git` pesa de más (`git count-objects -vH` con muchos objetos sueltos),
+    `git gc --prune=now` (puede pasar de 30 s: lanzarlo en segundo plano y
+    esperar a que terminen los procesos `git`).
+11. **Reporte**: commits, hash del merge, tag, hashes remotos, peso de `.git` y
+    pendientes. El repo queda solo con `main` (local y remoto); las ramas viejas
+    ya mergeadas se limpian igual.
 
 ## Si es solo documentación en `main`
 
