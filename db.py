@@ -31,6 +31,83 @@ DB_PATH = os.path.join(HERE, 'practice.db')
 MAIN_DB_PATH = DB_PATH          # the real database: backups belong to it only
 DEFAULT_PORT = 8001
 
+
+# ---- Media paths ------------------------------------------------------------
+# Local files live under ROOT ("Guitar Resources") and are stored ROOT-relative
+# with forward slashes, so the whole folder can be copied to another machine,
+# drive letter or Windows user and every link still resolves. Old absolute
+# paths, file:// URLs and /api/media?path=... wrappers are still accepted on
+# input and resolved here.
+
+def _rel_inside_root(abs_path):
+    """ROOT-relative form (forward slashes) of an absolute path, or None."""
+    try:
+        rel = os.path.relpath(os.path.abspath(abs_path), os.path.abspath(ROOT))
+    except ValueError:                      # another drive
+        return None
+    if rel == os.pardir or rel.startswith(os.pardir + os.sep):
+        return None
+    return rel.replace('\\', '/')
+
+
+def _js_encode(path):
+    """The exact encoding encodeURIComponent() gives in the browser (/ -> %2F)."""
+    return quote(path, safe="-_.!~*'()")
+
+
+def media_abs(value):
+    """Absolute local path for a stored media reference ('' if not local).
+
+    Accepts ROOT-relative paths, absolute paths (also old ones pointing outside
+    ROOT), file:// URLs and /api/media?path=... wrappers (relative or absolute
+    URL, the path inside may be URL-encoded).
+    """
+    v = str(value or '').strip()
+    if not v:
+        return ''
+    low = v.lower()
+    if low.startswith(('/api/media', 'http://', 'https://')):
+        parsed = urlparse(v)
+        if not parsed.path.endswith('/api/media'):
+            return ''
+        qs = parse_qs(parsed.query)
+        v = unquote((qs.get('path') or [''])[0]).strip()
+    elif low.startswith('file://'):
+        v = unquote(urlparse(v).path or '')
+        if len(v) >= 3 and v[0] == '/' and v[2] == ':':
+            v = v[1:]                          # /D:/x -> D:/x
+    if not v:
+        return ''
+    if not os.path.isabs(v):
+        v = os.path.join(ROOT, v)
+    return os.path.abspath(v)
+
+
+def media_store(value):
+    """Canonical stored form of a media reference.
+
+    http(s) URLs and non-path values stay as they are; a local path inside ROOT
+    becomes ROOT-relative (forward slashes); /api/media?path=... keeps the
+    wrapper with the inner path relative; a file:// URL becomes the plain
+    relative path; a path outside ROOT stays absolute (and therefore is not
+    portable).
+    """
+    v = str(value or '').strip()
+    if not v:
+        return v
+    low = v.lower()
+    if low.startswith(('http://', 'https://')):
+        return v
+    if low.startswith('/api/media'):
+        qs = parse_qs(urlparse(v).query)
+        inner = unquote((qs.get('path') or [''])[0])
+        rel = _rel_inside_root(media_abs(inner)) if inner else None
+        if rel is None:
+            return v
+        return '/api/media?path=' + _js_encode(rel)
+    rel = _rel_inside_root(media_abs(v))
+    return rel if rel is not None else v
+
 # Controlled vocabulary for slot areas (settings key AREAS_KEY). The defaults are
 # never written to the DB until the user edits areas in the Manager.
 AREAS_KEY = 'practice_areas'
@@ -920,6 +997,83 @@ def _migrate_drop_section_columns(conn):
     return dropped
 
 
+def _migrate_media_paths(conn):
+    """Rewrites stored media references to ROOT-relative paths (idempotent).
+
+    Local paths inside ROOT become relative so the folder can be copied to
+    another machine, drive letter or user; http(s) URLs stay as they are.
+    Covers the section items (url + the songs/videos lists of a folder), the
+    exercise resources, the songbook media, routines.finish_url and the logs
+    that keep a media reference. Rows already relative are left untouched.
+    """
+    changed = 0
+    for r in conn.execute('SELECT id, url FROM section_items').fetchall():
+        new = media_store(r[1] or '')
+        if new != (r[1] or ''):
+            conn.execute('UPDATE section_items SET url=? WHERE id=?', (new, r[0]))
+            changed += 1
+    for r in conn.execute('SELECT id, meta_json FROM section_items').fetchall():
+        try:
+            meta = json.loads(r[1] or '{}')
+        except ValueError:
+            continue
+        if not isinstance(meta, dict):
+            continue
+        dirty = False
+        for key in ('songs', 'videos'):
+            for s in (meta.get(key) or []):
+                if isinstance(s, dict) and s.get('path'):
+                    new = media_store(s['path'])
+                    if new != s['path']:
+                        s['path'] = new
+                        dirty = True
+        if dirty:
+            conn.execute('UPDATE section_items SET meta_json=? WHERE id=?',
+                         (json.dumps(meta, ensure_ascii=False), r[0]))
+            changed += 1
+    for table, col in (('resources', 'url'), ('songbook_media', 'url'),
+                       ('routines', 'finish_url'), ('lastfm_scrobbles', 'path'),
+                       ('media_plays', 'ref')):
+        try:
+            rows = conn.execute(
+                'SELECT id, "%s" FROM "%s"' % (col, table)).fetchall()
+        except sqlite3.Error:
+            continue
+        for r in rows:
+            new = media_store(r[1] or '')
+            if new != (r[1] or ''):
+                conn.execute(
+                    'UPDATE "%s" SET "%s"=? WHERE id=?' % (table, col),
+                    (new, r[0]))
+                changed += 1
+    # practice_events.payload is a JSON object with the media reference inside.
+    try:
+        rows = conn.execute('SELECT id, payload FROM practice_events').fetchall()
+    except sqlite3.Error:
+        rows = []
+    for r in rows:
+        try:
+            data = json.loads(r[1] or '{}')
+        except ValueError:
+            continue
+        if not isinstance(data, dict):
+            continue
+        dirty = False
+        for key in ('ref', 'url', 'path'):
+            if isinstance(data.get(key), str):
+                new = media_store(data[key])
+                if new != data[key]:
+                    data[key] = new
+                    dirty = True
+        if dirty:
+            conn.execute('UPDATE practice_events SET payload=? WHERE id=?',
+                         (json.dumps(data, ensure_ascii=False), r[0]))
+            changed += 1
+    if changed:
+        conn.commit()
+    return changed
+
+
 def _migrate(conn):
     """Anade columnas nuevas a tablas existentes (bases de datos antiguas)."""
     # Session log: wall clock and per-exercise clock (added after 3-b).
@@ -1044,6 +1198,8 @@ def _migrate(conn):
     _migrate_songbook_status_preview(conn)
     _migrate_songbook_drop_columns(conn)
     _migrate_songbook_media_kind_free(conn)
+    # Media references become ROOT-relative so the folder is portable.
+    _migrate_media_paths(conn)
     # fretboard_cell_stats: `mode` joins the unique key so each mode keeps its own
     # timings (the grade uses a different speed scale per mode). Old rows -> ''.
     ccols = [r[1] for r in conn.execute('PRAGMA table_info(fretboard_cell_stats)').fetchall()]
@@ -1314,7 +1470,8 @@ def update_routine(conn, rid, data):
     if data.get('finish_kind') is not None:
         conn.execute('UPDATE routines SET finish_kind=? WHERE id=?', (data['finish_kind'], rid))
     if data.get('finish_url') is not None:
-        conn.execute('UPDATE routines SET finish_url=? WHERE id=?', (data['finish_url'], rid))
+        conn.execute('UPDATE routines SET finish_url=? WHERE id=?',
+                     (media_store(data['finish_url']), rid))
     if data.get('finish_label') is not None:
         conn.execute('UPDATE routines SET finish_label=? WHERE id=?', (data['finish_label'], rid))
     if data.get('finish_bpm') is not None:
@@ -1525,7 +1682,8 @@ def _scan_folder(path, exts=AUDIO_EXTS):
             for fn in sorted(files):
                 if fn.lower().endswith(exts):
                     fp = os.path.join(root, fn)
-                    songs.append({'path': fp, 'rel': os.path.relpath(fp, path),
+                    songs.append({'path': _rel_inside_root(fp) or fp,
+                                  'rel': os.path.relpath(fp, path),
                                   'title': os.path.splitext(fn)[0],
                                   'dur': media_duration.duration_seconds(fp)})
     except Exception:  # noqa: BLE001
@@ -1547,13 +1705,13 @@ def _is_media_allowed(conn, target):
         if not url:
             continue
         if r['kind'] in ('folder', 'video_folder'):
-            fp = os.path.abspath(url)
-            if ap == fp or ap.startswith(fp + os.sep):
+            fp = media_abs(url)
+            if fp and (ap == fp or ap.startswith(fp + os.sep)):
                 return True
         elif r['kind'] in ('song', 'audio', 'video'):
-            if not url.lower().startswith(('http://', 'https://', 'file://')):
-                if ap == os.path.abspath(url):
-                    return True
+            up = media_abs(url)
+            if up and ap == up:
+                return True
     return False
 
 
@@ -1566,12 +1724,10 @@ def _item_media_duration(kind, url):
     """
     if kind not in ('song', 'audio', 'video'):
         return 0
-    url = (url or '').strip()
-    if not url or url.lower().startswith(('http://', 'https://', 'file://')):
+    ab = media_abs(url)
+    if not ab or not os.path.isfile(ab):
         return 0
-    if not os.path.isfile(url):
-        return 0
-    return media_duration.duration_seconds(url)
+    return media_duration.duration_seconds(ab)
 
 
 def api_sections(conn):
@@ -2050,12 +2206,12 @@ def create_section_item(conn, sid, data):
     kind = data.get('kind') or 'external'
     label = data.get('label') or ''
     tag = data.get('tag') or ''
-    url = data.get('url') or ''
+    url = media_store(data.get('url') or '')
     meta = data.get('meta') or {}
     if kind == 'folder' and url:
-        meta['songs'] = _scan_folder(url)
+        meta['songs'] = _scan_folder(media_abs(url))
     elif kind == 'video_folder' and url:
-        meta['videos'] = _scan_folder(url, VIDEO_EXTS)
+        meta['videos'] = _scan_folder(media_abs(url), VIDEO_EXTS)
     pos = conn.execute(
         'SELECT COALESCE(MAX(position), -1) + 1 FROM section_items WHERE section_id=?', (sid,)
     ).fetchone()[0]
@@ -2074,6 +2230,8 @@ def update_item(conn, iid, data):
         return None
     kind = data.get('kind', row['kind'])
     url = data.get('url', row['url'])
+    if data.get('url') is not None:
+        url = media_store(url)
     if data.get('label') is not None:
         conn.execute('UPDATE section_items SET label=? WHERE id=?', (data['label'], iid))
     if data.get('tag') is not None:
@@ -2090,10 +2248,11 @@ def update_item(conn, iid, data):
                      (json.dumps(data['meta'], ensure_ascii=False), iid))
     elif kind == 'folder' and url and url != row['url']:
         conn.execute('UPDATE section_items SET meta_json=? WHERE id=?',
-                     (json.dumps({'songs': _scan_folder(url)}, ensure_ascii=False), iid))
+                     (json.dumps({'songs': _scan_folder(media_abs(url))},
+                                 ensure_ascii=False), iid))
     elif kind == 'video_folder' and url and url != row['url']:
         conn.execute('UPDATE section_items SET meta_json=? WHERE id=?',
-                     (json.dumps({'videos': _scan_folder(url, VIDEO_EXTS)},
+                     (json.dumps({'videos': _scan_folder(media_abs(url), VIDEO_EXTS)},
                                  ensure_ascii=False), iid))
     conn.commit()
     return {'updated': iid}
@@ -2161,8 +2320,8 @@ def refresh_item_folder(conn, iid):
     key, exts = (('songs', AUDIO_EXTS) if row['kind'] == 'folder'
                  else ('videos', VIDEO_EXTS))
     old = json.loads(row['meta_json'] or '{}').get(key, [])
-    titles = {s.get('path'): s.get('title') for s in old}
-    new = _scan_folder(row['url'] or '', exts)
+    titles = {media_store(s.get('path') or ''): s.get('title') for s in old}
+    new = _scan_folder(media_abs(row['url'] or ''), exts)
     for s in new:
         if titles.get(s['path']):
             s['title'] = titles[s['path']]
@@ -2286,6 +2445,7 @@ def set_exercise_resources(conn, cid, resources):
         return {'error': err}
     conn.execute('DELETE FROM catalog_exercise_resources WHERE catalog_exercise_id=?', (cid,))
     for pos, res in enumerate(clean):
+        res['url'] = media_store(res.get('url') or '')
         cfg_text = _cfg_text(res.get('cfg'))
         row = conn.execute(
             'SELECT id FROM resources WHERE kind=? AND url=? AND bpm=? AND label=? AND cfg=?',
@@ -4924,7 +5084,7 @@ def _sb_replace_media(conn, sid, items):
             'INSERT INTO songbook_media(song_id, kind, role, url, label,'
             ' duration_seconds, offset_seconds, is_primary, position, meta_json)'
             ' VALUES(?,?,?,?,?,?,?,?,?,?)',
-            (sid, it['kind'], it['role'], it['url'], it['label'],
+            (sid, it['kind'], it['role'], media_store(it.get('url') or ''), it['label'],
              it['duration_seconds'], offset, it['is_primary'], pos, it['meta_json']))
 
 

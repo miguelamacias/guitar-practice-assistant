@@ -519,35 +519,12 @@ def write_mp3_tags(path, title=None, artist=None, album=None,
 
 
 def media_path(value):
-    """Extract an absolute local file from /api/media?path=... or a path."""
-    value = (value or '').strip()
-    if not value:
-        return ''
-    if value.startswith('/api/media'):
-        parsed = urlparse(value)
-        qs = parse_qs(parsed.query)
-        return unquote((qs.get('path') or [''])[0])
-    if value.startswith('http://') or value.startswith('https://'):
-        parsed = urlparse(value)
-        if parsed.path == '/api/media':
-            qs = parse_qs(parsed.query)
-            return unquote((qs.get('path') or [''])[0])
-        return ''
-    # `file:///D:/x.pdf`: the same real file, no server in between.
-    if value.startswith('file://'):
-        parsed = urlparse(value)
-        path = unquote(parsed.path or '')
-        if len(path) >= 3 and path[0] == '/' and path[2] == ':':
-            path = path[1:]                      # /D:/x -> D:/x
-        return path
-    # Windows drive paths (urlparse would treat "D:" as a scheme).
-    if len(value) >= 3 and value[1] == ':' and value[2] in ('\\', '/'):
-        return value
-    if value.startswith('\\\\'):
-        return value
-    if os.path.isabs(value):
-        return value
-    return ''
+    """Extract an absolute local file from /api/media?path=... or a path.
+
+    The stored forms are ROOT-relative (or legacy absolute); db.media_abs does
+    the resolution so the folder stays portable.
+    """
+    return db.media_abs(value)
 
 
 def validate_mp3(conn, path):

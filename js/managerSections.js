@@ -951,7 +951,7 @@
                 inp.value = sng.title || ''; inp.dataset.path = sng.path; ln.appendChild(inp);
                 inp.addEventListener('change', function () { saveItem(it, { meta: itemMetaFromRow(it, row) }); });
                 const previewBtn = mkBtn('', 'Preview', null, function () {
-                    window.open('/api/media?path=' + encodeURIComponent(sng.path), '_blank');
+                    GPH.api.openExternal('/api/media?path=' + encodeURIComponent(sng.path));
                 });
                 previewBtn.innerHTML = GPH.icons.get('play');
                 ln.appendChild(previewBtn);

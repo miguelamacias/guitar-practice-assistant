@@ -129,19 +129,8 @@
         }).then(function (r) {
             authUrl = r.auth_url || '';
             if (!authUrl) throw new Error('No authorization URL');
-            const w = window.open(authUrl, '_blank', 'noopener');
-            if (!w) {
-                const el = $('lastfmStatus');
-                if (el) {
-                    el.textContent = 'Open this URL to authorize: ';
-                    const a = document.createElement('a');
-                    a.href = authUrl; a.target = '_blank'; a.rel = 'noopener';
-                    a.textContent = authUrl;
-                    el.appendChild(a);
-                }
-            } else {
-                setStatus('Waiting for authorization…');
-            }
+            GPH.api.openExternal(authUrl);
+            setStatus('Waiting for authorization…');
             stopPolling();
             pollAuth(0);
         }).catch(function (e) {

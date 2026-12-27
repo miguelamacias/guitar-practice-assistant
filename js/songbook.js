@@ -476,7 +476,7 @@
             return;
         }
         if (media.kind === 'external') {
-            window.open(media.url, '_blank', 'noopener');
+            GPH.api.openExternal(media.url);
             return;
         }
         if (media.kind === 'video') {

@@ -7,11 +7,15 @@
    stylesheets is one of these tokens.
    =================================================================== */
 :root {
-    --bg-color: #0d0d0d;
+    /* Dark greys, not black: on a bright screen the old near-black page read as
+       a hole. The scale keeps the same order (page < well < block < field) and
+       the text contrasts stay at 12x or more; muted/dim were re-checked on the
+       lifted surfaces. */
+    --bg-color: #141414;
     /* Four surfaces: page, block, control, well. */
-    --surface: #151515;
-    --surface-field: #1c1c1c;
-    --surface-sunk: #101010;
+    --surface: #1c1c1c;
+    --surface-field: #232323;
+    --surface-sunk: #181818;
     /* Three hairlines and one wash. */
     --line: rgba(255, 255, 255, 0.08);
     --line-soft: rgba(255, 255, 255, 0.06);
@@ -22,7 +26,7 @@
     --text-color: #e0e0e0;
     --text-soft: #bdbdbd;
     --muted: #8a8a8a;
-    --muted-dim: #6f6f6f;
+    --muted-dim: #7a7a7a;
     /* Radii: row, card, board. */
     --r-row: 6px;
     --r-card: 8px;
@@ -40,13 +44,13 @@
     --fs-hero: 3rem;
     /* Aliases kept for the blocks that read them. */
     --card-bg: var(--surface);
-    --hover-bg: #1d1d1d;
+    --hover-bg: #252525;
     /* Monospace stack for the exercise note: the user lines its figures up in
        columns with spaces, and only a fixed-width font keeps them aligned.
        Cascadia Mono ships with Windows 11; Fira Mono and Consolas are fallbacks. */
     --font-mono: "Cascadia Mono", "Fira Mono", Consolas, "Courier New", monospace;
     /* Hover background for list rows (links, folders, widgets) */
-    --row-hover: #1d1d1d;
+    --row-hover: #252525;
     /* The shipped accent (matches settings.DEFAULTS.accent_color). Both pages
        paint the stored one as an inline style on <html> before this loads, so
        this value is only the fallback for a first start. */

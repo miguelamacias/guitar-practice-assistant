@@ -11,6 +11,9 @@
     // localStorage key -> settings key
     const MAP = {
         'gph_metro_bpm': 'ui_metro_bpm',
+        'gph_metro_sig': 'ui_metro_sig',
+        'gph_metro_subdiv': 'ui_metro_subdiv',
+        'gph_metro_accent': 'ui_metro_accent',
         'gph_drum_bpm': 'ui_drum_bpm',
         'gph_drum_state': 'ui_drum_state',
         'gph_delay_bpm': 'ui_delay_bpm',
@@ -18,7 +21,10 @@
         'gph_theory_state': 'ui_theory_state',
         'gph_chord_diagrams_state': 'ui_chord_diagrams_state',
         'gph_subfolder_collapsed': 'ui_subfolder_collapsed',
-        'gph_section_collapsed': 'ui_section_collapsed'
+        'gph_section_collapsed': 'ui_section_collapsed',
+        'gphStatsPrefs': 'ui_stats_prefs',
+        'gph_transpose_input': 'ui_transpose_input',
+        'gph_transpose_semitones': 'ui_transpose_semitones'
     };
 
     const RESTORED_FLAG = 'gphPrefsRestored';

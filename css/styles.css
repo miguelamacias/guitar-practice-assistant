@@ -3321,7 +3321,7 @@ body.manager-open { overflow: hidden; }
     color: var(--muted, var(--muted));
 }
 .sb-chart-text {
-    margin: 4px 0 0; background: #131313; border: 1px solid var(--line-soft);
+    margin: 4px 0 0; background: var(--surface-sunk); border: 1px solid var(--line-soft);
     border-radius: var(--r-row); padding: 10px 12px; color: var(--text-color);
     font-family: Consolas, "Courier New", monospace; font-size: var(--fs-body); line-height: 1.5;
     white-space: pre; overflow-x: auto;
@@ -3523,7 +3523,7 @@ body.manager-open { overflow: hidden; }
    --bd- on purpose: this pass only dresses the board, the rest of the app keeps
    its own values until the style phase touches each zone. */
 :root {
-    --bd-surface: #151515;
+    --bd-surface: #1c1c1c;
     --bd-line: var(--line);
     --bd-muted: var(--muted);
     --bd-r: 8px;
