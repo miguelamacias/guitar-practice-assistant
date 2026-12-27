@@ -15,8 +15,11 @@
         } catch (e) { /* private mode: the CSS default is the shipped one */ }
     </script>
     <!-- Icons: the SVG for the tab (crisp), raster PNGs for the paths that do not use
-         SVG (Firefox bookmark and site icons) and the .ico served at /favicon.ico. -->
+         SVG (Firefox bookmark and site icons), the 256 PNG for the window icon of the
+         Edge app window (with only the 32 one the taskbar icon looked pixelated) and
+         the .ico served at /favicon.ico. -->
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=5">
+    <link rel="icon" type="image/png" sizes="256x256" href="favicon-256x256.png?v=1">
     <link rel="icon" type="image/png" sizes="96x96" href="favicon-96x96.png?v=1">
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png?v=1">
     <link rel="apple-touch-icon" sizes="180x180" href="favicon-180x180.png?v=1">
