@@ -717,14 +717,14 @@
     }
 
     // The figure a sidebar row shows: the planned time while the routine runs (with
-    // the extra time being recorded on top, once the plan is over), the stopwatch
-    // for the materials played in this session (free or extra), and the real time
-    // of the routine's own items once the card is in extra mode.
+    // the extra time being recorded on top, once the plan is over) and the stopwatch
+    // for the materials played in this session (free or extra). A routine row keeps
+    // the plan + extra form in extra mode too: switching it to a running stopwatch
+    // there read as a counter that would not stop.
     function rowDurationText(idx, ex) {
         if (freeMode || isExtraIndex(idx)) return fmtStopwatch(freeElapsedSeconds(idx));
         const plan = (ex && ex.tiempo) || 0;
         const real = Math.round(elapsedFor(idx, ex));
-        if (extraMode) return fmtStopwatch(real);
         // "2 (+2) min": the extra time is already being recorded, so it shows here
         // as it happens instead of only in the history afterwards. One unit for the
         // whole figure — "2 min (+2 min)" repeated the word for nothing.
