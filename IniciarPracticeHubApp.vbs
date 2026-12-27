@@ -56,9 +56,12 @@ If Not fso.FileExists(edge) Then
     edge = WshShell.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\Microsoft\Edge\Application\msedge.exe"
 End If
 If fso.FileExists(edge) Then
-    ' --start-maximized: la ventana de app se abre a pantalla completa (los laterales
-    ' libres del layout son donde viven el video y el cronometro auxiliar).
     WshShell.Run """" & edge & """ --app=" & APP_URL & " --start-maximized", 1, False
+    ' El flag --start-maximized no es fiable si Edge ya tenia proceso vivo (la
+    ' ventana sale a media pantalla). PracticeHubMaximize.ps1 espera a la ventana
+    ' y la maximiza con ShowWindow: ahi viven el video y el cronometro auxiliar.
+    WshShell.Run "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File """ & _
+        scriptDir & "\PracticeHubMaximize.ps1""", 0, False
 Else
     ' Sin Edge: el navegador predeterminado, como hasta ahora.
     WshShell.Run APP_URL
