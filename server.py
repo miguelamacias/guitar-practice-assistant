@@ -5,7 +5,7 @@ La capa de datos (esquema, seed y CRUD) vive en db.py.
 
 Uso:  python server.py [puerto]
 """
-import os, sys, re, functools, mimetypes, subprocess, threading, json, unicodedata
+import os, sys, re, functools, mimetypes, subprocess, threading, json, unicodedata, webbrowser
 import base64, hashlib, shutil, traceback
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, unquote, parse_qs, urlencode, quote
@@ -988,6 +988,8 @@ class Handler(SimpleHTTPRequestHandler):
                     pick_dialog('file', bool(data.get('audio')), bool(data.get('video')))))
             if path == '/api/open' and method == 'POST':
                 return self._open_path(conn, data)
+            if path == '/api/open-external' and method == 'POST':
+                return self._open_external(data)
 
             m = re.fullmatch(r'/api/routines/(\d+)/duplicate', path)
             if m and method == 'POST':
@@ -1287,6 +1289,26 @@ class Handler(SimpleHTTPRequestHandler):
             return self._send_json({'error': 'open_failed', 'detail': str(exc)}, 500)
         winflash.flash_new_window(before)
         return self._send_json({'ok': True, 'path': target})
+
+    def _open_external(self, data):
+        """Open an http(s) URL in the system's default browser.
+
+        The Edge app window (IniciarPracticeHubApp.vbs) shows the UI in an engine
+        that is not the browser the user browses with: window.open there raises
+        an Edge tab. Handing the URL to the server lets Windows open it with the
+        default browser instead (only http/https; anything else is refused).
+        """
+        url = str(data.get('url') or '').strip()
+        parts = urlparse(url)
+        if parts.scheme not in ('http', 'https') or not parts.netloc:
+            return self._send_json({'error': 'invalid_url'}, 400)
+        before = winflash.top_windows()
+        try:
+            webbrowser.open(url)
+        except Exception as exc:  # noqa: BLE001
+            return self._send_json({'error': 'open_failed', 'detail': str(exc)}, 500)
+        winflash.flash_new_window(before)
+        return self._send_json({'ok': True, 'url': url})
 
     def _serve_cover(self):
         """Serve the embedded ID3 cover for an allowed local MP3."""

@@ -3517,7 +3517,7 @@
                 GPH.videoPlayer.open(url, liveLabel(url) || r.finish_label || 'Video');
             }
         } else if (kind === 'external') {
-            if (url) window.open(url, '_blank');
+            if (url) GPH.api.openExternal(url);
         } else if (kind === 'file') {
             // A local file is opened by the server (system app), not in a browser tab:
             // a PDF would hijack the page and a .gp would just download.

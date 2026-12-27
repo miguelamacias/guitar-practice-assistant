@@ -30,6 +30,31 @@
         return r.json();
     }
 
-    GPH.api = { loadState, getSections, getSectionGroups };
+    async function openExternal(url) {
+        if (!url) return;
+        let target;
+        try {
+            target = new URL(String(url), location.href).href;
+        } catch (e) {
+            return;
+        }
+        // In the Edge app window window.open would raise an Edge tab: the server
+        // hands the URL to the system's default browser. Served from another
+        // machine (tablet) there is no local browser to ask: plain window.open.
+        const local = ['localhost', '127.0.0.1', '[::1]'].indexOf(location.hostname) >= 0;
+        if (local) {
+            try {
+                const res = await fetch('/api/open-external', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: target }),
+                });
+                if (res.ok) return;
+            } catch (e) { /* server unreachable: fall through */ }
+        }
+        window.open(target, '_blank', 'noopener');
+    }
+
+    GPH.api = { loadState, getSections, getSectionGroups, openExternal };
 
 })(window.GPH = window.GPH || {});
