@@ -2538,6 +2538,37 @@ body.manager-open { overflow: hidden; }
 .song-foot { font-size: var(--fs-micro); color: var(--muted-dim); text-align: right; margin-top: 6px; }
 .song-result[hidden], .song-candidates[hidden] { display: none; }
 
+/* ---- Widget Last.fm Scrobbler ---- */
+.scrobble-widget { display: flex; flex-direction: column; gap: 8px; background: none; border: 0; padding: 0; margin: 0; }
+.scrobble-note { font-size: var(--fs-label); color: var(--muted); }
+.scrobble-note[hidden], .scrobble-body[hidden], .scrobble-pane[hidden] { display: none; }
+.scrobble-body { display: flex; flex-direction: column; gap: 8px; }
+.scrobble-tabs { display: inline-flex; align-self: flex-start; background: var(--wash); border: 1px solid var(--line); border-radius: var(--r-row); overflow: hidden; }
+.scrobble-tab { border: 0; background: transparent; padding: 7px 12px; font: inherit; font-size: var(--fs-label); font-weight: 700; line-height: 1; color: var(--text-soft); white-space: nowrap; cursor: pointer; }
+.scrobble-tab + .scrobble-tab { border-left: 1px solid var(--line); }
+.scrobble-tab:hover { background: var(--line-soft); color: var(--text-strong); }
+.scrobble-tab.is-active { background: var(--line-soft); color: var(--sec-color, var(--accent)); }
+.scrobble-pane { display: flex; flex-direction: column; gap: 6px; }
+.scrobble-filter, .scrobble-input { width: 100%; box-sizing: border-box; background: var(--surface-field); color: var(--text-color); border: 1px solid var(--line-strong); border-radius: var(--r-row); padding: 7px 9px; font-size: var(--fs-body); font-family: inherit; }
+.scrobble-list { display: flex; flex-direction: column; gap: 2px; padding: 4px; background: var(--surface-sunk); border: 1px solid var(--line); border-radius: var(--r-card); max-height: 132px; overflow-y: auto; overflow-x: hidden; }
+.scrobble-pick { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex: 1 1 auto; min-width: 0; box-sizing: border-box; padding: 6px 8px; text-align: left; background: transparent; border: 0; border-radius: var(--r-row); font: inherit; font-size: var(--fs-label); color: var(--text-soft); cursor: pointer; }
+.scrobble-pick:hover { background: var(--line); color: var(--text-strong); }
+.scrobble-pick.is-selected { background: var(--line); color: var(--text-strong); box-shadow: inset 2px 0 0 var(--sec-color, var(--accent)); }
+.scrobble-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scrobble-meta { flex: 0 0 auto; font-size: var(--fs-micro); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.scrobble-row { display: flex; align-items: stretch; gap: 2px; }
+.scrobble-again { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; padding: 0 7px; line-height: 0; }
+.scrobble-again .ico { width: 16px; height: 16px; }
+.scrobble-empty { padding: 4px 8px; font-size: var(--fs-label); color: var(--muted); }
+.scrobble-form { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.scrobble-field { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; column-gap: 8px; }
+.scrobble-label { text-align: left; font-size: var(--fs-label); color: var(--muted); }
+.scrobble-actions { display: flex; align-items: center; gap: 10px; }
+.scrobble-msg { flex: 1 1 auto; min-width: 0; font-size: var(--fs-label); color: var(--muted); line-height: 1.25; }
+.scrobble-msg.is-err { color: #ff8888; }
+.scrobble-msg.is-ok { color: var(--accent-green); }
+.scrobble-go[disabled] { opacity: 0.55; cursor: default; }
+
 /* ---- Widget Chord Transposer ---- */
 .transposer-widget { background: none; border: 0; padding: 0; margin: 0; }
 .transposer-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
@@ -3577,9 +3608,11 @@ body.manager-open { overflow: hidden; }
 }
 /* No board heading: the strip icon already names it. */
 
-/* Subsection headers: one card for a list, a widget or a link (D19). */
+/* Subsection headers: one card for a list, a widget or a link (D19). 170px
+   lets six cards share a row at the board's usual width when their names fit;
+   a longer name keeps its ellipsis instead of forcing a wrap. */
 .bd-grid {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
     gap: var(--bd-gap);
 }
 .bd-card {
@@ -3686,6 +3719,7 @@ body.manager-open { overflow: hidden; }
 .bd-tile-song { --bd-widget-max: 100%; }
 .bd-tile-transposer { --bd-widget-max: 100%; }
 .bd-tile-guitars { --bd-widget-max: 100%; }
+.bd-tile-scrobble { --bd-widget-max: 100%; }
 .bd-tile .notes-widget, .bd-tile .delay-widget,
 .bd-tile .song-widget, .bd-tile .transposer-widget { margin: 0; }
 .bd-empty { color: var(--bd-muted); font-size: var(--fs-body); padding: 8px 2px; }

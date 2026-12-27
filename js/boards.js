@@ -482,6 +482,7 @@
         else if (key === 'delay') html = W.DELAY_HTML;
         else if (key === 'song') html = W.SONG_HTML;
         else if (key === 'transposer') html = W.TRANSPOSER_HTML;
+        else if (key === 'scrobble') html = W.SCROBBLE_HTML;
         else if (key === 'guitars' && GPH.guitarsWidget) html = GPH.guitarsWidget.HTML;
         if (!html) {
             box.appendChild(el('div', 'bd-empty', 'This tool is not available here yet.'));
@@ -499,6 +500,7 @@
         if (key === 'delay' && W.initDelay) W.initDelay(tile);
         if (key === 'song' && W.initSong) W.initSong(tile);
         if (key === 'transposer' && W.initTransposer) W.initTransposer(tile);
+        if (key === 'scrobble' && W.initScrobble) W.initScrobble(tile);
         if (key === 'guitars' && GPH.guitarsWidget) GPH.guitarsWidget.init(tile);
     }
 

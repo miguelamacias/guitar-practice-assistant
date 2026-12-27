@@ -1027,11 +1027,338 @@
         requestAnimationFrame(autoGrow);   // fallback without ResizeObserver
     }
 
+    // ---- Last.fm Scrobbler — manual scrobbles from the app ------------------
+    const SCROBBLE_HTML = `
+        <div class="scrobble-widget">
+            <div class="scrobble-note" hidden></div>
+            <div class="scrobble-body">
+                <div class="scrobble-tabs" role="tablist" aria-label="Scrobble source">
+                    <button type="button" class="scrobble-tab is-active" data-src="mp3" role="tab" aria-selected="true">App songs</button>
+                    <button type="button" class="scrobble-tab" data-src="recent" role="tab" aria-selected="false">Recent</button>
+                    <button type="button" class="scrobble-tab" data-src="manual" role="tab" aria-selected="false">Manual</button>
+                </div>
+                <div class="scrobble-pane" data-pane="mp3">
+                    <input type="text" class="scrobble-filter" placeholder="Filter by artist or title…" aria-label="Filter by artist or title" autocomplete="off">
+                    <div class="scrobble-list" role="listbox" aria-label="App songs"></div>
+                </div>
+                <div class="scrobble-pane" data-pane="recent" hidden>
+                    <div class="scrobble-list" role="listbox" aria-label="Recent scrobbles on Last.fm"></div>
+                </div>
+                <div class="scrobble-pane" data-pane="manual" hidden></div>
+                <form class="scrobble-form" novalidate autocomplete="off">
+                    <label class="scrobble-field"><span class="scrobble-label">Artist</span><input type="text" class="scrobble-input sc-artist" maxlength="200"></label>
+                    <label class="scrobble-field"><span class="scrobble-label">Title</span><input type="text" class="scrobble-input sc-title" maxlength="200"></label>
+                    <label class="scrobble-field"><span class="scrobble-label">Album</span><input type="text" class="scrobble-input sc-album" maxlength="200"></label>
+                    <div class="scrobble-actions">
+                        <button type="submit" class="metro-btn scrobble-go">Scrobble</button>
+                        <span class="scrobble-msg" aria-live="polite"></span>
+                    </div>
+                </form>
+            </div>
+        </div>`;
+
+    function initScrobbleWidget(content) {
+        const noteEl = content.querySelector('.scrobble-note');
+        const bodyEl = content.querySelector('.scrobble-body');
+        const tabsEl = content.querySelector('.scrobble-tabs');
+        const filterEl = content.querySelector('.scrobble-filter');
+        const mp3List = content.querySelector('.scrobble-pane[data-pane="mp3"] .scrobble-list');
+        const recentList = content.querySelector('.scrobble-pane[data-pane="recent"] .scrobble-list');
+        const formEl = content.querySelector('.scrobble-form');
+        const artistEl = content.querySelector('.sc-artist');
+        const titleEl = content.querySelector('.sc-title');
+        const albumEl = content.querySelector('.sc-album');
+        const goBtn = content.querySelector('.scrobble-go');
+        const msgEl = content.querySelector('.scrobble-msg');
+        if (!bodyEl || !formEl || !artistEl || !titleEl || !mp3List || !recentList) return;
+
+        const POLL_MS = [700, 1400, 2100, 3000, 4000, 5500, 7000];
+        let songs = [];            // App songs candidates: {path, artist, title, album, duration}
+        let songsError = '';
+        let songsLoading = true;
+        let recent = [];           // Recent scrobbles: {artist, track, album, played_at}
+        let recentError = '';
+        let recentLoading = false;
+        let sel = null;            // {key, path, duration} of the picked row
+        let busy = false;
+
+        function msg(text, kind) {
+            if (!msgEl) return;
+            msgEl.textContent = text || '';
+            msgEl.className = 'scrobble-msg' + (kind ? ' is-' + kind : '');
+        }
+        function setBusy(on) {
+            busy = !!on;
+            if (goBtn) goBtn.disabled = busy;
+        }
+        function emptyEl(text) {
+            const d = document.createElement('div');
+            d.className = 'scrobble-empty';
+            d.textContent = text;
+            return d;
+        }
+        function span(cls, text) {
+            const s = document.createElement('span');
+            s.className = cls;
+            s.textContent = text;
+            return s;
+        }
+        function fmtDur(sec) {
+            const s = Math.max(0, Math.round(sec || 0));
+            return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+        }
+        function fmtClock(ts) {
+            const d = new Date((ts || 0) * 1000);
+            return String(d.getHours()).padStart(2, '0') + ':' +
+                String(d.getMinutes()).padStart(2, '0');
+        }
+        function showNote(text) {
+            if (noteEl) { noteEl.textContent = text; noteEl.hidden = false; }
+            bodyEl.hidden = true;
+        }
+        function fillForm(artist, title, album) {
+            artistEl.value = artist || '';
+            titleEl.value = title || '';
+            albumEl.value = album || '';
+        }
+        function clearPick() {
+            if (!sel) return;
+            sel = null;
+            renderSongs();
+            renderRecent();
+        }
+        // ---- App songs list ----
+        function renderSongs() {
+            mp3List.textContent = '';
+            if (songsLoading) { mp3List.appendChild(emptyEl('Loading…')); return; }
+            if (songsError) {
+                mp3List.appendChild(emptyEl('Could not load app songs: ' + songsError));
+                return;
+            }
+            if (!songs.length) {
+                mp3List.appendChild(emptyEl('No app songs with ID3 tags and 2:00+ yet.'));
+                return;
+            }
+            const q = (filterEl && filterEl.value ? filterEl.value : '').trim().toLowerCase();
+            const rows = songs.filter(function (s) {
+                return !q || (s.artist + ' ' + s.title).toLowerCase().indexOf(q) >= 0;
+            });
+            if (!rows.length) { mp3List.appendChild(emptyEl('No songs match the filter.')); return; }
+            rows.forEach(function (s) {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'scrobble-pick' + (sel && sel.key === 'mp3:' + s.path ? ' is-selected' : '');
+                b.appendChild(span('scrobble-name', s.artist + ' \u2014 ' + s.title));
+                b.appendChild(span('scrobble-meta', fmtDur(s.duration) + ' \u00b7 ' + s.album));
+                b.addEventListener('click', function () {
+                    sel = { key: 'mp3:' + s.path, path: s.path, duration: s.duration || 0 };
+                    fillForm(s.artist, s.title, s.album);
+                    msg('');
+                    renderSongs();
+                    renderRecent();
+                });
+                mp3List.appendChild(b);
+            });
+        }
+
+        function loadSongs() {
+            songsLoading = true;
+            songsError = '';
+            renderSongs();
+            fetch('/api/lastfm/mp3s', { cache: 'no-store' })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    songsLoading = false;
+                    songs = (d && d.tracks) || [];
+                    renderSongs();
+                })
+                .catch(function () {
+                    songsLoading = false;
+                    songs = [];
+                    songsError = 'local server unreachable';
+                    renderSongs();
+                });
+        }
+        // ---- Recent scrobbles list ----
+        function renderRecent() {
+            recentList.textContent = '';
+            if (recentLoading) { recentList.appendChild(emptyEl('Loading…')); return; }
+            if (recentError) {
+                recentList.appendChild(emptyEl('Could not load recent scrobbles: ' + recentError));
+                return;
+            }
+            if (!recent.length) { recentList.appendChild(emptyEl('No recent scrobbles.')); return; }
+            recent.forEach(function (r, idx) {
+                const row = document.createElement('div');
+                row.className = 'scrobble-row';
+                const pick = document.createElement('button');
+                pick.type = 'button';
+                pick.className = 'scrobble-pick' + (sel && sel.key === 'recent:' + idx ? ' is-selected' : '');
+                pick.appendChild(span('scrobble-name', r.artist + ' \u2014 ' + r.track));
+                pick.appendChild(span('scrobble-meta', fmtClock(r.played_at)));
+                pick.addEventListener('click', function () {
+                    sel = { key: 'recent:' + idx, path: '', duration: 0 };
+                    fillForm(r.artist, r.track, r.album);
+                    msg('');
+                    renderSongs();
+                    renderRecent();
+                });
+                const again = document.createElement('button');
+                again.type = 'button';
+                again.className = 'metro-btn scrobble-again';
+                again.title = 'Scrobble again';
+                again.setAttribute('aria-label', 'Scrobble again \u2014 ' + r.artist + ' \u2014 ' + r.track);
+                again.innerHTML = icon('reset');
+                again.addEventListener('click', function () {
+                    send({ artist: r.artist, title: r.track, album: r.album || '' });
+                });
+                row.appendChild(pick);
+                row.appendChild(again);
+                recentList.appendChild(row);
+            });
+        }
+
+        function loadRecent() {
+            recentLoading = true;
+            recentError = '';
+            renderRecent();
+            fetch('/api/lastfm/recent?limit=25', { cache: 'no-store' })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    recentLoading = false;
+                    if (d && d.ok) {
+                        recent = d.tracks || [];
+                        recentError = '';
+                    } else {
+                        recent = [];
+                        recentError = (d && d.error) || 'error';
+                    }
+                    renderRecent();
+                })
+                .catch(function () {
+                    recentLoading = false;
+                    recent = [];
+                    recentError = 'local server unreachable';
+                    renderRecent();
+                });
+        }
+        // ---- Send + poll ----
+        function pollStatus(id, label, step) {
+            if (step >= POLL_MS.length) {
+                setBusy(false);
+                msg('Still queued \u2014 it will be sent when Last.fm answers');
+                return;
+            }
+            setTimeout(function () {
+                fetch('/api/lastfm/scrobble-status?id=' + encodeURIComponent(id), { cache: 'no-store' })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (s) {
+                        const st = s && s.status;
+                        if (st === 'sent') {
+                            setBusy(false);
+                            msg('Scrobbled: ' + label, 'ok');
+                            loadRecent();
+                            return;
+                        }
+                        if (st === 'ignored' || st === 'failed' || st === 'needs_auth') {
+                            setBusy(false);
+                            msg(s.last_error || ('Last.fm: ' + st), 'err');
+                            return;
+                        }
+                        pollStatus(id, label, step + 1);
+                    })
+                    .catch(function () { pollStatus(id, label, step + 1); });
+            }, POLL_MS[step]);
+        }
+
+        function send(data) {
+            if (busy) return;
+            setBusy(true);
+            const label = data.artist + ' \u2014 ' + data.title;
+            msg('Queued \u2014 sending to Last.fm\u2026');
+            fetch('/api/lastfm/scrobble-manual', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            })
+                .then(function (r) { return r.json().then(function (d) { return d || {}; }); })
+                .then(function (d) {
+                    if (!d.queued) {
+                        setBusy(false);
+                        msg(d.reason === 'missing_fields'
+                            ? 'Artist and title are required'
+                            : 'Last.fm scrobble not queued (' + (d.reason || d.error || 'error') + ')', 'err');
+                        return;
+                    }
+                    pollStatus(d.id, label, 0);
+                })
+                .catch(function () {
+                    setBusy(false);
+                    msg('Local server unreachable', 'err');
+                });
+        }
+        // ---- Wiring ----
+        if (tabsEl) {
+            tabsEl.querySelectorAll('.scrobble-tab').forEach(function (tab) {
+                tab.addEventListener('click', function () {
+                    const src = tab.dataset.src;
+                    tabsEl.querySelectorAll('.scrobble-tab').forEach(function (t) {
+                        const on = t === tab;
+                        t.classList.toggle('is-active', on);
+                        t.setAttribute('aria-selected', on ? 'true' : 'false');
+                    });
+                    content.querySelectorAll('.scrobble-pane').forEach(function (pane) {
+                        pane.hidden = pane.dataset.pane !== src;
+                    });
+                });
+            });
+        }
+        if (filterEl) filterEl.addEventListener('input', renderSongs);
+        [artistEl, titleEl, albumEl].forEach(function (el) {
+            el.addEventListener('input', clearPick);
+        });
+        formEl.addEventListener('submit', function (e) {
+            e.preventDefault();
+            if (busy) return;
+            const artist = artistEl.value.trim();
+            const title = titleEl.value.trim();
+            if (!artist || !title) {
+                msg('Artist and title are required', 'err');
+                (!artist ? artistEl : titleEl).focus();
+                return;
+            }
+            const data = { artist: artist, title: title, album: albumEl.value.trim() };
+            if (sel && sel.duration) data.duration = sel.duration;
+            if (sel && sel.path) data.path = sel.path;
+            send(data);
+        });
+
+        fetch('/api/lastfm/status', { cache: 'no-store' })
+            .then(function (r) { return r.json(); })
+            .then(function (s) {
+                if (!s || !s.configured) {
+                    showNote('Last.fm is not configured \u2014 Manager \u2192 Settings \u2192 Last.fm scrobbling.');
+                } else if (!s.authenticated) {
+                    showNote('Last.fm is not connected \u2014 press Connect in Manager \u2192 Settings.');
+                } else if (!s.enabled) {
+                    showNote('Scrobbling is off in the Manager \u2014 enable it in Settings.');
+                } else {
+                    if (noteEl) noteEl.hidden = true;
+                    bodyEl.hidden = false;
+                    loadSongs();
+                    loadRecent();
+                }
+            })
+            .catch(function () {
+                showNote('Local server unreachable');
+            });
+    }
+
     GPH.widgets = {
         METRONOME_HTML: METRONOME_HTML, DRUM_HTML: DRUM_HTML,
         NOTES_HTML: NOTES_HTML, DELAY_HTML: DELAY_HTML, SONG_HTML: SONG_HTML,
-        TRANSPOSER_HTML: TRANSPOSER_HTML,
+        TRANSPOSER_HTML: TRANSPOSER_HTML, SCROBBLE_HTML: SCROBBLE_HTML,
         initNotes: initNotesWidget, initDelay: initDelayWidget, initSong: initSongWidget,
-        initTransposer: initTransposerWidget
+        initTransposer: initTransposerWidget, initScrobble: initScrobbleWidget
     };
 })(window.GPH = window.GPH || {});

@@ -82,6 +82,7 @@
         else if (it.url === 'delay') html = GPH.widgets.DELAY_HTML;
         else if (it.url === 'song') html = GPH.widgets.SONG_HTML;
         else if (it.url === 'transposer') html = GPH.widgets.TRANSPOSER_HTML;
+        else if (it.url === 'scrobble') html = GPH.widgets.SCROBBLE_HTML;
         else if (it.url === 'guitars' && GPH.guitarsWidget) html = GPH.guitarsWidget.HTML;
         if (!html) { li.textContent = 'Unknown widget: ' + it.url; return li; }
         if (rendered[it.url]) {
@@ -111,6 +112,7 @@
         if (it.url === 'delay') GPH.widgets.initDelay(content);
         if (it.url === 'song') GPH.widgets.initSong(content);
         if (it.url === 'transposer') GPH.widgets.initTransposer(content);
+        if (it.url === 'scrobble') GPH.widgets.initScrobble(content);
         if (it.url === 'guitars' && GPH.guitarsWidget) GPH.guitarsWidget.init(content);
         return li;
     }
