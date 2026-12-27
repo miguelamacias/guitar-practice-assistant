@@ -55,6 +55,24 @@
         window.open(target, '_blank', 'noopener');
     }
 
+    // Any new-tab anchor that leaves the app (cross-origin http/https) opens in
+    // the default browser, same as openExternal: the Edge app window would
+    // otherwise raise Edge tabs. Only target="_blank" links are taken, so the
+    // in-page handlers keep their clicks (the YouTube items prevent their own);
+    // same-origin links (the Manager opens in a tab) are left alone.
+    document.addEventListener('click', function (ev) {
+        if (ev.defaultPrevented || ev.button !== 0) return;
+        const a = ev.target && ev.target.closest
+            ? ev.target.closest('a[href][target="_blank"]') : null;
+        if (!a) return;
+        let u;
+        try { u = new URL(a.href, location.href); } catch (e) { return; }
+        if (u.protocol !== 'http:' && u.protocol !== 'https:') return;
+        if (u.origin === location.origin) return;
+        ev.preventDefault();
+        openExternal(u.href);
+    });
+
     GPH.api = { loadState, getSections, getSectionGroups, openExternal };
 
 })(window.GPH = window.GPH || {});
