@@ -1,10 +1,17 @@
 ' Lanza Guitar Practice Hub como ventana de app (Edge en modo --app: sin
-' pestanas ni barra de direcciones).
+' pestanas ni barra de direcciones, maximizada).
 ' - Si el servidor no responde en el puerto 8001, lo arranca oculto y espera al ping.
 ' - Despues abre la interfaz en la ventana. Si el servidor no llega a levantar, avisa.
 ' Usa http://localhost:8001 (mismo origen que IniciarPracticeHub.vbs) para no perder
 ' el estado guardado en localStorage (preferencias de UI, sesion en pausa...).
 ' El ping va a 127.0.0.1 para no depender de como resuelva localhost.
+'
+' Icono nitido en la barra de tareas: la ventana --app solo da un icono de 32 px
+' (borroso al 125%), asi que el acceso directo de escritorio / Menu Inicio que
+' lanza este .vbs lleva el icono favicon.ico y el AppUserModelID de la ventana
+' (MSEdge.localhost_/Pracstant/index.html): al fijarla, Windows usa el del acceso
+' directo. Si cambia la URL, el AUMID cambia y hay que leerlo de la ventana
+' (SHGetPropertyStoreForWindow, PKEY_AppUserModel_ID) y ponerlo en el acceso directo.
 Set WshShell = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 
@@ -49,7 +56,9 @@ If Not fso.FileExists(edge) Then
     edge = WshShell.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\Microsoft\Edge\Application\msedge.exe"
 End If
 If fso.FileExists(edge) Then
-    WshShell.Run """" & edge & """ --app=" & APP_URL, 1, False
+    ' --start-maximized: la ventana de app se abre a pantalla completa (los laterales
+    ' libres del layout son donde viven el video y el cronometro auxiliar).
+    WshShell.Run """" & edge & """ --app=" & APP_URL & " --start-maximized", 1, False
 Else
     ' Sin Edge: el navegador predeterminado, como hasta ahora.
     WshShell.Run APP_URL
