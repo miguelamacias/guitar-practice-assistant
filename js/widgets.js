@@ -1027,7 +1027,7 @@
         requestAnimationFrame(autoGrow);   // fallback without ResizeObserver
     }
 
-    // ---- Last.fm Scrobbler — manual scrobbles from the app ------------------
+    // ---- Scrobbler — manual scrobbles from the app (Last.fm / ListenBrainz) --
     const SCROBBLE_HTML = `
         <div class="scrobble-widget">
             <div class="scrobble-note" hidden></div>
@@ -1042,7 +1042,7 @@
                     <div class="scrobble-list" role="listbox" aria-label="App songs"></div>
                 </div>
                 <div class="scrobble-pane" data-pane="recent" hidden>
-                    <div class="scrobble-list" role="listbox" aria-label="Recent scrobbles on Last.fm"></div>
+                    <div class="scrobble-list" role="listbox" aria-label="Recent scrobbles"></div>
                 </div>
                 <div class="scrobble-pane" data-pane="manual" hidden></div>
                 <form class="scrobble-form" novalidate autocomplete="off">
@@ -1056,6 +1056,8 @@
                 </form>
             </div>
         </div>`;
+
+    const SCROBBLE_SERVICES = { lastfm: 'Last.fm', listenbrainz: 'ListenBrainz' };
 
     function initScrobbleWidget(content) {
         const noteEl = content.querySelector('.scrobble-note');
@@ -1165,7 +1167,7 @@
             songsLoading = true;
             songsError = '';
             renderSongs();
-            fetch('/api/lastfm/mp3s', { cache: 'no-store' })
+            fetch('/api/scrobble/mp3s', { cache: 'no-store' })
                 .then(function (r) { return r.json(); })
                 .then(function (d) {
                     songsLoading = false;
@@ -1222,7 +1224,7 @@
             recentLoading = true;
             recentError = '';
             renderRecent();
-            fetch('/api/lastfm/recent?limit=25', { cache: 'no-store' })
+            fetch('/api/scrobble/recent?limit=25', { cache: 'no-store' })
                 .then(function (r) { return r.json(); })
                 .then(function (d) {
                     recentLoading = false;
@@ -1243,31 +1245,47 @@
                 });
         }
         // ---- Send + poll ----
-        function pollStatus(id, label, step) {
+        function svcLabel(keys) {
+            return (keys || []).map(function (k) {
+                return SCROBBLE_SERVICES[k] || k;
+            }).join(', ');
+        }
+
+        function pollStatus(id, label, names, step) {
             if (step >= POLL_MS.length) {
                 setBusy(false);
-                msg('Still queued \u2014 it will be sent when Last.fm answers');
+                msg('Still queued \u2014 it will be sent when ' + svcLabel(names) + ' answers');
                 return;
             }
             setTimeout(function () {
-                fetch('/api/lastfm/scrobble-status?id=' + encodeURIComponent(id), { cache: 'no-store' })
+                fetch('/api/scrobble/status?id=' + encodeURIComponent(id), { cache: 'no-store' })
                     .then(function (r) { return r.ok ? r.json() : null; })
                     .then(function (s) {
-                        const st = s && s.status;
-                        if (st === 'sent') {
+                        const states = {};
+                        names.forEach(function (k) { states[k] = (s && s[k]) || null; });
+                        const failed = names.filter(function (k) {
+                            const st = states[k] && states[k].status;
+                            return st === 'ignored' || st === 'failed' || st === 'needs_auth';
+                        });
+                        if (failed.length) {
                             setBusy(false);
-                            msg('Scrobbled: ' + label, 'ok');
+                            msg(failed.map(function (k) {
+                                return svcLabel([k]) + ': ' +
+                                    ((states[k] && states[k].last_error) || states[k].status);
+                            }).join(' \u00b7 '), 'err');
+                            return;
+                        }
+                        if (names.every(function (k) {
+                            return states[k] && states[k].status === 'sent';
+                        })) {
+                            setBusy(false);
+                            msg('Scrobbled: ' + label + ' (' + svcLabel(names) + ')', 'ok');
                             loadRecent();
                             return;
                         }
-                        if (st === 'ignored' || st === 'failed' || st === 'needs_auth') {
-                            setBusy(false);
-                            msg(s.last_error || ('Last.fm: ' + st), 'err');
-                            return;
-                        }
-                        pollStatus(id, label, step + 1);
+                        pollStatus(id, label, names, step + 1);
                     })
-                    .catch(function () { pollStatus(id, label, step + 1); });
+                    .catch(function () { pollStatus(id, label, names, step + 1); });
             }, POLL_MS[step]);
         }
 
@@ -1275,22 +1293,35 @@
             if (busy) return;
             setBusy(true);
             const label = data.artist + ' \u2014 ' + data.title;
-            msg('Queued \u2014 sending to Last.fm\u2026');
-            fetch('/api/lastfm/scrobble-manual', {
+            msg('Queued \u2014 sending\u2026');
+            fetch('/api/scrobble/manual', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(data)
             })
                 .then(function (r) { return r.json().then(function (d) { return d || {}; }); })
                 .then(function (d) {
-                    if (!d.queued) {
+                    const q = (d.queued && typeof d.queued === 'object') ? d.queued : null;
+                    const names = q ? Object.keys(q).filter(function (k) { return q[k]; }) : [];
+                    if (!names.length) {
                         setBusy(false);
-                        msg(d.reason === 'missing_fields'
-                            ? 'Artist and title are required'
-                            : 'Last.fm scrobble not queued (' + (d.reason || d.error || 'error') + ')', 'err');
+                        if (d.duplicate) {
+                            msg('Already queued \u2014 ' + label, 'ok');
+                        } else {
+                            msg(d.reason === 'missing_fields'
+                                ? 'Artist and title are required'
+                                : 'Scrobble not queued (' + (d.reason || d.error || 'error') + ')', 'err');
+                        }
                         return;
                     }
-                    pollStatus(d.id, label, 0);
+                    const id = (d.ids && d.ids[names[0]]) || '';
+                    if (!id) {
+                        setBusy(false);
+                        msg('Scrobbled: ' + label + ' (' + svcLabel(names) + ')', 'ok');
+                        return;
+                    }
+                    msg('Queued \u2014 sending to ' + svcLabel(names) + '\u2026');
+                    pollStatus(id, label, names, 0);
                 })
                 .catch(function () {
                     setBusy(false);
@@ -1333,21 +1364,23 @@
             send(data);
         });
 
-        fetch('/api/lastfm/status', { cache: 'no-store' })
+        fetch('/api/scrobble/status', { cache: 'no-store' })
             .then(function (r) { return r.json(); })
             .then(function (s) {
-                if (!s || !s.configured) {
-                    showNote('Last.fm is not configured \u2014 Manager \u2192 Settings \u2192 Last.fm scrobbling.');
-                } else if (!s.authenticated) {
-                    showNote('Last.fm is not connected \u2014 press Connect in Manager \u2192 Settings.');
-                } else if (!s.enabled) {
-                    showNote('Scrobbling is off in the Manager \u2014 enable it in Settings.');
-                } else {
-                    if (noteEl) noteEl.hidden = true;
-                    bodyEl.hidden = false;
-                    loadSongs();
-                    loadRecent();
+                const services = (s && s.services) || {};
+                const active = (s && Array.isArray(s.active)) ? s.active : [];
+                const anyConfigured = !!((services.lastfm && services.lastfm.configured) ||
+                    (services.listenbrainz && services.listenbrainz.configured));
+                if (!active.length) {
+                    showNote(anyConfigured
+                        ? 'No scrobbler is active \u2014 connect or enable Last.fm / ListenBrainz in Manager \u2192 Settings.'
+                        : 'No scrobbler is configured \u2014 Manager \u2192 Settings \u2192 Last.fm or ListenBrainz.');
+                    return;
                 }
+                if (noteEl) noteEl.hidden = true;
+                bodyEl.hidden = false;
+                loadSongs();
+                loadRecent();
             })
             .catch(function () {
                 showNote('Local server unreachable');

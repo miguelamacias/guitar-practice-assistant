@@ -1,4 +1,5 @@
-// Last.fm scrobble detector for the integrated <audio> player.
+// Scrobble detector for the integrated <audio> player (Last.fm and/or
+// ListenBrainz: the server decides which services are active).
 // It only reports local MP3s served through /api/media; the server validates
 // the ID3 tags and the final rules again.
 (function (GPH) {
@@ -6,6 +7,7 @@
 
     const FALLBACK_MIN_DURATION = 120;
     const MAX_THRESHOLD = 240;
+    const SERVICE_NAMES = { lastfm: 'Last.fm', listenbrainz: 'ListenBrainz' };
 
     let audio = null;
     let statusEl = null;
@@ -19,6 +21,20 @@
         const m = Math.floor(s / 60);
         const r = s % 60;
         return m + ':' + String(r).padStart(2, '0');
+    }
+
+    function svcLabel(keys) {
+        return (keys || []).map(function (k) { return SERVICE_NAMES[k] || k; }).join(', ');
+    }
+
+    function activeNames() {
+        return (status && Array.isArray(status.active)) ? status.active : [];
+    }
+
+    function anyConfigured() {
+        const s = (status && status.services) || {};
+        return !!((s.lastfm && s.lastfm.configured) ||
+            (s.listenbrainz && s.listenbrainz.configured));
     }
 
     function pathFromUrl(url) {
@@ -51,7 +67,7 @@
     }
 
     function refreshStatus() {
-        return fetch('/api/lastfm/status', { cache: 'no-store' })
+        return fetch('/api/scrobble/status', { cache: 'no-store' })
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (s) { status = s || null; return status; })
             .catch(function () { status = null; return null; });
@@ -82,7 +98,7 @@
         if (!meta || !meta.ok) {
             current.eligible = false;
             const missing = (meta && meta.missing) || [];
-            setIcon('off', 'Last.fm: not scrobbling \u2014 missing ID3 ' +
+            setIcon('off', 'Scrobbling off \u2014 missing ID3 ' +
                 (missing.length ? missing.join(', ') : 'artist/title/album'));
             return;
         }
@@ -94,37 +110,27 @@
         if (!current) return;
         if (!current.path) {
             current.eligible = false;
-            setIcon('off', 'Last.fm: not scrobbling \u2014 not a local MP3');
+            setIcon('off', 'Scrobbling off \u2014 not a local MP3');
             return;
         }
         if (!status) {
-            setIcon('pending', 'Last.fm: checking connection\u2026');
+            setIcon('pending', 'Scrobbling: checking connection\u2026');
             return;
         }
-        if (!status.configured) {
+        if (!activeNames().length) {
             current.eligible = false;
-            setIcon('off', 'Last.fm: not configured (Manager \u2192 Settings)');
-            return;
-        }
-        if (!status.enabled) {
-            current.eligible = false;
-            setIcon('off', 'Last.fm: scrobbling is disabled');
-            return;
-        }
-        if (!status.authenticated) {
-            current.eligible = false;
-            setIcon('off', status.auth_pending
-                ? 'Last.fm: waiting for authorization'
-                : 'Last.fm: not connected');
+            setIcon('off', anyConfigured()
+                ? 'Scrobbling off \u2014 no service active, connect or enable one in Manager \u2192 Settings'
+                : 'Scrobbling off \u2014 no service configured (Manager \u2192 Settings)');
             return;
         }
         if (!current.duration) {
-            setIcon('pending', 'Last.fm: waiting for duration\u2026');
+            setIcon('pending', 'Scrobbling: waiting for duration\u2026');
             return;
         }
         if (current.duration < minDuration()) {
             current.eligible = false;
-            setIcon('off', 'Last.fm: not scrobbling \u2014 track under ' +
+            setIcon('off', 'Scrobbling off \u2014 track under ' +
                 fmtTime(minDuration()) + ' (practice loop)');
             return;
         }
@@ -132,15 +138,15 @@
             applyMeta(current.meta);
             return;
         }
-        setIcon('pending', 'Last.fm: checking ID3 tags\u2026');
+        setIcon('pending', 'Scrobbling: checking ID3 tags\u2026');
         const target = current;
-        fetch('/api/lastfm/track-meta?path=' + encodeURIComponent(current.path), { cache: 'no-store' })
+        fetch('/api/scrobble/track-meta?path=' + encodeURIComponent(current.path), { cache: 'no-store' })
             .then(function (r) { return r.json(); })
             .then(function (meta) { if (current === target) applyMeta(meta); })
             .catch(function () {
                 if (current === target) {
                     current.eligible = false;
-                    setIcon('error', 'Last.fm: could not read track metadata');
+                    setIcon('error', 'Scrobbling: could not read track metadata');
                 }
             });
     }
@@ -167,10 +173,10 @@
         current.playId = current.baseId + ':0';
         seeking = false;
         if (!current.path) {
-            setIcon('off', 'Last.fm: not scrobbling \u2014 not a local MP3');
+            setIcon('off', 'Scrobbling off \u2014 not a local MP3');
             return;
         }
-        setIcon('pending', 'Last.fm: checking connection\u2026');
+        setIcon('pending', 'Scrobbling: checking connection\u2026');
         refreshStatus().then(function () {
             if (!current) return;
             startStatusPoll();
@@ -182,7 +188,7 @@
         current = null;
         seeking = false;
         stopStatusPoll();
-        setIcon('off', 'Last.fm: no local track');
+        setIcon('off', 'Scrobbling: no local track');
     }
 
     function evaluate() {
@@ -190,12 +196,12 @@
         if (!current.eligible) return;
         if (current.duration < minDuration()) {
             current.eligible = false;
-            setIcon('off', 'Last.fm: not scrobbling \u2014 track under ' +
+            setIcon('off', 'Scrobbling off \u2014 track under ' +
                 fmtTime(minDuration()) + ' (practice loop)');
             return;
         }
         if (current.scrobbled) {
-            setIcon('on', 'Last.fm: scrobble queued \u2014 ' + label());
+            setIcon('on', 'Scrobble queued \u2014 ' + label());
             return;
         }
         const threshold = Math.min(current.duration * 0.5, MAX_THRESHOLD);
@@ -203,8 +209,8 @@
             sendScrobble();
             return;
         }
-        setIcon('on', 'Last.fm: active \u2014 "' + label() +
-            '" will scrobble after ' + fmtTime(threshold));
+        setIcon('on', 'Scrobbling (' + svcLabel(activeNames()) + '): active \u2014 "' +
+            label() + '" will scrobble after ' + fmtTime(threshold));
     }
 
     function sendScrobble() {
@@ -212,8 +218,8 @@
         const s = current;
         s.sending = true;
         s.scrobbled = true;
-        setIcon('pending', 'Last.fm: sending scrobble\u2026');
-        fetch('/api/lastfm/scrobble', {
+        setIcon('pending', 'Scrobbling: sending scrobble\u2026');
+        fetch('/api/scrobble', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -226,24 +232,28 @@
         }).then(function (r) { return r.json(); }).then(function (d) {
             s.sending = false;
             if (s !== current) return;
-            if (d && (d.queued || d.duplicate)) {
-                setIcon('on', 'Last.fm: scrobble queued \u2014 ' + label());
+            const q = (d && d.queued && typeof d.queued === 'object') ? d.queued : {};
+            const names = Object.keys(q).filter(function (k) { return q[k]; });
+            if (names.length) {
+                setIcon('on', 'Scrobble queued (' + svcLabel(names) + ') \u2014 ' + label());
+            } else if (d && d.duplicate) {
+                setIcon('on', 'Scrobble already queued \u2014 ' + label());
             } else if (d && d.reason === 'missing_tags') {
                 s.eligible = false;
                 const missing = d.missing || [];
-                setIcon('off', 'Last.fm: not scrobbling \u2014 missing ID3 ' +
+                setIcon('off', 'Scrobbling off \u2014 missing ID3 ' +
                     (missing.length ? missing.join(', ') : 'artist/title/album'));
             } else if (d && d.reason === 'duration_lt_min') {
                 s.eligible = false;
-                setIcon('off', 'Last.fm: not scrobbling \u2014 track under ' +
+                setIcon('off', 'Scrobbling off \u2014 track under ' +
                     fmtTime(minDuration()));
             } else {
-                setIcon('error', 'Last.fm: scrobble not accepted' +
+                setIcon('error', 'Scrobbling: scrobble not accepted' +
                     (d && d.reason ? ' (' + d.reason + ')' : ''));
             }
         }).catch(function () {
             s.sending = false;
-            if (s === current) setIcon('error', 'Last.fm: local server unreachable');
+            if (s === current) setIcon('error', 'Scrobbling: local server unreachable');
         });
     }
 
@@ -265,7 +275,7 @@
         evaluate();
         if (!current.scrobbled && current.eligible) {
             // The iteration ended before the threshold; discard it.
-            setIcon('off', 'Last.fm: loop restarted before the scrobble threshold');
+            setIcon('off', 'Scrobbling: loop restarted before the scrobble threshold');
         }
     }
 
@@ -323,9 +333,9 @@
         current.ended = true;
         if (!current.eligible) return;
         if (current.scrobbled) {
-            setIcon('on', 'Last.fm: scrobble queued \u2014 ' + label());
+            setIcon('on', 'Scrobble queued \u2014 ' + label());
         } else {
-            setIcon('off', 'Last.fm: not scrobbling \u2014 track ended before the threshold');
+            setIcon('off', 'Scrobbling: track ended before the threshold');
         }
     }
 
@@ -333,7 +343,7 @@
         audio = document.getElementById('audioPlayer');
         statusEl = document.getElementById('apScrobble');
         if (!audio || !statusEl) return;
-        setIcon('off', 'Last.fm: no local track');
+        setIcon('off', 'Scrobbling: no local track');
         audio.addEventListener('loadedmetadata', onLoadedMetadata);
         audio.addEventListener('play', onPlay);
         audio.addEventListener('timeupdate', onTimeUpdate);
