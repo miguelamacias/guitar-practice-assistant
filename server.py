@@ -47,12 +47,26 @@ from db import (
 )
 import db as dbmod
 import lastfm
+import listenbrainz
+import scrobbling
 import winflash
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAIN_DB = os.path.join(HERE, 'practice.db')
 SANDBOX_DB = os.path.join(HERE, 'practice_sandbox.db')
 LASTFM_WORKER = None
+LB_WORKER = None
+
+
+def _wake_scrobblers(result):
+    """Wake the workers of the services that got a new queued row."""
+    queued = result.get('queued') if isinstance(result, dict) else None
+    if not isinstance(queued, dict):
+        return
+    if queued.get('lastfm') and LASTFM_WORKER:
+        LASTFM_WORKER.wake()
+    if queued.get('listenbrainz') and LB_WORKER:
+        LB_WORKER.wake()
 ID3_BACKUP_DIR = os.path.join(HERE, 'backups', 'id3')
 # ID3 edits are reversible for the same day only: a corrupt file is noticed
 # immediately, so old full-MP3 copies are deleted at the next daily sweep.
@@ -1086,41 +1100,65 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._send_json(r)
             if path == '/api/lastfm/disconnect' and method == 'POST':
                 return self._send_json(lastfm.disconnect(conn))
-            if path == '/api/lastfm/track-meta' and method == 'GET':
+            # ---- Scrobbling (service-agnostic; fans out to Last.fm and/or
+            # ListenBrainz, see docs/pending-LISTENBRAINZ_PLAN.md) ------------
+            if path == '/api/scrobble/status' and method == 'GET':
+                qs = parse_qs(urlparse(self.path).query)
+                sid = (qs.get('id') or [''])[0]
+                if sid:
+                    r = scrobbling.status_of(conn, sid)
+                    if not r:
+                        return self._send_json({'error': 'not_found'}, 404)
+                    return self._send_json(r)
+                return self._send_json({
+                    'services': {'lastfm': lastfm.status(conn),
+                                 'listenbrainz': listenbrainz.status(conn)},
+                    'active': scrobbling.active_services(conn),
+                    'min_duration': lastfm.MIN_DURATION})
+            if path == '/api/scrobble/track-meta' and method == 'GET':
                 qs = parse_qs(urlparse(self.path).query)
                 value = (qs.get('url') or qs.get('path') or [''])[0]
                 duration = (qs.get('duration') or [None])[0]
                 return self._send_json(lastfm.track_meta(conn, value, duration))
-            if path == '/api/lastfm/scrobble' and method == 'POST':
-                r = lastfm.prepare_scrobble(conn, data)
-                if r.get('queued') and LASTFM_WORKER:
-                    LASTFM_WORKER.wake()
-                return self._send_json(r)
-            if path == '/api/lastfm/mp3s' and method == 'GET':
+            if path == '/api/scrobble/mp3s' and method == 'GET':
                 return self._send_json({'ok': True,
                                         'min_duration': lastfm.MIN_DURATION,
                                         'tracks': lastfm.mp3_candidates(conn)})
-            if path == '/api/lastfm/recent' and method == 'GET':
+            if path == '/api/scrobble/recent' and method == 'GET':
                 qs = parse_qs(urlparse(self.path).query)
                 limit = (qs.get('limit') or ['25'])[0]
-                return self._send_json(lastfm.recent_tracks(conn, limit))
-            if path == '/api/lastfm/scrobble-manual' and method == 'POST':
-                r = lastfm.queue_manual_scrobble(conn, data)
-                if r.get('queued') and LASTFM_WORKER:
-                    LASTFM_WORKER.wake()
-                return self._send_json(r, 200 if r.get('queued') else 422)
-            if path == '/api/lastfm/scrobble-status' and method == 'GET':
-                qs = parse_qs(urlparse(self.path).query)
-                sid = (qs.get('id') or [''])[0]
-                r = lastfm.scrobble_row(conn, sid) if sid else None
-                if not r:
-                    return self._send_json({'error': 'not_found'}, 404)
+                return self._send_json(scrobbling.recent_tracks(conn, limit))
+            if path == '/api/scrobble' and method == 'POST':
+                r = scrobbling.prepare_play(conn, data)
+                _wake_scrobblers(r)
                 return self._send_json(r)
+            if path == '/api/scrobble/manual' and method == 'POST':
+                r = scrobbling.queue_manual(conn, data)
+                _wake_scrobblers(r)
+                return self._send_json(r, 200 if bool(r.get('queued')) else 422)
+
+            # ---- ListenBrainz settings (Manager card) ------------------------
+            if path == '/api/listenbrainz/status' and method == 'GET':
+                return self._send_json(listenbrainz.status(conn))
+            if path == '/api/listenbrainz/config' and method == 'POST':
+                r = listenbrainz.set_config(conn, data)
+                if r.get('configured') and r.get('enabled') and LB_WORKER:
+                    LB_WORKER.wake()
+                return self._send_json(r)
+            if path == '/api/listenbrainz/validate' and method == 'GET':
+                r = listenbrainz.validate_token(conn)
+                if r.get('ok') and LB_WORKER:
+                    LB_WORKER.wake()
+                return self._send_json(r)
+            if path == '/api/listenbrainz/disconnect' and method == 'POST':
+                return self._send_json(listenbrainz.disconnect(conn))
 
             if path == '/api/shutdown' and method == 'POST':
                 def _shutdown():
                     if LASTFM_WORKER:
                         LASTFM_WORKER.stop()
+                    if LB_WORKER:
+                        LB_WORKER.stop()
                     self.server.shutdown()
                 threading.Thread(target=_shutdown, daemon=True).start()
                 return self._send_json({'ok': True})
@@ -1149,7 +1187,7 @@ class Handler(SimpleHTTPRequestHandler):
             m = re.fullmatch(r'/api/settings/([A-Za-z0-9_\-]+)', path)
             if m:
                 key = m.group(1)
-                if key in lastfm.SECRET_SETTINGS:
+                if key in lastfm.SECRET_SETTINGS or key in listenbrainz.SECRET_SETTINGS:
                     return self._send_json({'error': 'forbidden'}, 403)
                 if method == 'GET':
                     if key == AREAS_KEY:
@@ -1417,9 +1455,11 @@ def main():
     init_db()
     _prune_id3_backups()
     _start_id3_backup_cleaner()
-    global LASTFM_WORKER
+    global LASTFM_WORKER, LB_WORKER
     LASTFM_WORKER = lastfm.LastfmWorker(sandbox=_sandbox_mode())
     LASTFM_WORKER.start()
+    LB_WORKER = listenbrainz.ListenBrainzWorker(sandbox=_sandbox_mode())
+    LB_WORKER.start()
     handler = functools.partial(Handler, directory=ROOT)
     with ThreadingHTTPServer(('127.0.0.1', port), handler) as httpd:
         extra = '  [SANDBOX ' + os.path.basename(dbmod.DB_PATH) + ']' if _sandbox_mode() else ''
@@ -1431,6 +1471,8 @@ def main():
         finally:
             if LASTFM_WORKER:
                 LASTFM_WORKER.stop()
+            if LB_WORKER:
+                LB_WORKER.stop()
 
 
 if __name__ == '__main__':

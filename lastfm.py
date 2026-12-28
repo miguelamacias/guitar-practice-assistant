@@ -6,7 +6,6 @@ restart or a network failure never loses a confirmed play.
 """
 import hashlib
 import json
-import math
 import os
 import random
 import threading
@@ -21,7 +20,17 @@ import media_duration
 
 API_URL = 'https://ws.audioscrobbler.com/2.0/'
 AUTH_URL = 'https://www.last.fm/api/auth/'
-USER_AGENT = 'GuitarPracticeHub/1.5.6 (https://github.com/miguelamacias/guitar-practice-assistant)'
+# The version lives in js/settings.js and scrobbling.user_agent() builds the
+# header from it; this constant is the fallback when that cannot be read.
+USER_AGENT = 'GuitarPracticeHub (https://github.com/miguelamacias/guitar-practice-assistant)'
+
+
+def _user_agent():
+    try:
+        import scrobbling
+        return scrobbling.user_agent()
+    except Exception:  # noqa: BLE001
+        return USER_AGENT
 MIN_DURATION = 120                 # "more than 1:59": a 2:00 track is eligible
 MAX_BATCH = 50
 AUTH_TIMEOUT = 300
@@ -644,7 +653,7 @@ def _call(params, secret=None, http_method='GET', timeout=15):
     if secret is not None:
         params['api_sig'] = build_api_sig(params, secret)
     body = urlencode(params).encode('utf-8')
-    headers = {'User-Agent': USER_AGENT, 'Accept': 'application/json'}
+    headers = {'User-Agent': _user_agent(), 'Accept': 'application/json'}
     try:
         if http_method == 'POST':
             headers['Content-Type'] = 'application/x-www-form-urlencoded'
@@ -732,51 +741,6 @@ def auth_status(conn):
 
 
 # ----------------------------- Scrobble queue -----------------------------
-
-def prepare_scrobble(conn, data):
-    """Validate a play reported by the player and queue it when eligible."""
-    now = int(time.time())
-    play_id = str(data.get('play_id') or '').strip()[:64]
-    if not play_id:
-        play_id = uuid.uuid4().hex
-    path = validate_mp3(conn, media_path(data.get('url') or data.get('path')))
-    if not path:
-        return {'queued': False, 'reason': 'not_local_mp3'}
-    tags = read_mp3_tags(path)
-    missing = [k for k in ('artist', 'title', 'album') if not tags.get(k)]
-    if missing:
-        return {'queued': False, 'reason': 'missing_tags', 'missing': missing}
-    try:
-        duration = float(data.get('duration') or 0)
-        played = float(data.get('played_seconds') or 0)
-        started = int(float(data.get('started_at') or 0))
-    except (TypeError, ValueError):
-        return {'queued': False, 'reason': 'bad_numbers'}
-    if not math.isfinite(duration) or not math.isfinite(played):
-        return {'queued': False, 'reason': 'bad_numbers'}
-    if duration < MIN_DURATION:
-        return {'queued': False, 'reason': 'duration_lt_min',
-                'min_duration': MIN_DURATION}
-    threshold = min(duration * 0.5, 240)
-    if played < threshold:
-        return {'queued': False, 'reason': 'not_played_enough',
-                'threshold': round(threshold, 1)}
-    if not started:
-        started = now
-    if started < now - 14 * 86400:
-        return {'queued': False, 'reason': 'too_old'}
-    if started > now + 300:
-        return {'queued': False, 'reason': 'bad_timestamp'}
-    item = {
-        'id': play_id, 'path': path,
-        'artist': tags['artist'], 'track': tags['title'], 'album': tags['album'],
-        'duration': int(round(duration)), 'started_at': started,
-        'played_seconds': int(round(played)),
-    }
-    new = db.lastfm_enqueue_scrobble(conn, item)
-    return {'queued': new, 'id': play_id, 'duplicate': not new,
-            'artist': tags['artist'], 'track': tags['title'], 'album': tags['album']}
-
 
 def scrobble_batch(api_key, api_secret, session_key, rows):
     params = {'method': 'track.scrobble', 'api_key': api_key, 'sk': session_key}
@@ -945,13 +909,9 @@ class LastfmWorker(threading.Thread):
         self._set_error(conn, '')
 
 
-# ----------------------------- Manual scrobble + recent -----------------------------
+# ----------------------------- Recent (app log) + limits -----------------------------
 
 MAX_FIELD = 200
-
-
-def _clean_text(value):
-    return ' '.join(str(value or '').split())[:MAX_FIELD]
 
 
 def _recent_limit(value):
@@ -974,45 +934,3 @@ def recent_tracks(conn, limit=25):
     return {'ok': True,
             'tracks': db.lastfm_recent_sent(conn, _recent_limit(limit))}
 
-
-def queue_manual_scrobble(conn, data):
-    """Validate a manual scrobble from the widget and queue it for the worker."""
-    data = data if isinstance(data, dict) else {}
-    artist = _clean_text(data.get('artist'))
-    track = _clean_text(data.get('title') or data.get('track'))
-    album = _clean_text(data.get('album'))
-    missing = [name for name, value in (('artist', artist), ('title', track))
-               if not value]
-    if missing:
-        return {'queued': False, 'reason': 'missing_fields', 'missing': missing}
-    try:
-        duration = int(float(data.get('duration') or 0))
-    except (TypeError, ValueError):
-        return {'queued': False, 'reason': 'bad_numbers'}
-    duration = max(0, min(86400, duration))
-    path = ''
-    if data.get('path'):
-        path = validate_mp3(conn, media_path(data.get('path'))) or ''
-    # started_at is what _apply() matches responses by: keep it unique among
-    # the rows still waiting to be sent.
-    started_at = int(time.time())
-    for _ in range(30):
-        if not db.lastfm_timestamp_taken(conn, started_at):
-            break
-        started_at += 1
-    item = {
-        'id': 'manual-' + uuid.uuid4().hex, 'path': path,
-        'artist': artist, 'track': track, 'album': album,
-        'duration': duration, 'started_at': started_at, 'played_seconds': 0,
-    }
-    new = db.lastfm_enqueue_scrobble(conn, item)
-    return {'queued': bool(new), 'id': item['id'], 'duplicate': not new,
-            'artist': artist, 'track': track, 'album': album}
-
-
-def scrobble_row(conn, sid):
-    row = db.lastfm_get_scrobble(conn, sid)
-    if not row:
-        return None
-    return {'id': row['id'], 'status': row['status'],
-            'last_error': row.get('last_error') or ''}

@@ -291,6 +291,27 @@ CREATE TABLE IF NOT EXISTS lastfm_scrobbles (
 );
 CREATE INDEX IF NOT EXISTS idx_lastfm_scrobbles_queue
     ON lastfm_scrobbles(status, next_attempt_at);
+-- ListenBrainz listens waiting to be sent: same shape as the Last.fm queue, its
+-- own table so either service can be on, off or removed without touching the
+-- other (docs/pending-LISTENBRAINZ_PLAN.md).
+CREATE TABLE IF NOT EXISTS listenbrainz_listens (
+    id TEXT PRIMARY KEY,
+    path TEXT NOT NULL DEFAULT '',
+    artist TEXT NOT NULL DEFAULT '',
+    track TEXT NOT NULL DEFAULT '',
+    album TEXT NOT NULL DEFAULT '',
+    duration INTEGER NOT NULL DEFAULT 0,
+    started_at INTEGER NOT NULL DEFAULT 0,
+    played_seconds INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_attempt_at INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT DEFAULT '',
+    created_at TEXT DEFAULT (datetime('now')),
+    sent_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_listenbrainz_listens_queue
+    ON listenbrainz_listens(status, next_attempt_at);
 CREATE TABLE IF NOT EXISTS fretboard_stats (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     duration_seconds INTEGER NOT NULL,
@@ -1658,7 +1679,7 @@ WIDGETS = [
     {'key': 'transposer', 'name': 'Chord Transposer'},
     {'key': 'song', 'name': 'Song Info (BPM/Key)'},
     {'key': 'guitars', 'name': 'Guitar Maintenance'},
-    {'key': 'scrobble', 'name': 'Last.fm Scrobbler'},
+    {'key': 'scrobble', 'name': 'Scrobbler'},
 ]
 AUDIO_EXTS = ('.mp3', '.m4a', '.wav', '.ogg', '.flac')
 # Video files a folder lists and a "Local video" item may pick. The browser plays
@@ -3176,12 +3197,15 @@ def lastfm_queue_counts(conn):
     return out
 
 
-def lastfm_timestamp_taken(conn, ts):
-    """True when a queued row already carries that started_at."""
-    row = conn.execute(
-        "SELECT 1 FROM lastfm_scrobbles WHERE started_at=? "
-        "AND status IN ('pending','needs_auth') LIMIT 1", (int(ts),)).fetchone()
-    return row is not None
+def scrobble_timestamp_taken(conn, ts):
+    """True when a queued row in either service already carries that started_at."""
+    for table in ('lastfm_scrobbles', 'listenbrainz_listens'):
+        row = conn.execute(
+            "SELECT 1 FROM " + table + " WHERE started_at=? "
+            "AND status IN ('pending','needs_auth') LIMIT 1", (int(ts),)).fetchone()
+        if row is not None:
+            return True
+    return False
 
 
 def lastfm_get_scrobble(conn, sid):
@@ -3199,6 +3223,67 @@ def lastfm_recent_sent(conn, limit=25):
         (max(1, min(50, int(limit))),)).fetchall()
     return [{'artist': r['artist'], 'track': r['track'], 'album': r['album'],
              'played_at': int(r['started_at'])} for r in rows]
+
+
+# ------------------------- ListenBrainz listen queue -------------------------
+
+def lb_enqueue_listen(conn, item):
+    """Insert one pending listen. Returns True when it was new."""
+    cur = conn.execute(
+        'INSERT OR IGNORE INTO listenbrainz_listens'
+        '(id, path, artist, track, album, duration, started_at, played_seconds) '
+        'VALUES(?,?,?,?,?,?,?,?)',
+        (item['id'], item.get('path', ''), item['artist'], item['track'],
+         item['album'], int(item.get('duration') or 0),
+         int(item.get('started_at') or 0), int(item.get('played_seconds') or 0)),
+    )
+    conn.commit()
+    return cur.rowcount > 0
+
+
+def lb_pending(conn, limit=50, now=None):
+    if now is None:
+        now = int(time.time())
+    rows = conn.execute(
+        'SELECT * FROM listenbrainz_listens '
+        "WHERE status IN ('pending','needs_auth') AND next_attempt_at<=? "
+        'ORDER BY created_at, id LIMIT ?',
+        (int(now), max(1, min(50, int(limit)))),
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def lb_update_listen(conn, sid, status, error='', attempts=None, next_attempt_at=0):
+    if attempts is None:
+        conn.execute(
+            "UPDATE listenbrainz_listens SET status=?, last_error=?, next_attempt_at=?, "
+            "sent_at=CASE WHEN ?='sent' THEN datetime('now') ELSE sent_at END "
+            "WHERE id=?",
+            (status, error or '', int(next_attempt_at or 0), status, sid),
+        )
+    else:
+        conn.execute(
+            "UPDATE listenbrainz_listens SET status=?, last_error=?, attempts=?, "
+            "next_attempt_at=?, sent_at=CASE WHEN ?='sent' THEN datetime('now') ELSE sent_at END "
+            "WHERE id=?",
+            (status, error or '', int(attempts), int(next_attempt_at or 0), status, sid),
+        )
+    conn.commit()
+
+
+def lb_queue_counts(conn):
+    out = {'pending': 0, 'sent': 0, 'failed': 0, 'needs_auth': 0}
+    for r in conn.execute('SELECT status, COUNT(*) AS n FROM listenbrainz_listens GROUP BY status'):
+        if r['status'] in out:
+            out[r['status']] = int(r['n'])
+    out['total'] = sum(out.values())
+    return out
+
+
+def lb_get_listen(conn, sid):
+    row = conn.execute('SELECT * FROM listenbrainz_listens WHERE id=?',
+                       (str(sid),)).fetchone()
+    return dict(row) if row else None
 
 
 def mp3_references(conn):

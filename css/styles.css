@@ -2177,11 +2177,11 @@
 .ap-range-tag:hover { color: var(--text-strong); border-color: var(--accent); }
 
 .ap-scrobble {
-    width: 26px; height: 26px; flex: 0 0 auto;
+    width: 30px; height: 30px; flex: 0 0 auto;
     display: inline-flex; align-items: center; justify-content: center;
     color: var(--muted-dim); cursor: default;
 }
-.ap-scrobble .ico { width: 18px; height: 18px; }
+.ap-scrobble .ico { width: 20px; height: 20px; }
 .ap-scrobble.is-on { color: var(--accent-green); }
 .ap-scrobble.is-pending { color: var(--accent-orange); }
 .ap-scrobble.is-error { color: var(--accent-red); }

@@ -859,6 +859,7 @@
             Create an API account at
             <a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener">last.fm/api/account/create</a>.
             The API secret and session key are stored in the local database and never returned to the browser.
+            Last.fm and ListenBrainz (below) are independent services: enable the one you use, or both.
         </p>
         <div class="field">
             <label>API key</label>
@@ -880,6 +881,30 @@
             <label class="sub-check"><input type="checkbox" id="lastfmEnabled" checked> Enable scrobbling</label>
         </div>
         <div id="lastfmStatus" class="api-key-status"></div>
+    </div>
+
+    <div class="about-card">
+        <h2>ListenBrainz</h2>
+        <p style="margin:0 0 10px;color:#9a9a9a;font-size:0.8rem;">
+            Scrobbles to your ListenBrainz profile with your user token (no API key needed). Copy it from
+            <a href="https://listenbrainz.org/settings/" target="_blank" rel="noopener">listenbrainz.org/settings</a>.
+            Last.fm and ListenBrainz are independent: enable the one you use, or both.
+            The token is stored in the local database and never returned to the browser.
+        </p>
+        <div class="field">
+            <label>User token</label>
+            <div class="field-row">
+                <input type="password" id="lbToken" class="api-key-input" placeholder="ListenBrainz user token" autocomplete="off">
+                <button id="lbTokenShow" class="btn small" title="Show / hide the token">Show</button>
+            </div>
+        </div>
+        <div class="field-row">
+            <button id="lbSaveBtn" class="btn small">Save</button>
+            <button id="lbValidateBtn" class="btn small">Test token</button>
+            <button id="lbDisconnectBtn" class="btn small">Disconnect</button>
+            <label class="sub-check"><input type="checkbox" id="lbEnabled" checked> Enable scrobbling</label>
+        </div>
+        <div id="lbStatus" class="api-key-status"></div>
     </div>
 
     <div class="about-card">
@@ -953,9 +978,10 @@
 
 <div id="toast" class="toast"></div>
 <script src="js/debug.js?v=4"></script>
-<script src="js/settings.js?v=17"></script>
+<script src="js/settings.js?v=18"></script>
 <script src="js/api.js?v=5"></script>
 <script src="js/managerLastfm.js?v=3"></script>
+<script src="js/managerListenbrainz.js?v=1"></script>
 <script src="js/icons.js?v=17"></script>
 <script src="js/theory.js?v=27"></script>
 <script src="js/chords.js?v=3"></script>
