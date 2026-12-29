@@ -4352,7 +4352,8 @@ def session_stats(conn, days=30, area_id=None, routine_id=None):
     """Aggregates for the History panel (one request, computed in SQL).
 
     `area_id` and `routine_id` only filter the derived pivot blocks (by_area,
-    by_exercise, by_slot); the KPIs keep describing the whole window.
+    by_exercise, by_slot, by_routine); the KPIs keep describing the whole
+    window.
     """
     sweep_open_sessions(conn)
     days = max(1, min(365, int(days)))
@@ -4486,6 +4487,44 @@ def session_stats(conn, days=30, area_id=None, routine_id=None):
                    ' WHERE s.started_at >= ? AND i.elapsed_seconds > 0 ' + extra +
                    ' GROUP BY i.exercise_id ORDER BY seconds DESC',
                    [since] + fargs).fetchall()]
+    # ---- Derived pivot: sessions per routine (free practice as one bucket) --
+    # Same rule as the other pivots: only sessions with real clock time count.
+    # The routine filter narrows it to that routine; the area filter keeps the
+    # sessions that have clock time in that area.
+    rfilter, rargs = [], []
+    if area_id is not None and str(area_id) != '':
+        rfilter.append('AND EXISTS (SELECT 1 FROM routine_session_items i'
+                       ' WHERE i.session_id = s.id AND i.elapsed_seconds > 0'
+                       ' AND i.area_id = ?)')
+        rargs.append('' if str(area_id) == '_unassigned' else str(area_id))
+    if routine_id:
+        rfilter.append('AND s.routine_id = ?')
+        rargs.append(int(routine_id))
+    rtextra = ' '.join(rfilter)
+    routine_rows = conn.execute(
+        'SELECT s.routine_id AS rid,'
+        " CASE WHEN s.kind = 'free' THEN 'free' ELSE 'routine' END AS kind,"
+        " COALESCE(MAX(rt.name), MAX(s.routine_name), '') AS name,"
+        ' COUNT(*) AS sessions, COALESCE(SUM(s.real_seconds), 0) AS seconds,'
+        " MAX(date(s.started_at, 'localtime')) AS last_on"
+        ' FROM routine_sessions s'
+        ' LEFT JOIN routines rt ON rt.id = s.routine_id'
+        ' WHERE s.started_at >= ? AND s.real_seconds > 0 ' + rtextra +
+        " GROUP BY CASE WHEN s.kind = 'free' THEN 'free'"
+        " ELSE 'r' || COALESCE(s.routine_id, -1) END"
+        ' ORDER BY sessions DESC, seconds DESC', [since] + rargs).fetchall()
+    total_routine = sum(r['seconds'] or 0 for r in routine_rows)
+    by_routine = []
+    for r in routine_rows:
+        name = r['name'] or ''
+        if r['kind'] == 'free' and not name:
+            name = 'Free practice'
+        by_routine.append({
+            'routine_id': r['rid'], 'kind': r['kind'], 'name': name,
+            'sessions': r['sessions'] or 0, 'seconds': r['seconds'] or 0,
+            'share': round((r['seconds'] or 0) / total_routine, 3)
+            if total_routine else 0,
+            'last_practiced_on': r['last_on'] or ''})
     return {
         'totals': {
             'sessions': t['n'], 'real_seconds': t['real'],
@@ -4500,6 +4539,7 @@ def session_stats(conn, days=30, area_id=None, routine_id=None):
         'by_area': by_area,
         'by_exercise': by_exercise,
         'by_slot': by_slot,
+        'by_routine': by_routine,
     }
 
 

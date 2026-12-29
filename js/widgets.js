@@ -1184,7 +1184,7 @@
         // ---- Recent scrobbles list ----
         function renderRecent() {
             recentList.textContent = '';
-            if (recentLoading) { recentList.appendChild(emptyEl('Loading…')); return; }
+            if (recentLoading && !recent.length) { recentList.appendChild(emptyEl('Loading…')); return; }
             if (recentError) {
                 recentList.appendChild(emptyEl('Could not load recent scrobbles: ' + recentError));
                 return;
@@ -1221,9 +1221,14 @@
         }
 
         function loadRecent() {
+            // A refresh (after a scrobble) keeps the rows on screen until the new
+            // list arrives: swapping them for "Loading…" collapsed the pane and
+            // moved the whole widget down and back up. With no rows yet (first
+            // load) the one-line loading text is fine.
+            const keepRows = recent.length > 0;
             recentLoading = true;
             recentError = '';
-            renderRecent();
+            if (!keepRows) renderRecent();
             fetch('/api/scrobble/recent?limit=25', { cache: 'no-store' })
                 .then(function (r) { return r.json(); })
                 .then(function (d) {
@@ -1231,17 +1236,20 @@
                     if (d && d.ok) {
                         recent = d.tracks || [];
                         recentError = '';
-                    } else {
+                        renderRecent();
+                    } else if (!keepRows) {
                         recent = [];
                         recentError = (d && d.error) || 'error';
+                        renderRecent();
                     }
-                    renderRecent();
                 })
                 .catch(function () {
                     recentLoading = false;
-                    recent = [];
-                    recentError = 'local server unreachable';
-                    renderRecent();
+                    if (!keepRows) {
+                        recent = [];
+                        recentError = 'local server unreachable';
+                        renderRecent();
+                    }
                 });
         }
         // ---- Send + poll ----
