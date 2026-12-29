@@ -10,7 +10,7 @@
     let days = 30;
     let page = 0;              // session log page (0 based)
     let totalSessions = 0;
-    let groupBy = 'area';      // area | exercise | slot (the Breakdown table)
+    let groupBy = 'area';      // area | exercise | slot | routine (the Breakdown table)
     let filterArea = '';       // Breakdown table filters (its own)
     let filterRoutine = '';
     let donutFilterArea = '';  // Donut filters: independent from the Breakdown ones
@@ -31,7 +31,7 @@
         donutArea: '', donutRoutine: '',
         donutDim: 'area', rankMode: 'exercise', sortKey: '', sortDir: -1
     };
-    const GROUP_BY = ['area', 'exercise', 'slot'];
+    const GROUP_BY = ['area', 'exercise', 'slot', 'routine'];
 
     function loadPrefs() {
         let p = null;
@@ -1248,14 +1248,18 @@
     function pivotColumns() {
         const cols = [{
             key: 'name', text: true,
-            label: groupBy === 'area' ? 'Area' : groupBy === 'exercise' ? 'Exercise' : 'Slot'
+            label: groupBy === 'area' ? 'Area'
+                : groupBy === 'exercise' ? 'Exercise'
+                    : groupBy === 'routine' ? 'Routine' : 'Slot'
         }];
         if (groupBy === 'slot') cols.push({ key: 'area', label: 'Area', text: true });
         cols.push({ key: 'time', label: 'Time' });
-        if (groupBy === 'area') cols.push({ key: 'share', label: 'Share' });
+        if (groupBy === 'area' || groupBy === 'routine') cols.push({ key: 'share', label: 'Share' });
         cols.push({ key: 'sessions', label: 'Sessions' });
         cols.push({ key: 'avg', label: 'Avg' });
-        if (groupBy === 'exercise') cols.push({ key: 'last', label: 'Last practised', text: true });
+        if (groupBy === 'exercise' || groupBy === 'routine') {
+            cols.push({ key: 'last', label: 'Last practised', text: true });
+        }
         return cols;
     }
 
@@ -1275,7 +1279,8 @@
     function pivotRows(stats, cols) {
         const rows = (groupBy === 'area' ? stats.by_area
             : groupBy === 'exercise' ? stats.by_exercise
-                : stats.by_slot) || [];
+                : groupBy === 'routine' ? stats.by_routine
+                    : stats.by_slot) || [];
         const key = pivotSort.key;
         const dir = pivotSort.dir < 0 ? -1 : 1;
         const col = cols.filter(function (c) { return c.key === key; })[0];

@@ -7,7 +7,7 @@
     // The one place the app version lives: the app header (#appVersion, painted by
     // js/main.js) and the About box of the Manager (#aboutVersion) read it from here,
     // so a release bumps this line only.
-    const VERSION = '1.9.2';
+    const VERSION = '1.9.3';
 
     // Factory defaults (the values the DB had when they were set).
     const DEFAULTS = {
