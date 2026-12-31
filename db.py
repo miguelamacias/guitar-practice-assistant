@@ -1095,6 +1095,46 @@ def _migrate_media_paths(conn):
     return changed
 
 
+def _migrate_drop_exercise_load_only(conn):
+    """`catalog_exercises.load_only` is gone: each resource carries its own two
+    switches (it loads with the exercise and/or plays when the exercise plays).
+    The column only existed for a day; a database that still has it just loses
+    it. Idempotent: nothing happens once the column is not there.
+    """
+    have = [r[1] for r in conn.execute('PRAGMA table_info(catalog_exercises)').fetchall()]
+    if 'load_only' not in have:
+        return False
+    conn.execute('ALTER TABLE catalog_exercises DROP COLUMN load_only')
+    conn.commit()
+    return True
+
+
+def _migrate_resource_switches(conn):
+    """The old per-resource "Start on play" off (`cfg.auto = false`) becomes the
+    pair of switches: it loaded with the exercise and never started. A resource
+    without the key keeps the defaults the app reads per kind (it plays with the
+    exercise). Idempotent: only rows whose `cfg` still carries `auto`.
+    """
+    rows = conn.execute(
+        "SELECT id, cfg FROM resources WHERE cfg LIKE '%\"auto\"%'").fetchall()
+    changed = 0
+    for r in rows:
+        try:
+            cfg = json.loads(r[1] or '{}')
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(cfg, dict) or 'auto' not in cfg:
+            continue
+        auto = cfg.pop('auto')
+        cfg['load'] = auto is False
+        cfg['play'] = bool(auto)
+        conn.execute('UPDATE resources SET cfg=? WHERE id=?', (_cfg_text(cfg), r[0]))
+        changed += 1
+    if changed:
+        conn.commit()
+    return changed
+
+
 def _migrate(conn):
     """Anade columnas nuevas a tablas existentes (bases de datos antiguas)."""
     # Session log: wall clock and per-exercise clock (added after 3-b).
@@ -1240,6 +1280,10 @@ def _migrate(conn):
         conn.commit()
     # The single pedalboard reminder becomes one row of the notifications module.
     _migrate_rig_reminder(conn)
+    # Per-resource switches: the short-lived exercise-level `load_only` column goes
+    # and the old per-resource "Start on play" flag becomes `load` + `play`.
+    _migrate_drop_exercise_load_only(conn)
+    _migrate_resource_switches(conn)
 
 
 # ------------------------- API (lectura) -------------------------
@@ -1271,22 +1315,34 @@ def _resource_labels(conn):
     except Exception:  # noqa: BLE001
         pass
     try:
+        # A section resource addresses the board (`section:<id>`) or one of its
+        # folders (`section:<id>#<item id>`): the live section title and item
+        # text win here like any other resource, so a rename shows up.
+        for r in conn.execute('SELECT id, title FROM sections').fetchall():
+            full['section:%d' % r['id']] = 'Section: ' + (
+                (r['title'] or '').strip() or 'Section')
         rows = conn.execute(
-            'SELECT s.title AS sec_title, i.kind, i.label, i.tag, i.url '
+            'SELECT i.id AS item_id, s.id AS sec_id, s.title AS sec_title,'
+            ' i.kind, i.label, i.tag, i.url '
             'FROM section_items i JOIN sections s ON s.id = i.section_id'
         ).fetchall()
     except Exception:  # noqa: BLE001
         return full, short
     for r in rows:
         url = (r['url'] or '').strip()
-        if not url:
-            continue
         tag = (r['tag'] or '').strip()
         label = (r['label'] or '').strip()
         base = label or tag
         if not base:
             continue
         text = base if (not tag or base.startswith(tag)) else (tag + ' - ' + base)
+        if r['kind'] in ('folder', 'video_folder'):
+            sec_title = (r['sec_title'] or '').strip() or 'Section'
+            full['section:%d#%d' % (r['sec_id'], r['item_id'])] = (
+                'Section: ' + sec_title + ': ' + text)
+            continue
+        if not url:
+            continue
         full_text = ((r['sec_title'] + ': ') if r['sec_title'] else '') + text
         keys = [url]
         if r['kind'] in ('song', 'video'):
@@ -5553,10 +5609,17 @@ def _canonical_song_resources(conn, resources):
             label = (row['title'] or '').strip() or SONGBOOK_DEFAULT_TEXT
             if (row['artist'] or '').strip():
                 label += ' \u2014 ' + row['artist'].strip()
-        mode = str((res.get('cfg') or {}).get('mode') or '').strip()
+        src = res.get('cfg') if isinstance(res.get('cfg'), dict) else {}
+        mode = str(src.get('mode') or '').strip()
         cfg = {'song_id': sid, 'mode': 'backing' if mode == 'backing' else 'study'}
         if mid is not None:
             cfg['media_id'] = mid
+        # The per-resource switches are not part of the song identity: keep them
+        # (load with the exercise, play when the exercise plays).
+        if isinstance(src.get('load'), bool):
+            cfg['load'] = src['load']
+        if isinstance(src.get('play'), bool):
+            cfg['play'] = src['play']
         out.append({'kind': 'song', 'url': 'songbook:%d' % sid,
                     'bpm': 0, 'label': label, 'cfg': _clean_cfg(cfg)})
     return out

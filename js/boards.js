@@ -473,6 +473,55 @@
         return true;
     }
 
+    // The folder of a section the exercise points at: opened and remembered like a
+    // click on its toggle. Nothing happens when that folder is not in the board.
+    function expandFolder(root, itemId) {
+        if (!root || !itemId) return;
+        const toggle = root.querySelector(
+            '.subfolder-toggle[data-sub-key="folder-' + itemId + '"]');
+        if (!toggle) return;
+        toggle.classList.remove('collapsed');
+        const box = toggle.nextElementSibling;
+        if (box && box.classList.contains('subfolder-content')) {
+            box.classList.remove('collapsed');
+        }
+        if (GPH.sections && GPH.sections.saveSubfolder) GPH.sections.saveSubfolder(toggle);
+    }
+
+    // An exercise resource can be a whole section, or a folder inside it: open the
+    // board that holds it — its panel, its group with the card open, or its own
+    // board — and leave the folder expanded. The page is not scrolled: moving the
+    // view would take the assistant (the exercise on screen) out of sight, and
+    // opening a section with the exercise should not jump anywhere. False when the
+    // section is gone or hidden in the Manager.
+    function openSection(sectionId, itemId) {
+        const sec = sectionById(Number(sectionId));
+        if (!sec || sec.hidden) return false;
+        let node = null;
+        if (sec.key) {
+            const def = PANELS.filter(function (p) { return p.key === sec.key; })[0];
+            if (!def || !openPanel(sec.key)) return false;
+            node = panelNode(def);
+        } else if (sec.group_id != null) {
+            const group = groupById(sec.group_id);
+            if (!group || group.hidden) return false;
+            ui.board = 'group:' + group.id;
+            ui.open = sec.id;
+            ui.openByGroup[String(group.id)] = sec.id;
+            saveUi();
+            repaintBoard();
+            node = content.querySelector('.bd-body');
+        } else {
+            ui.board = 'section:' + sec.id;
+            ui.open = null;
+            saveUi();
+            repaintBoard();
+            node = content.querySelector('.bd-body');
+        }
+        expandFolder(node, itemId);
+        return true;
+    }
+
     // Widget subsections mount the same modules the old rows did (one instance of
     // each, as before).
     function mountWidget(key, box, rendered) {
@@ -738,7 +787,7 @@
     }
 
     GPH.boards = { init: init, render: render, syncPanels: syncPanels, focusWidget: focusWidget,
-                   openPanel: openPanel, showTool: showTool };
+                   openPanel: openPanel, showTool: showTool, openSection: openSection };
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);

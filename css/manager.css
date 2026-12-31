@@ -568,6 +568,25 @@ label.sub-check input { margin: 0; flex: 0 0 auto; }
 }
 .ex-res-option:hover, .ex-res-option.highlighted { background: var(--line-strong); color: var(--text-strong); }
 .ex-res-option.selected { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+/* Folded groups of the resource menu ("Blues (5)", a folder "All figs (48)"): a
+   header row that opens its items, which read indented under it. */
+.ex-res-group, .ex-res-subgroup {
+    display: flex; align-items: center; gap: 6px; width: 100%; text-align: left;
+    padding: 7px 8px; background: transparent; border: 0; border-radius: var(--r-row);
+    color: var(--text-color); font-size: var(--fs-body); font-family: inherit; cursor: pointer;
+}
+.ex-res-subgroup { padding-left: 20px; }
+.ex-res-group:hover, .ex-res-group.highlighted,
+.ex-res-subgroup:hover, .ex-res-subgroup.highlighted {
+    background: var(--line-strong); color: var(--text-strong);
+}
+.ex-res-caret { flex: 0 0 auto; width: 0.9em; color: var(--muted); font-size: var(--fs-label); }
+.ex-res-group-name {
+    flex: 1 1 auto; min-width: 0; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap;
+}
+.ex-res-group-count { flex: 0 0 auto; color: var(--muted); font-size: var(--fs-label); }
+.ex-res-option.in-group { padding-left: 28px; }
 .ex-res-empty { padding: 8px; color: var(--muted); font-size: var(--fs-body); }
 .ex-res-line .ex-res-bpm { flex: 0 0 90px; }
 .ex-res-del { flex: 0 0 auto; }
@@ -575,13 +594,19 @@ label.sub-check input { margin: 0; flex: 0 0 auto; }
 /* The widget settings live inside the same row: the wrapper only groups them so
    they can be shown/hidden by kind, it does not create a box of its own. */
 .ex-res-cfgbox { display: contents; }
-/* "Start on play" of a metronome / drum machine resource: the label is the clickable
-   area, so the tiny box needs no margin of its own. */
-.ex-res-auto-wrap {
+/* A checkbox with its caption in a resource line ("Use", "Start on play"): the label
+   is the clickable area, so the tiny box needs no margin of its own. */
+.ex-res-check {
     display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
     font-size: var(--fs-label); color: var(--muted); cursor: pointer;
 }
-.ex-res-auto-wrap input { margin: 0; accent-color: var(--accent); }
+.ex-res-check input { margin: 0; accent-color: var(--accent); }
+/* A resource with both switches off ("Load on open" and "Play with the exercise")
+   is never opened: the row dims, its own two switches keep full contrast. */
+.ex-res-line.is-off .ex-res-picker,
+.ex-res-line.is-off .ex-res-cfgbox > *,
+.ex-res-line.is-off .ex-theory,
+.ex-res-line.is-off .ex-res-del { opacity: .5; }
 /* Theory resource parameters (root / scale / key / mode / quality) */
 .ex-theory { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .ex-th-field { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-label); color: var(--muted); }

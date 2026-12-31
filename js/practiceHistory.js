@@ -399,7 +399,8 @@
         const most = withTime.slice().sort(function (a, b) { return b.seconds - a.seconds; })[0] || null;
         const least = withTime.slice().sort(function (a, b) { return a.seconds - b.seconds; })[0] || null;
         cards.push(['Most practised area', most ? areaLabel(most.area_id) : '\u2014',
-                    most ? fmtDur(most.seconds) : 'no practice yet', 'is-text']);
+                    most ? fmtDur(most.seconds) + ' · ' + Math.round((most.share || 0) * 100) +
+                        '% of your time' : 'no practice yet', 'is-text']);
         cards.push(['Least practised area', least ? areaLabel(least.area_id) : '\u2014',
                     least ? fmtDur(least.seconds) + ' · ' + Math.round((least.share || 0) * 100) +
                         '% of your time' : 'no practice yet', 'is-text']);

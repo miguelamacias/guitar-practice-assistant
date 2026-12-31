@@ -742,6 +742,9 @@
 
         GPH.fretboard = GPH.fretboard || {};
         GPH.fretboard.startAuto = startAuto;
+        // The exercise's "load without starting": the Theory panel with the trainer
+        // on its welcome screen, waiting for Play (no run, no timers).
+        GPH.fretboard.openHome = function () { goHome(); expandSelf(); };
         GPH.fretboard.showResults = showResults;
         GPH.fretboard.hideResults = hideResults;
     }

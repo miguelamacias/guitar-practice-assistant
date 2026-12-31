@@ -441,6 +441,8 @@
         saveCatalog({ resources: resEditor.getResources() });
     }, 250);
 
+    // The resource rows carry their own switches ("Load on open", "Play with the
+    // exercise"): there is no exercise-wide option here any more.
     function renderResources() {
         const box = $('catResources');
         if (!box) return;
