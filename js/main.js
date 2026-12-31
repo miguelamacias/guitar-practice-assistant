@@ -324,9 +324,25 @@
 
     // The header shows the version from js/settings.js: the same constant the
     // Manager's About box reads, so a release bumps one line.
+    // Double-clicking the version toggles the debug dry run: the same switch as
+    // the Manager's Developer section. js/debug.js reads ?debug=1 / ?debug=0 on
+    // load and stores the flag, so the fetch wrapper is on from the first request.
+    function toggleDebugMode() {
+        let on = false;
+        try { on = localStorage.getItem('gphDebug') === '1'; } catch (e) { on = false; }
+        try {
+            if (on) localStorage.removeItem('gphDebug');
+            else localStorage.setItem('gphDebug', '1');
+        } catch (e) { /* private mode: the query flag still does it */ }
+        window.location.href = window.location.pathname + '?debug=' + (on ? '0' : '1');
+    }
+
     function paintVersion() {
         const span = document.getElementById('appVersion');
-        if (span && GPH.settings && GPH.settings.VERSION) span.textContent = 'v' + GPH.settings.VERSION;
+        if (!span) return;
+        if (GPH.settings && GPH.settings.VERSION) span.textContent = 'v' + GPH.settings.VERSION;
+        span.title = 'Double-click: debug mode (dry run, writes blocked)';
+        span.addEventListener('dblclick', toggleDebugMode);
     }
 
     async function initApp() {

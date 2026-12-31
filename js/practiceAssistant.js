@@ -2524,9 +2524,12 @@
                 renderSlotHeader();
                 updateResourceTag(ex);
                 if (isExerciseRunning && wasApplied) {
-                    applyExerciseResource(ex);
+                    applyExerciseResource(ex, 'play');
                     resourceApplied = true;
                 }
+                // What loads with the exercise ("Load on open") follows the new
+                // material too.
+                applyExerciseResource(ex, 'open');
             };
             if (cid) {
                 // A fresh detail request also bypasses a catalog cache that may
@@ -2693,6 +2696,9 @@
                 playBtn.classList.remove('is-ended');
             }
         }
+        // The resources with "Load on open" load with the exercise; the rest waits
+        // for Play.
+        applyExerciseResource(ejercicio, 'open');
         if (freeMode) saveFreeSnapshot();
     }
 
@@ -2770,12 +2776,13 @@
         return res.label ||
             (k === 'youtube' ? 'YouTube video' : k === 'fretboard' ? 'Fretboard Trainer'
                 : k === 'theory' ? 'Theory' : k === 'file' ? 'File'
-                    : k === 'video' ? 'Video' : 'Audio');
+                    : k === 'section' ? 'Section'
+                        : k === 'video' ? 'Video' : 'Audio');
     }
 
     // Tag of the exercise card: the first resource plus "+N" when there are more.
     function resourceLabel(ex) {
-        const labels = resourcesOf(ex).map(singleResourceLabel).filter(Boolean);
+        const labels = activeResources(ex).map(singleResourceLabel).filter(Boolean);
         if (!labels.length) return '';
         return labels.length > 1 ? labels[0] + '  +' + (labels.length - 1) : labels[0];
     }
@@ -2808,7 +2815,7 @@
         const resEl = document.getElementById('exResource');
         if (!resEl) return;
         loadSectionLabels();
-        const list = resourcesOf(ex);
+        const list = activeResources(ex);
         const rl = resourceLabel(ex);
         resEl.innerHTML = '';
         if (!rl) return;
@@ -2885,7 +2892,7 @@
             name.title = (ex.area ? ex.area + ': ' : '') + ex.nombre;
             row.appendChild(name);
 
-            if (resourcesOf(ex).length) {
+            if (activeResources(ex).length) {
                 const ic = document.createElement('span');
                 ic.className = 'ex-res-icon';
                 ic.title = 'Auto: ' + resourceLabel(ex);
@@ -3205,6 +3212,52 @@
         return [];
     }
 
+    // The two switches every resource has in the Manager: load it with the exercise
+    // (its panel open with the values, nothing started) and play it when the
+    // exercise plays (its Play is pressed). A resource saved before they existed
+    // keeps what the app always did: an active kind played with the exercise, a
+    // passive one (a section, a Theory view, a file) opened with it.
+    const PLAYABLE_KINDS = {
+        metronome: true, drums: true, fretboard: true, audio: true,
+        youtube: true, video: true, song: true
+    };
+
+    function resourceCanPlay(res) {
+        return !!(res && PLAYABLE_KINDS[res.kind]);
+    }
+
+    function resourceLoadsWithExercise(res) {
+        const cfg = (res && res.cfg) || {};
+        if (typeof cfg.load === 'boolean') return cfg.load;
+        return !resourceCanPlay(res);
+    }
+
+    function resourcePlaysWithExercise(res) {
+        if (!resourceCanPlay(res)) return false;
+        const cfg = (res && res.cfg) || {};
+        return typeof cfg.play === 'boolean' ? cfg.play : true;
+    }
+
+    // A resource that does something at all: the ones the exercise counts (card
+    // tag, sidebar mark, song practice, BPM target). Both switches off = never
+    // opened.
+    function resourceActive(res) {
+        return resourceLoadsWithExercise(res) || resourcePlaysWithExercise(res);
+    }
+
+    function activeResources(ex) {
+        return resourcesOf(ex).filter(resourceActive);
+    }
+
+    // Section resource: the exercise points at a whole section (`section:<id>`) or
+    // at a folder inside it (`section:<id>#<item id>`). The board opens with the
+    // section card (or the folder) open; there is nothing to start.
+    function applySectionResource(res) {
+        const m = /^section:(\d+)(?:#(\d+))?$/.exec(String((res && res.url) || ''));
+        if (!m || !GPH.boards || !GPH.boards.openSection) return;
+        GPH.boards.openSection(Number(m[1]), m[2] ? Number(m[2]) : null);
+    }
+
     // Stops whatever the current exercise had loaded before a new resource is
     // applied. Changing the material of the same slot is an explicit user
     // action, so the old track/tools must not keep running behind the new one.
@@ -3236,7 +3289,7 @@
     // (date and time) without touching the manual log, and only inside a routine.
     function songbookSongOfItem(ex) {
         if (!ex) return null;
-        const song = resourcesOf(ex).filter(function (res) {
+        const song = activeResources(ex).filter(function (res) {
             return res && res.kind === 'song';
         })[0];
         return song ? songResourceId(song) : null;
@@ -3269,8 +3322,9 @@
     }
 
     // A song may be hidden or deleted after the exercise saved it: warn, never
-    // fail silently, and never open it.
-    function applySongResource(res, ex, audioState) {
+    // fail silently, and never open it. `cold`: the exercise loads without
+    // starting, so nothing plays until the user presses Play.
+    function applySongResource(res, ex, audioState, cold) {
         const songId = songResourceId(res);
         if (!songId) return;
         const cfg = res.cfg || {};
@@ -3292,7 +3346,7 @@
                     if (GPH.songbook && GPH.songbook.open) {
                         // `true`: a study open may start the backing (the song's
                         // Auto-play decides, inside the Songbook).
-                        GPH.songbook.open(songId, true).then(function (ok) {
+                        GPH.songbook.open(songId, !cold).then(function (ok) {
                             if (ok && sec && GPH.ui && GPH.ui.revealInPage) {
                                 GPH.ui.revealInPage(sec);
                             }
@@ -3315,7 +3369,8 @@
                         ? GPH.players.getYouTubeId(media.url) : null;
                     if (!id) return;
                     audioState.used = true;
-                    GPH.players.openYouTube(id, media.label || detail.song.title, media.url);
+                    GPH.players.openYouTube(id, media.label || detail.song.title, media.url,
+                        !cold);
                     markToolUsed('youtube');
                     return;
                 }
@@ -3323,14 +3378,14 @@
                     if (audioState.used || !media.url) return;
                     if (!GPH.videoPlayer || !GPH.videoPlayer.open) return;
                     audioState.used = true;
-                    GPH.videoPlayer.open(media.url, media.label || detail.song.title);
+                    GPH.videoPlayer.open(media.url, media.label || detail.song.title, !cold);
                     return;
                 }
                 if (audioState.used) return;
                 audioState.used = true;
                 if (GPH.players && GPH.players.playAudio) {
                     resourceAudioActive = true;
-                    GPH.players.playAudio(media.url, media.label || detail.song.title);
+                    GPH.players.playAudio(media.url, media.label || detail.song.title, !cold);
                     markToolUsed('audio');
                 }
             })
@@ -3351,16 +3406,32 @@
         }).catch(function () { /* nothing else to do here */ });
     }
 
-    function applyExerciseResource(ex) {
+    // Applies the exercise's resources. `phase`:
+    //   'open' — the exercise has just been shown in the assistant (Next, the
+    //            sidebar, opening the routine): the resources with "Load on open"
+    //            load here, with their panel open and their values set, and start
+    //            nothing;
+    //   'play' — Play was pressed (or the attempt is live): the resources with
+    //            "Play with the exercise" start here.
+    function applyExerciseResource(ex, phase) {
         if (!ex) return;
         const list = resourcesOf(ex);
         if (!list.length) return;
+        const onOpen = phase === 'open';
         const audioState = { used: false };      // only one backing track at a time
 
         list.forEach(function (res) {
+            const loads = resourceLoadsWithExercise(res);
+            const plays = resourcePlaysWithExercise(res);
+            if (onOpen ? !loads : !plays) return;
             const kind = res.kind;
             const url = res.url || '';
             const bpm = res.bpm || 0;
+            // At open nothing starts. At Play, a resource that already loaded with
+            // the exercise is on screen: it just starts, so whatever was adjusted
+            // there (the tempo above all) is what sounds.
+            const cold = onOpen;
+            const resume = !onOpen && loads;
 
             if (kind === 'audio') {
                 if (audioState.used || !url) return;
@@ -3371,7 +3442,7 @@
                     // is the item's own text, the same one the section plays.
                     resourceAudioActive = true;
                     GPH.players.playAudio(url, res.label_short || res.label ||
-                        ex.nombre || 'Backing track');
+                        ex.nombre || 'Backing track', !cold);
                     markToolUsed('audio');
                 }
             } else if (kind === 'youtube') {
@@ -3381,7 +3452,7 @@
                     const id = GPH.players.getYouTubeId(url);
                     if (id) {
                         GPH.players.openYouTube(id, res.label_short || res.label ||
-                            ex.nombre || 'Video', url);
+                            ex.nombre || 'Video', url, !cold);
                         markToolUsed('youtube');
                     }
                 }
@@ -3390,21 +3461,21 @@
                 audioState.used = true;
                 if (GPH.videoPlayer && GPH.videoPlayer.open) {
                     GPH.videoPlayer.open(url, res.label_short || res.label ||
-                        ex.nombre || 'Video');
+                        ex.nombre || 'Video', !cold);
                 }
             } else if (kind === 'metronome') {
                 if (document.getElementById('metronomeBox') && GPH.metronome) {
-                    // cfg.auto === false: load tempo and settings but do not start, so
-                    // the slot can be read or tried first and the metronome waits for
-                    // its own Play button.
-                    const auto = !(res.cfg && res.cfg.auto === false);
-                    if (auto) expandWidget('metronomeBox');
-                    if (GPH.rhythm) GPH.rhythm.setBpm(bpm || 120);
-                    else GPH.metronome.updateBpm(bpm || 120);
-                    // Saved signature + pattern of this exercise (may be absent)
-                    if (GPH.metronome.applyConfig) GPH.metronome.applyConfig(res.cfg);
+                    // Loaded with the exercise it is already on screen: Play only
+                    // starts it, so the tempo adjusted there is the one that sounds.
+                    if (!resume) {
+                        expandWidget('metronomeBox');
+                        if (GPH.rhythm) GPH.rhythm.setBpm(bpm || 120);
+                        else GPH.metronome.updateBpm(bpm || 120);
+                        // Saved signature + pattern of this exercise (may be absent)
+                        if (GPH.metronome.applyConfig) GPH.metronome.applyConfig(res.cfg);
+                    }
                     // The metronome's Play is its own: the drums stay as they are.
-                    if (auto) {
+                    if (!cold) {
                         if (GPH.metronome.start) GPH.metronome.start();
                         else GPH.metronome.toggleMetronome();
                     }
@@ -3412,13 +3483,14 @@
                 }
             } else if (kind === 'drums') {
                 if (document.getElementById('drumMachineBox') && GPH.drumMachine) {
-                    const auto = !(res.cfg && res.cfg.auto === false);
-                    if (auto) expandWidget('drumMachineBox');
-                    if (GPH.rhythm) GPH.rhythm.setBpm(bpm || 120);
-                    else GPH.drumMachine.updateDrumBpm(bpm || 120);
-                    // Saved signature + style + grid + swing of this exercise
-                    if (GPH.drumMachine.applyConfig) GPH.drumMachine.applyConfig(res.cfg);
-                    if (auto) {
+                    if (!resume) {
+                        expandWidget('drumMachineBox');
+                        if (GPH.rhythm) GPH.rhythm.setBpm(bpm || 120);
+                        else GPH.drumMachine.updateDrumBpm(bpm || 120);
+                        // Saved signature + style + grid + swing of this exercise
+                        if (GPH.drumMachine.applyConfig) GPH.drumMachine.applyConfig(res.cfg);
+                    }
+                    if (!cold) {
                         if (GPH.drumMachine.start) GPH.drumMachine.start();
                         else GPH.drumMachine.toggleDrumMachine();
                     }
@@ -3426,15 +3498,23 @@
                 }
             } else if (kind === 'fretboard') {
                 markToolUsed('fretboard');
-                if (GPH.fretboard && GPH.fretboard.startAuto) GPH.fretboard.startAuto();
+                if (cold) {
+                    // Without starting: the Theory panel with the trainer on its
+                    // welcome screen, waiting for Play.
+                    if (GPH.fretboard && GPH.fretboard.openHome) GPH.fretboard.openHome();
+                } else if (GPH.fretboard && GPH.fretboard.startAuto) {
+                    GPH.fretboard.startAuto();
+                }
             } else if (kind === 'theory') {
                 applyTheoryResource(url);
             } else if (kind === 'song') {
-                applySongResource(res, ex, audioState);
+                applySongResource(res, ex, audioState, cold);
             } else if (kind === 'file') {
                 // The exercise's own chart: opened once per attempt, like the backing
                 // track that starts with the slot.
                 openLocalFile(url);
+            } else if (kind === 'section') {
+                applySectionResource(res);
             }
         });
     }
@@ -3457,6 +3537,9 @@
         ex.recursos = list;
         let changed = false;
         list.forEach(function (r) {
+            // A resource with both switches off is never opened: it keeps the values
+            // it was saved with (the live widget is not its own).
+            if (!resourceActive(r)) return;
             let bpmVal = 0;
             let cfgVal = null;
             if (r.kind === 'metronome' && GPH.metronome) {
@@ -3471,8 +3554,8 @@
                 changed = true;
             }
             if (cfgVal) {
-                // The widget only reports its own settings: flags kept on the resource
-                // (`auto`, start on play) have to survive the write.
+                // The widget only reports its own settings: the resource's own
+                // switches (`load`, `play`) have to survive the write.
                 cfgVal = Object.assign({}, r.cfg || {}, cfgVal);
                 if (!sameCfg(r.cfg, cfgVal)) {
                     r.cfg = cfgVal;
@@ -3545,7 +3628,7 @@
 
     function notifyFretboardEnd() {
         const ex = rActiva().ejercicios[currentExerciseIndex];
-        const hasTrainer = resourcesOf(ex).some(function (r) { return r.kind === 'fretboard'; });
+        const hasTrainer = activeResources(ex).some(function (r) { return r.kind === 'fretboard'; });
         if (!(ex && hasTrainer && GPH.fretboard && GPH.fretboard.showResults)) return;
         markToolUsed('fretboard');
         const idx = currentExerciseIndex;
@@ -3571,7 +3654,7 @@
                     })
                 }).then(function () {
                     const cur = rActiva().ejercicios[currentExerciseIndex];
-                    if (cur && resourcesOf(cur).some(function (r) { return r.kind === 'fretboard'; })) updateResourceTag(cur);
+                    if (cur && activeResources(cur).some(function (r) { return r.kind === 'fretboard'; })) updateResourceTag(cur);
                 }).catch(function () {});
             }
         }
@@ -3682,7 +3765,7 @@
         isExerciseRunning = true;
         clockStart();
         if (!resourceApplied) {
-            applyExerciseResource(itemAt(currentExerciseIndex));
+            applyExerciseResource(itemAt(currentExerciseIndex), 'play');
             resourceApplied = true;
         }
         captureBpmStart(currentExerciseIndex);
@@ -3958,7 +4041,7 @@
     }
 
     function bpmTargetFor(ex) {
-        const list = resourcesOf(ex);
+        const list = activeResources(ex);
         for (let i = 0; i < list.length; i++) {
             if (list[i].kind === 'metronome' || list[i].kind === 'drums') {
                 return list[i].bpm || 0;

@@ -428,7 +428,7 @@
 
     // ---- Open / close --------------------------------------------------------
 
-    function open(url, title) {
+    function open(url, title, autoplay) {
         if (!url) return;
         // One floating player at a time: the audio bar and the YouTube modal go.
         if (GPH.players) {
@@ -476,8 +476,13 @@
         syncAB();                   // A/B and loop enable once the src is set
         syncFullButton();
         modal.classList.add('is-open');
-        const started = v.play();
-        if (started && typeof started.catch === 'function') started.catch(function () {});
+        // `autoplay === false` (the exercise loads without starting): the video is
+        // loaded and waits for its own Play button. Its tracking starts with the
+        // first play, as always.
+        if (autoplay !== false) {
+            const started = v.play();
+            if (started && typeof started.catch === 'function') started.catch(function () {});
+        }
         notifyPlaying();
     }
 

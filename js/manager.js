@@ -458,6 +458,19 @@
         root.appendChild(select);
 
         let highlighted = -1;
+        // Rows the keyboard walks: options and, in the grouped menu, the group and
+        // folder headers (which Enter folds).
+        let navigable = [];
+        // Group and folder headers the user opened. The group holding the current
+        // selection is opened by default when the menu opens (so the resource in
+        // use is right there), and it can be folded like any other.
+        const expanded = {};
+        const grouped = items.some(function (item) { return !!item.group; });
+
+        function selectedItem() {
+            if (select.value === '') return null;
+            return items[Number(select.value)] || null;
+        }
 
         function selectedLabel() {
             if (select.value === '') return noneLabel;
@@ -475,15 +488,49 @@
             return !query || normalizeSearch(label).indexOf(query) >= 0;
         }
 
-        function renderOptions() {
-            const query = normalizeSearch(search.value.trim());
-            optionsBox.innerHTML = '';
-            highlighted = -1;
+        // The flat list as the section → folder tree the folded menu shows.
+        function groupTree() {
+            const groups = [];
+            const byKey = {};
+            items.forEach(function (item, index) {
+                if (!item.group) return;
+                let group = byKey[item.groupKey];
+                if (!group) {
+                    group = byKey[item.groupKey] = {
+                        key: item.groupKey, label: item.group, rows: [], subs: [], subByKey: {}
+                    };
+                    groups.push(group);
+                }
+                if (!item.sub) {
+                    group.rows.push({ index: index, item: item });
+                    return;
+                }
+                let sub = group.subByKey[item.subKey];
+                if (!sub) {
+                    sub = group.subByKey[item.subKey] = {
+                        key: item.subKey, label: item.sub, rows: []
+                    };
+                    group.subs.push(sub);
+                }
+                sub.rows.push({ index: index, item: item });
+            });
+            return groups;
+        }
 
-            function addOption(value, label) {
+        // `focusKey`: the header that was just folded (or unfolded) with the keyboard
+        // keeps the highlight; with no key, the current selection is the start.
+        function renderOptions(focusKey) {
+            const query = normalizeSearch(search.value.trim());
+            const isOpen = function (key) { return !!key && !!expanded[key]; };
+            optionsBox.innerHTML = '';
+            optionsBox.scrollTop = 0;
+            highlighted = -1;
+            navigable = [];
+
+            function addOption(value, label, inGroup) {
                 const option = document.createElement('button');
                 option.type = 'button';
-                option.className = 'ex-res-option';
+                option.className = 'ex-res-option' + (inGroup ? ' in-group' : '');
                 option.dataset.value = value;
                 option.textContent = label;
                 option.title = label;
@@ -491,18 +538,91 @@
                 if (String(select.value) === String(value)) option.classList.add('selected');
                 option.addEventListener('click', function () { choose(value); });
                 optionsBox.appendChild(option);
-                if (highlighted < 0) {
-                    highlighted = optionsBox.children.length - 1;
-                    option.classList.add('highlighted');
-                }
+                navigable.push(option);
+                return option;
+            }
+
+            // A group ("Blues (5)") or folder ("All figs (48)") header: a row that
+            // folds its items and walks with the keyboard like any option.
+            function addHeader(kind, key, label, count) {
+                const open = isOpen(key);
+                const head = document.createElement('button');
+                head.type = 'button';
+                head.className = 'ex-res-' + kind + (open ? ' open' : '');
+                head.dataset.groupKey = key;
+                head.setAttribute('aria-expanded', String(open));
+                head.title = label;
+                const caret = document.createElement('span');
+                caret.className = 'ex-res-caret';
+                caret.textContent = open ? '\u25BE' : '\u25B8';
+                head.appendChild(caret);
+                const name = document.createElement('span');
+                name.className = 'ex-res-group-name';
+                name.textContent = label;
+                head.appendChild(name);
+                const n = document.createElement('span');
+                n.className = 'ex-res-group-count';
+                n.textContent = count ? String(count) : '';
+                head.appendChild(n);
+                head.addEventListener('click', function () { toggleGroup(key); });
+                optionsBox.appendChild(head);
+                navigable.push(head);
+                return head;
             }
 
             if (allowNone && matches(noneLabel, query)) {
                 addOption('', noneLabel);
             }
-            items.forEach(function (item, index) {
-                if (matches(item.label, query)) addOption(String(index), item.label);
-            });
+
+            // While typing, the flat filtered list (the labels already carry their
+            // section); with no query, the fixed block and the folded sections.
+            if (!grouped || query) {
+                items.forEach(function (item, index) {
+                    if (matches(item.label, query)) addOption(String(index), item.label);
+                });
+            } else {
+                items.forEach(function (item, index) {
+                    if (!item.group) addOption(String(index), item.label);
+                });
+                groupTree().forEach(function (group) {
+                    const total = group.rows.length + group.subs.reduce(function (n, sub) {
+                        return n + sub.rows.length;
+                    }, 0);
+                    addHeader('group', group.key, group.label, total);
+                    if (!isOpen(group.key)) return;
+                    group.rows.forEach(function (row) {
+                        addOption(String(row.index), row.item.label, true);
+                    });
+                    group.subs.forEach(function (sub) {
+                        addHeader('subgroup', sub.key, sub.label, sub.rows.length);
+                        if (!isOpen(sub.key)) return;
+                        sub.rows.forEach(function (row) {
+                            addOption(String(row.index), row.item.label, true);
+                        });
+                    });
+                });
+            }
+
+            // Start on the header just folded (keyboard), else on the current
+            // selection, else on the first option: Enter alone still picks
+            // something, and a header is never the first highlight.
+            highlighted = -1;
+            if (focusKey) {
+                highlighted = navigable.findIndex(function (row) {
+                    return row.dataset.groupKey === focusKey;
+                });
+            }
+            if (highlighted < 0) {
+                highlighted = navigable.findIndex(function (row) {
+                    return row.classList.contains('selected');
+                });
+            }
+            if (highlighted < 0) {
+                highlighted = navigable.findIndex(function (row) {
+                    return row.classList.contains('ex-res-option');
+                });
+            }
+            if (highlighted >= 0) navigable[highlighted].classList.add('highlighted');
 
             if (!optionsBox.children.length) {
                 const empty = document.createElement('div');
@@ -510,6 +630,15 @@
                 empty.textContent = options.emptyText || 'No resources match.';
                 optionsBox.appendChild(empty);
             }
+        }
+
+        // Folds or unfolds a group / folder, the selection's own included.
+        function toggleGroup(key) {
+            if (!key) return;
+            const top = optionsBox.scrollTop;
+            expanded[key] = !expanded[key];
+            renderOptions(key);
+            optionsBox.scrollTop = top;
         }
 
         function choose(value) {
@@ -520,13 +649,10 @@
         }
 
         function moveHighlight(delta) {
-            const options = Array.prototype.slice.call(
-                optionsBox.querySelectorAll('.ex-res-option')
-            );
-            if (!options.length) return;
-            options.forEach(function (option) { option.classList.remove('highlighted'); });
-            highlighted = (highlighted + delta + options.length) % options.length;
-            const current = options[highlighted];
+            if (!navigable.length) return;
+            navigable.forEach(function (row) { row.classList.remove('highlighted'); });
+            highlighted = (highlighted + delta + navigable.length) % navigable.length;
+            const current = navigable[highlighted];
             current.classList.add('highlighted');
             current.scrollIntoView({ block: 'nearest' });
         }
@@ -538,7 +664,17 @@
             }
             closeResourcePicker();
             search.value = '';
+            // The group (and folder) of the current selection opens by default: the
+            // resource in use is on screen at a glance, and it can still be folded.
+            const sel = selectedItem();
+            if (sel && sel.groupKey) expanded[sel.groupKey] = true;
+            if (sel && sel.subKey) expanded[sel.subKey] = true;
             renderOptions();
+            // The selection's group opened with the menu: bring the row on screen.
+            const current = navigable[highlighted];
+            if (current && current.classList.contains('selected') && current.scrollIntoView) {
+                current.scrollIntoView({ block: 'nearest' });
+            }
             menu.classList.toggle('up', window.innerHeight - trigger.getBoundingClientRect().bottom < 280);
             menu.hidden = false;
             trigger.setAttribute('aria-expanded', 'true');
@@ -547,7 +683,7 @@
         }
 
         trigger.addEventListener('click', open);
-        search.addEventListener('input', renderOptions);
+        search.addEventListener('input', function () { renderOptions(); });
         search.addEventListener('keydown', function (event) {
             if (event.key === 'Escape') {
                 event.preventDefault();
@@ -560,10 +696,12 @@
                 event.preventDefault();
                 moveHighlight(-1);
             } else if (event.key === 'Enter') {
-                const current = optionsBox.querySelector('.ex-res-option.highlighted');
+                const current = navigable[highlighted];
                 if (current) {
                     event.preventDefault();
-                    choose(current.dataset.value);
+                    // A header folds; an option is picked.
+                    if (current.dataset.value != null) choose(current.dataset.value);
+                    else toggleGroup(current.dataset.groupKey);
                 }
             }
         });
@@ -733,7 +871,10 @@
     }
 
     // Resource pickers: fixed widgets first, then the Theory subsections, then
-    // every item of the dynamic sections, and the songbook at the end.
+    // every item of the dynamic sections, and the songbook at the end. Each entry
+    // carries the section (and folder) it comes from so the picker can fold them:
+    // `group`/`groupKey`, and `sub`/`subKey` inside a folder. Hidden sections and
+    // hidden items are not offered.
     function buildResources(sections, songs) {
         const out = [
             { kind: 'metronome', url: '', label: 'Metronome' },
@@ -744,32 +885,65 @@
             out.push({ kind: 'theory', view: tv.view, url: '', label: tv.label });
         });
         (sections || []).forEach(function (sec) {
+            if (sec.hidden) return;
+            const title = (sec.title || '').trim() || 'Section';
             const prefix = sec.title ? (sec.title + ': ') : '';
+            const group = title;
+            const groupKey = 'sec-' + sec.id;
+            function push(item, sub, subKey) {
+                if (sub) { item.sub = sub; item.subKey = subKey; }
+                item.group = group;
+                item.groupKey = groupKey;
+                out.push(item);
+            }
+            // The whole section as the exercise's resource comes first: the Practice
+            // Assistant opens that board with the section card open.
+            push({ kind: 'section', url: 'section:' + sec.id, label: 'Section: ' + title,
+                   sectionId: sec.id, itemId: null });
             (sec.items || []).forEach(function (it) {
+                if (it.hidden) return;
                 if (it.kind === 'youtube') {
-                    out.push({ kind: 'youtube', url: it.url, label: sectionItemLabel(prefix, it, 'YouTube video') });
+                    push({ kind: 'youtube', url: it.url, label: sectionItemLabel(prefix, it, 'YouTube video') });
                 } else if (it.kind === 'audio') {
-                    out.push({ kind: 'audio', url: it.url, label: sectionItemLabel(prefix, it, 'Audio') });
+                    push({ kind: 'audio', url: it.url, label: sectionItemLabel(prefix, it, 'Audio') });
                 } else if (it.kind === 'song') {
-                    out.push({ kind: 'audio', url: '/api/media?path=' + encodeURIComponent(it.url), label: sectionItemLabel(prefix, it, 'Song') });
+                    push({ kind: 'audio', url: '/api/media?path=' + encodeURIComponent(it.url), label: sectionItemLabel(prefix, it, 'Song') });
                 } else if (it.kind === 'video') {
-                    out.push({ kind: 'video', url: '/api/media?path=' + encodeURIComponent(it.url), label: sectionItemLabel(prefix, it, 'Video') });
-                } else if (it.kind === 'video_folder') {
-                    ((it.meta && it.meta.videos) || []).forEach(function (v) {
-                        out.push({ kind: 'video', url: '/api/media?path=' + encodeURIComponent(v.path), label: prefix + v.title });
-                    });
+                    push({ kind: 'video', url: '/api/media?path=' + encodeURIComponent(it.url), label: sectionItemLabel(prefix, it, 'Video') });
                 } else if (it.kind === 'file') {
                     // Local files (a PDF of figures, a chart): the assistant opens them
                     // with the system app when the exercise starts.
-                    out.push({ kind: 'file', url: it.url, label: sectionItemLabel(prefix, it, it.url) });
-                } else if (it.kind === 'folder') {
-                    ((it.meta && it.meta.songs) || []).forEach(function (s) {
-                        out.push({ kind: 'audio', url: '/api/media?path=' + encodeURIComponent(s.path), label: prefix + s.title });
+                    push({ kind: 'file', url: it.url, label: sectionItemLabel(prefix, it, it.url) });
+                } else if (it.kind === 'video_folder' || it.kind === 'folder') {
+                    const list = (it.meta && (it.meta.songs || it.meta.videos)) || [];
+                    if (!list.length) return;
+                    const sub = sectionItemLabel('', it, 'Folder').trim();
+                    const subKey = groupKey + '-f-' + it.id;
+                    // The whole folder as a resource (the board opens with it
+                    // expanded), then its tracks.
+                    push({ kind: 'section', url: 'section:' + sec.id + '#' + it.id,
+                           label: sectionItemLabel('Section: ' + title + ': ', it, 'Folder'),
+                           sectionId: sec.id, itemId: it.id }, sub, subKey);
+                    list.forEach(function (entry) {
+                        const path = encodeURIComponent(entry.path);
+                        if (it.kind === 'folder') {
+                            push({ kind: 'audio', url: '/api/media?path=' + path,
+                                   label: prefix + entry.title }, sub, subKey);
+                        } else {
+                            push({ kind: 'video', url: '/api/media?path=' + path,
+                                   label: prefix + entry.title }, sub, subKey);
+                        }
                     });
                 }
             });
         });
-        buildSongbookResources(songs).forEach(function (item) { out.push(item); });
+        buildSongbookResources(songs).forEach(function (item) {
+            // "Songbook songs", not "Songbook": the Songbook panel is a section too
+            // and the two group headers would read the same.
+            item.group = 'Songbook songs';
+            item.groupKey = 'songbook';
+            out.push(item);
+        });
         return out;
     }
 
@@ -834,6 +1008,14 @@
     // normal combo). The list belongs to the catalog exercise, so the editor is
     // mounted there and never on a routine slot: the slot only says which
     // exercise is played.
+    // Resource kinds that can play (a sound, a run, a track): the "Play with the
+    // exercise" switch only exists for those. A section, a Theory view and a file
+    // are passive: they are opened and nothing else, so their switch is disabled.
+    const PLAYABLE_KINDS = {
+        metronome: true, drums: true, fretboard: true, audio: true,
+        youtube: true, video: true, song: true
+    };
+
     function createResourceEditor(list) {
         const resWrap = document.createElement('div');
         resWrap.className = 'ex-resources';
@@ -994,20 +1176,31 @@
             cfgBox.appendChild(resSel);
             cfgBox.appendChild(swingSel);
 
-            // "Start on play": a widget resource loads its tempo and settings when the
-            // slot plays. Off, it loads them but nothing starts: the slot can be read
-            // or tried first and the metronome waits for its own Play button.
-            const autoWrap = document.createElement('label');
-            autoWrap.className = 'ex-res-auto-wrap';
-            autoWrap.title = 'Start the metronome / drum machine when the slot plays' +
-                ' (off: load the saved tempo only)';
-            const autoChk = document.createElement('input');
-            autoChk.type = 'checkbox';
-            autoChk.className = 'ex-res-auto';
-            autoChk.checked = !(line._resCfg && line._resCfg.auto === false);
-            autoWrap.appendChild(autoChk);
-            autoWrap.appendChild(document.createTextNode('Start on play'));
-            cfgBox.appendChild(autoWrap);
+            // Two switches per resource: load it when the exercise opens (its panel
+            // open with the values, nothing started) and/or play it when the exercise
+            // plays (its Play is pressed). With both off the resource stays assigned
+            // but the assistant never opens it; the row dims so that reads at a glance.
+            const loadWrap = document.createElement('label');
+            loadWrap.className = 'ex-res-check';
+            loadWrap.title = 'Load this resource when the exercise opens' +
+                ' (its panel open with the values, nothing started)';
+            const loadChk = document.createElement('input');
+            loadChk.type = 'checkbox';
+            loadChk.className = 'ex-res-load';
+            loadWrap.appendChild(loadChk);
+            loadWrap.appendChild(document.createTextNode('Load on open'));
+
+            // A passive resource (a section, a Theory view, a file) has nothing to
+            // play: its switch is disabled instead of pretending it can.
+            const playWrap = document.createElement('label');
+            playWrap.className = 'ex-res-check';
+            playWrap.title = 'Play this resource when the exercise plays' +
+                ' (its Play is pressed)';
+            const playChk = document.createElement('input');
+            playChk.type = 'checkbox';
+            playChk.className = 'ex-res-play';
+            playWrap.appendChild(playChk);
+            playWrap.appendChild(document.createTextNode('Play with the exercise'));
 
             const thBox = document.createElement('div');
             thBox.className = 'ex-theory';
@@ -1037,6 +1230,11 @@
                 songBox.appendChild(warn);
             }
 
+            // The switches of a kind: a passive one only loads with the exercise; a
+            // resource saved before the switches keeps what the app always did (an
+            // active one plays with the exercise, a passive one opens with it).
+            let flagsInit = false;
+            let kindSeen = null;
             function sync() {
                 const r = sel.value !== '' ? resources[Number(sel.value)] : null;
                 const kind = r ? r.kind : '';
@@ -1044,6 +1242,19 @@
                 bpm.style.display = isWidget ? '' : 'none';
                 cfgBox.style.display = isWidget ? '' : 'none';
                 if (isWidget && cfgBox.dataset.kind !== kind) buildCfg(kind);
+                if (!flagsInit || kind !== kindSeen) {
+                    const fromCfg = !flagsInit;
+                    const cfg = line._resCfg || {};
+                    const canPlay = !!PLAYABLE_KINDS[kind];
+                    flagsInit = true;
+                    kindSeen = kind;
+                    loadChk.checked = (fromCfg && typeof cfg.load === 'boolean')
+                        ? cfg.load : !canPlay;
+                    playChk.checked = canPlay &&
+                        ((fromCfg && typeof cfg.play === 'boolean') ? cfg.play : true);
+                    playChk.disabled = !canPlay;
+                }
+                line.classList.toggle('is-off', !loadChk.checked && !playChk.checked);
                 const isTheory = !!(r && r.kind === 'theory');
                 thBox.style.display = isTheory ? '' : 'none';
                 if (isTheory && thBox.dataset.view !== r.view) {
@@ -1060,6 +1271,8 @@
                 refreshAdd();
             }
             sel.addEventListener('change', sync);
+            loadChk.addEventListener('change', sync);
+            playChk.addEventListener('change', sync);
 
             const del = document.createElement('button');
             del.type = 'button'; del.className = 'btn small danger ex-res-del';
@@ -1080,6 +1293,8 @@
             line.appendChild(cfgBox);
             line.appendChild(thBox);
             line.appendChild(songBox);
+            line.appendChild(loadWrap);
+            line.appendChild(playWrap);
             line.appendChild(del);
             resList.appendChild(line);
             sync();
@@ -1152,6 +1367,14 @@
                         mode: (mode && mode.value === 'backing') ? 'backing' : 'study'
                     };
                 }
+                // The two switches of the row, stored for every kind: load it with the
+                // exercise and play it when the exercise plays. A passive resource has
+                // no play switch (it is disabled), so only `load` is written for it.
+                const loadIn = line.querySelector('.ex-res-load');
+                const playIn = line.querySelector('.ex-res-play');
+                const flags = { load: !!(loadIn && loadIn.checked) };
+                if (playIn && !playIn.disabled) flags.play = !!playIn.checked;
+                item.cfg = Object.assign({}, item.cfg || {}, flags);
                 out.push(item);
             });
             return out;
@@ -1456,6 +1679,8 @@
 
     // Reads the widget selects of a resource line into a flat cfg. Empty values are
     // omitted, so an all-default line stores {} (= "do not force anything").
+    // The resource's two switches ("Load on open", "Play with the exercise") are
+    // read in collectResources: they exist for every kind, not only the widgets.
     function readLineCfg(line) {
         const raw = {};
         Array.prototype.forEach.call(line.querySelectorAll('[data-cfg]'), function (el) {
@@ -1470,10 +1695,6 @@
         if (raw.res) cfg.res = parseInt(raw.res, 10);
         if (raw.swing === 'on') cfg.swing = true;
         else if (raw.swing === 'off') cfg.swing = false;
-        // "Start on play" off: the flag is stored only when it is off, so a resource
-        // without it keeps behaving like it always did (it starts).
-        const autoIn = line.querySelector('.ex-res-auto');
-        if (autoIn && !autoIn.checked) cfg.auto = false;
         return cfg;
     }
 
@@ -1653,6 +1874,20 @@
             const btn = $(pair[0]);
             if (btn) btn.addEventListener('click', function () { window.location.href = pair[1]; });
         });
+    }
+
+    // The Manager runs inside the app's iframe: the window to close is the top one
+    // (the Edge --app window when the app was launched from the desktop). A frame
+    // cannot close itself, and a normal browser tab is not script-closable, so
+    // there only the "you can close this page" notice stays.
+    function closeAppWindow() {
+        try {
+            const top = window.top;
+            if (top && top !== window && top.location &&
+                /index\.html$/.test(top.location.pathname)) {
+                top.close();
+            }
+        } catch (e) { /* cross-origin or not closable: the notice stays */ }
     }
 
     // ---- Notifications ------------------------------------------------------
@@ -2014,8 +2249,17 @@
         const stopBtn = $('stopServerBtn');
         if (stopBtn) stopBtn.addEventListener('click', function () {
             if (!confirm('Stop the local server? You will need to relaunch it to use the app again.')) return;
-            fetch('/api/shutdown', { method: 'POST' }).catch(function () {});
-            toast('Server stopped. You can close this page.');
+            fetch('/api/shutdown', { method: 'POST' }).then(function (r) {
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            }).then(function () {
+                // The notice stays when the window cannot close itself (a tab);
+                // the standalone app window simply closes.
+                toast('Server stopped. You can close this page.');
+                closeAppWindow();
+            }).catch(function () {
+                toast('Could not stop the server', true);
+            });
         });
         const assignBtn = $('assignAreasBtn');
         if (assignBtn) assignBtn.addEventListener('click', openAssignModal);

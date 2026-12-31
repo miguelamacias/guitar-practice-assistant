@@ -830,7 +830,11 @@
         if (GPH.sections && GPH.sections.syncPlaying) GPH.sections.syncPlaying();
     }
 
-    function playAudio(url, title) {
+    // A track loaded with Play held back (the exercise's "load without starting"):
+    // the first Play starts its tracking, exactly as playAudio would have done.
+    let pendingAudioStart = null;
+
+    function playAudio(url, title, autoplay) {
         // One floating player at a time: the video window yields to the audio bar.
         if (GPH.videoPlayer && GPH.videoPlayer.close) GPH.videoPlayer.close();
         finalizeMedia('switch');
@@ -855,13 +859,18 @@
         abEnabled = false;
         stopABLoop();
         player.loop = false;
+        // `autoplay === false`: the exercise loads its track without starting it.
+        // The bar is ready (title, cover, effects, A-B) and the tracking starts on
+        // the first Play instead of here.
+        const cold = autoplay === false;
+        pendingAudioStart = cold ? { url: url, title: title || '' } : null;
         player.src = url;
         currentAudioUrl = url;
         applySpeed();
         currentFallbackTitle = title || '';
         setPlayerTitle(currentFallbackTitle);
         loadTrackTags(url, currentFallbackTitle);
-        trackStart('audio', trackKey, title, true);
+        if (!cold) trackStart('audio', trackKey, title, true);
         syncId3Button();
         applyCover(url);
         const panel = document.getElementById('audioPanel');
@@ -869,8 +878,10 @@
         // The bar is fixed at the bottom: the page, the clock and the video
         // panel make room for it while a track is loaded.
         document.body.classList.add('has-player');
-        if (GPH.scrobbler && GPH.scrobbler.start) GPH.scrobbler.start(url, title);
-        player.play();
+        if (!cold) {
+            if (GPH.scrobbler && GPH.scrobbler.start) GPH.scrobbler.start(url, title);
+            player.play();
+        }
         syncLoopButton();
         syncAB();      // A/B buttons enable once the track is loaded
         restoreAudioFx();
@@ -878,11 +889,12 @@
         syncPlayingRows();
     }
 
-    function openYouTube(videoId, title, originalUrl) {
+    function openYouTube(videoId, title, originalUrl, autoplay) {
         if (GPH.videoPlayer && GPH.videoPlayer.close) GPH.videoPlayer.close();
         finalizeMedia('switch');
         trackTitleToken++;
         closeId3Editor();
+        pendingAudioStart = null;
         const audioPlayer = getAudioEl();
         if (audioPlayer) audioPlayer.pause();
         clearCover();
@@ -898,7 +910,10 @@
         const externalLink = document.getElementById('ytExternalLink');
 
         externalLink.href = originalUrl || ('https://www.youtube.com/watch?v=' + videoId);
-        iframe.src = 'https://www.youtube.com/embed/' + videoId + '?autoplay=1';
+        // `autoplay === false` (the exercise loads without starting): the embed
+        // shows its own Play instead of starting by itself.
+        iframe.src = 'https://www.youtube.com/embed/' + videoId +
+            (autoplay === false ? '' : '?autoplay=1');
         titleSpan.textContent = title;
         // Every video opens at the default size.
         modal.classList.remove('is-large');
@@ -953,6 +968,7 @@
         finalizeMedia('close');
         trackTitleToken++;
         closeId3Editor();
+        pendingAudioStart = null;
         currentFallbackTitle = '';
         resetAudioEffects();
         const player = getAudioEl();
@@ -1117,6 +1133,15 @@
         if (btnB) btnB.addEventListener('click', function () { setMark('B'); });
         if (rangeTag) rangeTag.addEventListener('click', toggleAB);
         player.addEventListener('play', function () {
+            // A track loaded with Play held back starts its tracking here.
+            if (pendingAudioStart) {
+                const pending = pendingAudioStart;
+                pendingAudioStart = null;
+                trackStart('audio', trackKey, pending.title, true);
+                if (GPH.scrobbler && GPH.scrobbler.start) {
+                    GPH.scrobbler.start(pending.url, pending.title);
+                }
+            }
             playBtn.classList.add('is-playing');
             mediaClock(true);
             startABLoop();
