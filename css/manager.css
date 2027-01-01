@@ -1153,3 +1153,17 @@ body.catalog-view .catalog-editor-panel {
 
 /* Song resource of an exercise: mode selector plus the unavailable warning */
 .ex-res-warn { flex: 0 0 auto; color: #ffb74d; font-size: var(--fs-label); }
+
+/* About → Data & backups: the copies in backups/ (name, date, size, buttons) */
+.backup-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; max-height: 220px; overflow-y: auto; }
+.backup-row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 4px 6px; border-radius: var(--r-row);
+    background: var(--surface-field); border: 1px solid var(--line-strong);
+}
+.backup-name {
+    flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: var(--fs-label);
+}
+.backup-meta { flex: 0 0 auto; color: var(--muted); font-size: var(--fs-micro); white-space: nowrap; }
+.backup-empty { color: var(--muted); font-size: var(--fs-label); padding: 4px 2px; }

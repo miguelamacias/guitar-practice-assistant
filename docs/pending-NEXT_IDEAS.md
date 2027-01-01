@@ -16,6 +16,12 @@ arquitectura.
 
 ## 1. Copia de seguridad completa: descargar, exportar todo y restaurar
 
+> **Hecho en v1.9.5** (2027-01-01). Plan y verificación en
+> `docs/pending-DATA_BACKUP_PLAN.md`. Tres diferencias respecto a lo escrito abajo:
+> restaurar funciona en cualquier servidor (la copia previa va junto a la BD en
+> uso: `backups/` para la real, la carpeta de la copia en un `GPH_DB`), el export
+> JSON excluye los secretos de scrobbling y el historial va con `?sessions=1`.
+
 ### Utilidad
 
 Es el único hueco que protege algo hoy irrecuperable: `practice.db` guarda todo el
