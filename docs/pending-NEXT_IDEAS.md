@@ -2,15 +2,17 @@
 
 > **Estado:** ideas sin implementar. Nada de esto está aprobado ni tiene fecha.
 > **Fecha:** 2026-12-15. **Base:** `main` en `c922669` (v1.8.0). El §5 (tablet) se
-> apuntó el 2026-12-16, tras probar la app desde otro dispositivo.
+> apuntó el 2026-12-16, tras probar la app desde otro dispositivo. Los §§6 y 7 se
+> apuntaron el 2027-01-01 (auditoría de `/api/media` y reintento de scrobbles
+> fallidos).
 > **Origen:** repaso de huecos reales al cerrar la rama `feature/manager-ux`:
-> qué le falta a la app que no sea cosmético. Lo descartado está en §6.
+> qué le falta a la app que no sea cosmético. Lo descartado está en §8.
 
 Convención de idioma: UI, código, comentarios y commits en inglés; este documento
 en español.
 
-Van ordenadas por utilidad. Ninguna es urgente, y las tres primeras no cambian la
-arquitectura.
+Van ordenadas por utilidad; los §§6 y 7 se añadieron después (endurecimiento) y
+van al final. Ninguna es urgente, y las tres primeras no cambian la arquitectura.
 
 ---
 
@@ -297,7 +299,81 @@ Se puede, con matices:
 
 ---
 
-## 6. Descartado a propósito
+## 6. Endurecer `/api/media` (hallazgo 1 de la auditoría)
+
+### Utilidad
+
+Cerrar el único hallazgo de seguridad de `docs/AUDIT_2026-12-02.md` que sigue
+abierto: `/api/media` sirve cualquier fichero de la carpeta padre, con su tipo, sin
+preguntar qué es.
+
+### Cómo está hoy
+
+- `_is_media_allowed()` (`db.py`) da por bueno **todo** lo que cuelga de `ROOT`
+  («Guitar Resources») sin mirar la extensión; solo consulta `section_items` para
+  rutas de fuera. `_serve_media` (`server.py`) no filtra por tipo y se atiende
+  antes que el `_is_blocked()` de estáticos (`.db`, `.py`).
+- Comprobado el 2027-01-01 contra el servidor real:
+  `/api/media?path=PracticeAssistant/db.py` → 200 `text/x-python`;
+  `…/practice.db` → 200 con cabecera `SQLite format 3`; `…/js/main.js` → 200.
+  `/api/cover` sí está cerrado (exige `.mp3`).
+- Hoy el riesgo es bajo (el servidor escucha en local), pero cualquier página del
+  navegador puede pedir `127.0.0.1:8001/api/media?path=…`; si algún día se usa en
+  remoto (§5) deja de ser teórico.
+
+### Cómo iría
+
+- En `_serve_media`, lista blanca de extensiones: audio y vídeo que reproduce la
+  app + `OPEN_EXTS` (`server.py`, lo que el cancionero abre); el resto, 403/415.
+- Hallazgo 5 de la misma auditoría: cada petición a `/api/media` (cada `Range` al
+  buscar en el audio) abre conexión y lee entera `section_items`; cachear la lista
+  permitida e invalidarla cuando cambie `section_items`.
+- De paso, hallazgo 13: `datetime.utcnow()` (`server.py`) está deprecado desde
+  Python 3.12 → `datetime.now(timezone.utc)`.
+
+### Coste
+
+Pequeño: una tupla de extensiones y una comprobación en `_serve_media`, más el
+`utcnow`. La caché de rutas permitidas es aparte y opcional.
+
+---
+
+## 7. Reintentar scrobbles fallidos
+
+### Utilidad
+
+Que un fallo definitivo de Last.fm o ListenBrainz no pierda listens para siempre.
+
+### Cómo está hoy
+
+- Colas en `lastfm_scrobbles` y `listenbrainz_listens` con `status` `pending`,
+  `sent`, `ignored`, `failed`, `needs_auth`.
+- Un fallo transitorio vuelve a `pending` con backoff creciente y pasa a `failed`
+  a la 5ª (`lastfm.py::_transient`); un error permanente va a `failed` directo
+  (`lastfm.py::_permanent`, `listenbrainz.py` 4xx). Token o sesión caducados son
+  `needs_auth` y sí vuelven solos al re-autenticar.
+- Los workers solo piden `pending` y `needs_auth` (`db.lastfm_pending`,
+  `db.lb_pending`): **`failed` no se reintenta nunca**. La tarjeta del Scrobbler
+  cuenta «N failed» en la cola, pero no hay botón ni ruta para reenviarlos.
+- En la BD el 2027-01-01: 259 scrobbles de Last.fm y 48 listens de ListenBrainz,
+  todos `sent`; 0 `failed` (es prevención, no una pérdida en curso).
+
+### Cómo iría
+
+- Botón **Retry failed** en cada tarjeta de scrobbling →
+  `POST /api/lastfm/retry_failed` y `POST /api/listenbrainz/retry_failed`: ponen
+  esos `failed` en `pending` con `attempts=0, next_attempt_at=0` y despiertan el
+  worker (`_wake_scrobblers`).
+- Solo `failed`; `ignored` (rechazo de Last.fm: pista sin metadatos, etc.) no se
+  toca.
+
+### Coste
+
+Pequeño: dos funciones en `db.py`, dos rutas y un botón junto al estado de la cola.
+
+---
+
+## 8. Descartado a propósito
 
 - **Objetivos y «racha en peligro»**: la guitarra es un hobby, no una obligación;
   solo diseñarlo estresaba. Las estadísticas actuales (racha, adherencia, días
