@@ -31,7 +31,9 @@ from db import (
     start_session, upsert_session_item, append_session_item, finish_session, list_sessions,
     set_session_item_area, set_session_item_exercise, delete_empty_session,
     session_stats, _session_full, seed_sessions, active_session,
-    export_csv, get_settings_prefix,
+    export_csv, export_all_json, get_settings_prefix,
+    list_backups, backup_name_ok, backup_file_path, restore_backup, snapshot_now,
+    create_manual_backup, delete_backup,
     AREAS_KEY, areas, clean_areas, areas_in_use,
     list_catalog, catalog_detail,
     create_catalog_exercise, update_catalog_exercise, delete_catalog_exercise,
@@ -333,13 +335,41 @@ class BadBody(Exception):
 class Handler(SimpleHTTPRequestHandler):
     """Sirve estaticos desde ROOT y atiende /api/* con JSON."""
 
-    def _send_json(self, obj, code=200):
+    def _send_json(self, obj, code=200, filename=None):
+        """JSON answer; with `filename` the browser saves it instead of showing it."""
         body = json.dumps(obj, ensure_ascii=False).encode('utf-8')
         self.send_response(code)
         self.send_header('Content-Type', 'application/json; charset=utf-8')
+        if filename:
+            self.send_header('Content-Disposition', 'attachment; filename="%s"' % filename)
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def _send_download(self, path, filename):
+        """An attachment download of a file on disk (database backups)."""
+        try:
+            size = os.path.getsize(path)
+            fh = open(path, 'rb')
+        except OSError:
+            return self._send_json({'error': 'not_found'}, 404)
+        with fh:
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/octet-stream')
+            self.send_header('Content-Disposition',
+                             'attachment; filename="%s"' % str(filename).replace('"', ''))
+            self.send_header('Content-Length', str(size))
+            self.end_headers()
+            try:
+                remaining = size
+                while remaining > 0:
+                    chunk = fh.read(min(65536, remaining))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
+            except Exception:  # noqa: BLE001
+                pass
 
     def _send_csv(self, filename, text):
         """CSV download; the BOM makes Excel read the accents right."""
@@ -511,9 +541,37 @@ class Handler(SimpleHTTPRequestHandler):
             guess += '; charset=utf-8'
         return guess
 
+    def _backup_restore(self):
+        """POST /api/backup/restore: swaps the database file on disk.
+
+        Runs before the request connection is opened: nothing may hold the file
+        while it is replaced. Single user, one connection per request, so the
+        swap is safe (restore_backup saves the current database first).
+        """
+        try:
+            data = self._read_json()
+        except BadBody as exc:
+            return self._send_json({'error': 'bad_json', 'detail': str(exc)}, 400)
+        name = data.get('name')
+        if not backup_name_ok(name):
+            return self._send_json({'error': 'bad_name'}, 400)
+        try:
+            r = restore_backup(name)
+        except Exception as exc:  # noqa: BLE001
+            traceback.print_exc()
+            return self._send_json({'error': 'restore_failed', 'detail': str(exc)}, 500)
+        err = r.get('error')
+        if err:
+            code = {'not_found': 404, 'not_a_database': 422, 'integrity_failed': 422,
+                    'missing_tables': 422}.get(err, 500)
+            return self._send_json(r, code)
+        return self._send_json(r)
+
     def _route_api(self, method):
         self._cache_ok = False
         path = urlparse(self.path).path
+        if path == '/api/backup/restore' and method == 'POST':
+            return self._backup_restore()
         conn = db_connect()
         try:
             data = self._read_json() if method in ('POST', 'PUT', 'PATCH') else {}
@@ -644,6 +702,54 @@ class Handler(SimpleHTTPRequestHandler):
             if m and method == 'GET':
                 return self._send_csv('practice-' + m.group(1) + '.csv',
                                       export_csv(conn, m.group(1)))
+            if path == '/api/export/all.json' and method == 'GET':
+                # Everything in one file: settings/content always, the practice
+                # history with ?sessions=1, the scrobbling secrets never.
+                qs = parse_qs(urlparse(self.path).query)
+                include = str((qs.get('sessions') or ['0'])[0]).lower() in ('1', 'true', 'yes')
+                skip = set(lastfm.SECRET_SETTINGS) | set(listenbrainz.SECRET_SETTINGS)
+                payload = export_all_json(conn, include_sessions=include, skip_settings=skip)
+                return self._send_json(
+                    payload, 200,
+                    filename='practice-all%s.json' % ('-with-history' if include else ''))
+
+            # Backups (Data & backups in the Manager): the copies in backups/,
+            # a fresh one on demand and the restore (handled above, before the
+            # request connection exists).
+            if path == '/api/backup/list' and method == 'GET':
+                return self._send_json({'files': list_backups()})
+            if path == '/api/backup/download' and method == 'GET':
+                name = (parse_qs(urlparse(self.path).query).get('name') or [''])[0]
+                if not backup_name_ok(name):
+                    return self._send_json({'error': 'bad_name'}, 400)
+                target = backup_file_path(name)
+                if not target:
+                    return self._send_json({'error': 'not_found'}, 404)
+                return self._send_download(target, os.path.basename(target))
+            if path == '/api/backup/create' and method == 'POST':
+                # A copy that stays: it shows up in the list and can be restored.
+                r = create_manual_backup()
+                if r.get('error'):
+                    return self._send_json(r, 500)
+                return self._send_json(r, 201)
+            if path == '/api/backup/delete' and method == 'POST':
+                # Removes one copy for good (refused unless the real db is in use).
+                name = data.get('name')
+                if not backup_name_ok(name):
+                    return self._send_json({'error': 'bad_name'}, 400)
+                r = delete_backup(name)
+                if r.get('error'):
+                    code = {'not_found': 404, 'not_real_db': 409}.get(r['error'], 500)
+                    return self._send_json(r, code)
+                return self._send_json(r)
+            if path == '/api/backup/snapshot' and method == 'GET':
+                snap = snapshot_now()
+                if not snap:
+                    return self._send_json({'error': 'backup_failed'}, 500)
+                try:
+                    return self._send_download(snap, os.path.basename(snap))
+                finally:
+                    shutil.rmtree(os.path.dirname(snap), ignore_errors=True)
             if path == '/api/sessions/start' and method == 'POST':
                 r = start_session(conn, data)
                 return self._send_json(r if r else {'error': 'bad_request'}, 201 if r else 400)

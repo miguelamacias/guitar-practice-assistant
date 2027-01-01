@@ -130,6 +130,7 @@
         if (which === 'guitars' && GPH.guitarsManager) GPH.guitarsManager.show();
         if (which === 'songbook' && GPH.songbookManager) GPH.songbookManager.show();
         if (which === 'about' && GPH.areas) GPH.areas.load();
+        if (which === 'about' && GPH.backups) GPH.backups.load();
     }
 
     async function loadSections(preferId) {

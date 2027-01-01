@@ -21,7 +21,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png?v=1">
     <link rel="apple-touch-icon" sizes="180x180" href="favicon-180x180.png?v=1">
     <link rel="stylesheet" href="css/tokens.css?v=4">
-    <link rel="stylesheet" href="css/manager.css?v=157">
+    <link rel="stylesheet" href="css/manager.css?v=158">
 </head>
 <body>
 <div class="mgr" id="managerTopbar">
@@ -928,8 +928,11 @@
             A copy of the database is written next to it on every server start
             (<code>practice-backup-YYYYMMDD.db</code>, the last 7 are kept). MP3 ID3
             backups in <code>backups/id3</code> are kept for the current day only,
-            so repeated edits cannot grow that folder indefinitely. You can also export the
-            practice history to a spreadsheet.
+            so repeated edits cannot grow that folder indefinitely. Every copy in
+            <code>backups/</code> can be downloaded here, and restoring one saves the
+            database in use as <code>practice-before-restore-YYYYMMDD-HHMMSS.db</code>
+            before replacing it. Delete removes a copy from <code>backups/</code> for
+            good.
         </p>
         <div class="field">
             <label>Export history</label>
@@ -937,6 +940,24 @@
                 <button id="exportSessionsBtn" class="btn small" title="One row per practice session">Sessions (CSV)</button>
                 <button id="exportItemsBtn" class="btn small" title="One row per exercise">Exercises (CSV)</button>
             </div>
+        </div>
+        <div class="field">
+            <label>Export everything (JSON)</label>
+            <div class="field-row">
+                <button id="exportAllBtn" class="btn small" title="Routines, exercises, sections, songbook, guitars, reminders and settings in one file">Everything (JSON)</button>
+                <label class="sub-check" title="Adds the practice history (sessions, plays, scrobbles) to the file">
+                    <input type="checkbox" id="exportAllSessions"> Include practice history
+                </label>
+            </div>
+        </div>
+        <div class="field">
+            <label>Backups (in <code>backups/</code>)</label>
+            <div class="field-row">
+                <button id="backupFreshBtn" class="btn small" title="A brand-new copy of the database, downloaded now">Download a fresh backup now</button>
+                <button id="backupCreateBtn" class="btn small" title="Writes a copy into backups/ that stays there: it shows up in the list below and is never rotated">Create backup now</button>
+                <button id="backupRefreshBtn" class="btn small" title="Read the folder again">Refresh</button>
+            </div>
+            <div id="backupList" class="backup-list"></div>
         </div>
     </div>
 
@@ -978,7 +999,7 @@
 
 <div id="toast" class="toast"></div>
 <script src="js/debug.js?v=4"></script>
-<script src="js/settings.js?v=20"></script>
+<script src="js/settings.js?v=21"></script>
 <script src="js/api.js?v=5"></script>
 <script src="js/managerLastfm.js?v=3"></script>
 <script src="js/managerListenbrainz.js?v=1"></script>
@@ -992,8 +1013,9 @@
 <script src="js/drumMachine.js?v=19"></script>
 <script src="js/manager.js?v=58"></script>
 <script src="js/managerExercises.js?v=18"></script>
+<script src="js/managerBackups.js?v=3"></script>
 <script src="js/managerPaths.js?v=9"></script>
-<script src="js/managerSections.js?v=69"></script>
+<script src="js/managerSections.js?v=70"></script>
 <script src="js/managerGuitars.js?v=5"></script>
 <script src="js/songMeta.js?v=3"></script>
 <script src="js/chordLines.js?v=3"></script>

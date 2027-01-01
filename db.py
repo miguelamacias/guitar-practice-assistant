@@ -10,10 +10,12 @@ import io
 import csv
 import json
 import random
+import shutil
 import sqlite3
 import functools
 import re
 import sys
+import tempfile
 import time
 import uuid
 import mimetypes
@@ -616,6 +618,16 @@ BACKUP_KEEP = 7
 BACKUP_RE = re.compile(r'^practice-backup-\d{8}\.db$')
 
 
+def _vacuum_into(src_path, target_path):
+    """Snapshot of a SQLite file through VACUUM INTO: one consistent file, no WAL."""
+    conn = sqlite3.connect(src_path)
+    try:
+        conn.execute("VACUUM INTO '" + target_path.replace("'", "''") + "'")
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def backup_db(keep=BACKUP_KEEP):
     """Daily consolidated copy of the real practice.db (VACUUM INTO + rotation).
 
@@ -632,12 +644,7 @@ def backup_db(keep=BACKUP_KEEP):
     if os.path.exists(target):
         return target
     try:
-        conn = sqlite3.connect(DB_PATH)
-        try:
-            conn.execute("VACUUM INTO '" + target.replace("'", "''") + "'")
-            conn.commit()
-        finally:
-            conn.close()
+        _vacuum_into(DB_PATH, target)
     except sqlite3.Error:
         return None
     files = sorted(f for f in os.listdir(BACKUP_DIR) if BACKUP_RE.match(f))
@@ -647,6 +654,221 @@ def backup_db(keep=BACKUP_KEEP):
         except OSError:
             pass
     return target
+
+
+# ---- Backups from the Manager (list, download, restore) ---------------------
+# The copies live in BACKUP_DIR; the Manager can download any of them, take a
+# fresh one on demand and restore one (the database being replaced is saved
+# first, see restore_backup).
+
+# Tables a file must have to be restorable: without them it is not this app's
+# database, whatever integrity_check says.
+REQUIRED_BACKUP_TABLES = ('routines', 'exercises', 'catalog_exercises', 'sections',
+                          'section_items', 'settings', 'routine_sessions',
+                          'routine_session_items')
+
+
+def list_backups():
+    """The .db files in backups/ (files only, subfolders such as id3 ignored)."""
+    out = []
+    try:
+        names = os.listdir(BACKUP_DIR)
+    except OSError:
+        return out
+    for name in names:
+        if not name.lower().endswith('.db'):
+            continue
+        path = os.path.join(BACKUP_DIR, name)
+        if not os.path.isfile(path):
+            continue
+        try:
+            st = os.stat(path)
+        except OSError:
+            continue
+        out.append({
+            'name': name,
+            'size': st.st_size,
+            'mtime': datetime.fromtimestamp(st.st_mtime).strftime('%Y-%m-%d %H:%M:%S'),
+        })
+    out.sort(key=lambda b: (b['mtime'], b['name']), reverse=True)
+    return out
+
+
+def backup_name_ok(name):
+    """A plain *.db file name (no folders, no other extension)."""
+    name = str(name or '')
+    return bool(name) and os.path.basename(name) == name and name.lower().endswith('.db')
+
+
+def backup_file_path(name):
+    """Absolute path of a backup in backups/, or None when it is not there."""
+    if not backup_name_ok(name):
+        return None
+    base = os.path.abspath(BACKUP_DIR)
+    path = os.path.abspath(os.path.join(base, name))
+    if os.path.dirname(path) != base or not os.path.isfile(path):
+        return None
+    return path
+
+
+def validate_backup_file(path):
+    """'' when the file is a usable database, else an error code.
+
+    Writes nothing: opens it, asks integrity_check and looks for the tables the
+    app cannot live without.
+    """
+    if not os.path.isfile(path):
+        return 'not_found'
+    try:
+        conn = sqlite3.connect(path)
+    except sqlite3.Error:
+        return 'not_a_database'
+    try:
+        try:
+            integ = conn.execute('PRAGMA integrity_check').fetchone()[0]
+        except sqlite3.Error:
+            return 'not_a_database'
+        if str(integ).lower() != 'ok':
+            return 'integrity_failed'
+        have = {r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if any(t not in have for t in REQUIRED_BACKUP_TABLES):
+            return 'missing_tables'
+    finally:
+        conn.close()
+    return ''
+
+
+def delete_backup(name):
+    """Removes one copy from backups/ (the manager's Delete button).
+
+    Only with the real database in use: the list always reads the real backups/
+    folder, so a GPH_DB/sandbox server must never be able to delete the user's
+    copies (unlike restore, which keeps a pre-restore copy as a safety net).
+    {'deleted': name} or {'error': code}.
+    """
+    if os.path.abspath(DB_PATH) != os.path.abspath(MAIN_DB_PATH):
+        return {'error': 'not_real_db'}
+    path = backup_file_path(name)
+    if not path:
+        return {'error': 'not_found'}
+    try:
+        os.remove(path)
+    except OSError:
+        return {'error': 'delete_failed'}
+    return {'deleted': os.path.basename(path)}
+
+
+def backup_target_folder():
+    """Folder for a new copy of the database in use: backups/ for the real one,
+    the folder of the file itself for a GPH_DB/sandbox run, so copies made while
+    testing never mix with the real backups."""
+    if os.path.abspath(DB_PATH) == os.path.abspath(MAIN_DB_PATH):
+        return BACKUP_DIR
+    return os.path.dirname(os.path.abspath(DB_PATH))
+
+
+def create_manual_backup():
+    """A persistent copy of the database in use: practice-manual-<date>.db.
+
+    Never rotated: the name is not practice-backup-YYYYMMDD.db, so backup_db()'s
+    rotation leaves it alone (it stays until the file is deleted by hand).
+    {'created': name, 'size': bytes, 'folder': path} or {'error': 'backup_failed'}.
+    """
+    folder = backup_target_folder()
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except OSError:
+        return {'error': 'backup_failed'}
+    stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
+    name = 'practice-manual-%s.db' % stamp
+    n = 1
+    while os.path.exists(os.path.join(folder, name)):
+        name = 'practice-manual-%s-%d.db' % (stamp, n)
+        n += 1
+    target = os.path.join(folder, name)
+    try:
+        _vacuum_into(DB_PATH, target)
+        size = os.path.getsize(target)
+    except (sqlite3.Error, OSError):
+        return {'error': 'backup_failed'}
+    return {'created': name, 'size': size, 'folder': folder}
+
+
+def snapshot_now():
+    """A fresh copy of the database in use, taken right now, in a temp folder.
+
+    It never waits for nor disturbs the daily copy and its rotation: the caller
+    serves the file and deletes the folder. None on failure.
+    """
+    folder = tempfile.mkdtemp(prefix='gph-snapshot-')
+    target = os.path.join(folder,
+                          'practice-%s.db' % datetime.now().strftime('%Y%m%d-%H%M%S'))
+    try:
+        _vacuum_into(DB_PATH, target)
+    except sqlite3.Error:
+        shutil.rmtree(folder, ignore_errors=True)
+        return None
+    return target
+
+
+def restore_backup(name):
+    """Replaces the database in use with a copy from backups/.
+
+    Order matters: the candidate is validated first (nothing is touched when it
+    is not a usable database), the database being replaced is saved as
+    practice-before-restore-<stamp>.db next to itself (backups/ for the real one,
+    the folder of the copy for a GPH_DB run), its WAL is folded in, the file is
+    swapped and init_db() runs so an older copy gets its migrations.
+
+    {'restored': name, 'pre_restore': '<file name>'} or {'error': code}.
+    """
+    src = backup_file_path(name)
+    if not src:
+        return {'error': 'not_found'}
+    err = validate_backup_file(src)
+    if err:
+        return {'error': err}
+    folder = backup_target_folder()
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except OSError:
+        return {'error': 'backup_failed'}
+    stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
+    pre_name = 'practice-before-restore-%s.db' % stamp
+    n = 1
+    while os.path.exists(os.path.join(folder, pre_name)):
+        pre_name = 'practice-before-restore-%s-%d.db' % (stamp, n)
+        n += 1
+    try:
+        _vacuum_into(DB_PATH, os.path.join(folder, pre_name))
+    except sqlite3.Error:
+        return {'error': 'backup_failed'}
+    # Fold the WAL into the file before swapping it; the -wal/-shm of the old
+    # database go away with it.
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        try:
+            conn.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+            conn.commit()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return {'error': 'backup_failed'}
+    try:
+        shutil.copyfile(src, DB_PATH)
+    except OSError:
+        return {'error': 'restore_failed'}
+    for suffix in ('-wal', '-shm'):
+        try:
+            os.remove(DB_PATH + suffix)
+        except OSError:
+            pass
+    try:
+        init_db()
+    except sqlite3.Error:
+        return {'error': 'migrate_failed', 'pre_restore': pre_name}
+    return {'restored': os.path.basename(src), 'pre_restore': pre_name}
 
 
 def _csv_local(value):
@@ -709,6 +931,60 @@ def export_csv(conn, what='sessions'):
                           r['abandon_reason'] or ''])
     return buf.getvalue()
 
+
+
+# ---- Whole-database JSON export (/api/export/all.json) ----------------------
+# Everything the user created in one portable file. Settings and content go
+# always; the practice history only on request (it is the bulk of the weight)
+# and the song cache never (it can be rebuilt by rescanning the folders).
+EXPORT_TABLES = ('routines', 'exercises', 'catalog_exercises', 'catalog_paths',
+                 'catalog_path_steps', 'resources', 'catalog_exercise_resources',
+                 'section_groups', 'sections', 'section_items', 'guitars',
+                 'string_changes', 'songbook_songs', 'songbook_sections',
+                 'songbook_media', 'songbook_practice_logs', 'reminders',
+                 'settings', 'song_folders', 'songs')
+EXPORT_HISTORY_TABLES = ('routine_sessions', 'routine_session_items', 'media_plays',
+                         'practice_events', 'fretboard_stats',
+                         'fretboard_cell_attempts', 'fretboard_cell_stats',
+                         'lastfm_scrobbles', 'listenbrainz_listens')
+_VERSION_RE = re.compile(r"VERSION\s*=\s*'([^']+)'")
+
+
+def _app_version():
+    """VERSION from js/settings.js (its only home); '' when unreadable."""
+    try:
+        with open(os.path.join(HERE, 'js', 'settings.js'), 'r', encoding='utf-8') as f:
+            m = _VERSION_RE.search(f.read())
+        return m.group(1) if m else ''
+    except OSError:
+        return ''
+
+
+def export_all_json(conn, include_sessions=False, skip_settings=()):
+    """Logical dump of the user tables as one JSON-ready dict. Reads only.
+
+    `settings` rows whose key is in skip_settings (the tokens and keys of the
+    scrobbling services) are left out on purpose.
+    """
+    names = list(EXPORT_TABLES) + (list(EXPORT_HISTORY_TABLES) if include_sessions else [])
+    skip = set(skip_settings or ())
+    tables = {}
+    for name in names:
+        try:
+            rows = conn.execute('SELECT * FROM "' + name + '"').fetchall()
+        except sqlite3.Error:
+            continue
+        items = [dict(r) for r in rows]
+        if name == 'settings':
+            items = [r for r in items if r.get('key') not in skip]
+        tables[name] = items
+    return {
+        'app': 'Guitar Practice Hub',
+        'version': _app_version(),
+        'exported_at': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+        'include_history': bool(include_sessions),
+        'tables': tables,
+    }
 
 
 def table_counts(conn, tables=SESSION_TABLES):
