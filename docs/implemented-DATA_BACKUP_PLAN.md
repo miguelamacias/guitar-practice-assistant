@@ -1,8 +1,12 @@
 # Copia de seguridad completa: listar, descargar, exportar todo y restaurar
 
-> **Estado:** implementado en v1.9.5 (rama `feature/data-backup`).
-> **Fecha:** 2027-01-01. **Base:** §1 de `pending-NEXT_IDEAS.md`, aprobado con sus
-> cuatro decisiones.
+> **Estado: cerrado e integrado en `main` (v1.9.5, 2027-01-01).** El Manager
+> lista, descarga, crea, restaura y borra las copias de `backups/`, y exporta toda
+> la base de datos a JSON (historial opcional, sin secretos). Verificado con la
+> copia `GPH_DB` (listado, descarga, snapshot, export, restore con migración al
+> vuelo, candidatos malos), una unidad del borrado y el probe del Manager; la
+> tarjeta la validó el usuario en la app real. Rama `feature/data-backup`.
+> **Base:** §1 de `pending-NEXT_IDEAS.md`, aprobado con sus cuatro decisiones.
 
 ## Objetivo
 
@@ -158,16 +162,16 @@ Revertir es restaurar la copia previa (está en la lista si es la BD real).
   con `Download [btn small]`, `Restore [btn small]`, `Delete [btn small danger]`;
   confirm capturado (`Delete "<name>"? … for good …`), cancelar no envía nada,
   aceptar en sandbox → toast `Could not delete: not_real_db` y lista igual.
-- En la app real, «Create backup now» pulsado por el usuario dos horas antes de
-  escribir esto: `backups/practice-manual-20270101-151336.db` (1.2 MB,
-  `integrity_check` ok, 4 rutinas) y fila nueva arriba en la lista.
+- En la app real, «Create backup now» pulsado por el usuario:
+  `backups/practice-manual-20270101-151336.db` (1.2 MB, `integrity_check` ok,
+  4 rutinas) y fila nueva arriba en la lista.
 
 ## Riesgos y pendientes
 
-- No probado el restore sobre la **BD real** (mismo código; cambia solo la carpeta
-  de la copia previa, `backups/`, donde aparecería en la lista y sería restaurable).
-- No probado clicando Restore/Download en el navegador real (la UI la comprueba
-  el usuario); la API sí.
+- Tarjeta validada por el usuario en la app real (2027-01-01): crear una copia
+  manual y los botones de la lista. La API se probó en la copia `GPH_DB`; el
+  borrado, además, con una unidad sobre una carpeta temporal (en sandbox solo se
+  comprueba el rechazo `not_real_db`).
 - La copia diaria se sigue haciendo solo al arrancar el servidor (una por día);
   «Download a fresh backup now» es el remedio manual si el servidor lleva semanas
   encendido.
@@ -176,6 +180,5 @@ Revertir es restaurar la copia previa (está en la lista si es la BD real).
 - Las copias manuales (`practice-manual-*.db`) no se rotan: se borran con el botón
   Delete de su fila (o a mano de `backups/`). No hay borrado en bloque ni «vaciar
   backups/» a propósito.
-- Delete no se ha lanzado contra la BD real desde la API (la unidad usa una carpeta
-  temporal; en :8031 solo se ha comprobado el rechazo `not_real_db`); el clic real
-  en la app lo comprueba el usuario.
+- Los `.bak` de migraciones (`practice.db.pre-*.bak`) no salen en la lista ni se
+  tocan desde la app.
